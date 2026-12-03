@@ -446,7 +446,7 @@ await pT.locator('#tabs button[data-tab=spy]').click();
 // П31: прошлый сеанс снят и в центре (иначе запоздалое «снято» от центра обрывает новый сеанс — проверка падала 1 раз из 5)
 ok(await waitFor(async () => !(await st(pT, spyKey)) && !(await st(pA, spyKey)), 10000), 'перед ползунком: прошлый сеанс снят в центре');
 await enter(pT, '7101');
-ok(await waitFor(async () => (await pT.locator('#spy-slider .sl-track').count()) === 1 && !!(await st(pA, spyKey)), 10000), 'шпионаж с ползунком (коридор и обрыв)');
+ok(await waitFor(async () => (await pT.locator('#spy-slider .sl-track').count()) === 1 && !!(await st(pA, spyKey)), 20000), 'шпионаж с ползунком (коридор и обрыв)');   // П32: на GitHub (сборка 109) 10 с не хватило
 await pT.evaluate(() => { const s = document.querySelector('#spy-slider').slider; s.set(s.band()); });
 await pA.evaluate(() => window.sgPlayer.P.voiceHeard('чистый сигнал есть', true));
 ok(await waitFor(async () => /чистый сигнал есть/.test(await pT.locator('#spy-log').textContent())), 'в коридоре — текст чистый');
