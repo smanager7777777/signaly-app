@@ -76,6 +76,7 @@
   function visible() {
     var c = cfg(), st = P.state;
     if (!st || !st.account) return false;
+    if (P.storyOpenNow && P.storyOpenNow()) return false;   // П32 (06, 178): при чтении сюжетного файла строки нет
     if ((st.chapter || 1) < (c.chapter || 1)) return false;
     return !(c.who || []).length || c.who.indexOf(st.account) >= 0;
   }
@@ -100,6 +101,7 @@
     cur = -1;
     next(0);
   };
+  P.tickerRefresh = function () { next(cur < 0 ? 0 : cur); };
   P.tickerList = function () { return list.map(function (x) { return { title: x.b.title, text: x.b.text, ev: x.b.ev || '', left: x.left }; }); };
   function next(i) {
     var box = $('ticker');

@@ -1,0 +1,223 @@
+/* СИГНАЛЫ — П32, блок К2 плана: сюжетные файлы (06, 171, 172, 178, 185, 198, 364, 534, 552).
+   Сюжетный файл — блок с story: текст + кнопка записи того же текста (audio); при первом открытии — вспышка (flash, видео 10–30 с),
+   потом текст; в конце — «Прочтено», закрытая таймером (readSec): таймер идёт, только пока этот текст на экране (окно сверху,
+   страница не скрыта, экран не заблокирован); время копится между открытиями. «Прочтено» — личная переменная storyRead +1 и через
+   readDelay с — действия readActions (события, прямо продолжающие файл). Первое открытие — storyOpened +1.
+   Пока файл не прочитан и открыт — «тихо»: уведомления ждут закрытия файла (вибрация и значок ✉), зависимости (dep) молчат,
+   звуки — вибрацией; пока открыт любой сюжетный файл — реклама и бегущая строка скрыты.
+   Напоминания: файл не открыт remind1 мин после прихода — окно; remind2 мин — голосовое (remind2Mp3).
+   Просмотренные вспышки — в «Данных», папка game.story.videoFolder. */
+(function () {
+  'use strict';
+  var P = window.SGP, SG = window.SG;
+  var $ = function (id) { return document.getElementById(id); };
+  var cur = null;       // открытый в окне блок: {b, box, btn, flash}
+  var held = [];        // уведомления, отложенные до конца первого чтения
+  var last = 0;
+  var dropped = 0;     // промолчавшие уведомления зависимостей (для проверок)
+
+  function S() { return (P.game && P.game.story) || SG.DEFAULT_STORY; }
+  function m() { return P.mine(); }
+  function st(k) { var x = m(); if (!x[k] || typeof x[k] !== 'object' || Array.isArray(x[k])) x[k] = {}; return x[k]; }
+  function pend() { var x = m(); if (!Array.isArray(x.storyPend)) x.storyPend = []; return x.storyPend; }
+  function isRead(b) { return !!st('storyRead')[b.id]; }
+  function viewOn() { return $('view').classList.contains('on'); }
+  function onTop() { var s = P.stack; return !!(s && s.length && s[s.length - 1].id === 'view'); }
+
+  P.storyIsNew = function (b) { return b.story ? !isRead(b) : m().seen.indexOf(b.id) < 0; };
+  P.storyOpenNow = function () { return cur && cur.b.story && viewOn() ? cur.b : null; };
+  P.storyQuiet = function () { var b = P.storyOpenNow(); return !!(b && P.acc() && !isRead(b)); };
+
+  /* Уведомление во время первого чтения: зависимость — молчит, остальное — вибрация, значок и показ после файла. true — отложено. */
+  P.storyHold = function (dep, fn) {
+    if (!P.storyQuiet()) return false;
+    if (navigator.vibrate) navigator.vibrate(80);
+    if (!dep) { held.push(fn); badge(); } else dropped++;
+    return true;
+  };
+  function badge() {
+    var el = $('view-held');
+    if (!el) {
+      el = document.createElement('span');
+      el.id = 'view-held';
+      document.querySelector('#view .view-bar').appendChild(el);
+    }
+    el.textContent = '✉ ' + held.length;
+    el.hidden = !held.length;
+  }
+  function flush() {
+    var list = held.splice(0);
+    badge();
+    list.forEach(function (fn) { P.later(fn); });
+  }
+
+  /* ---------- окно файла (из openBlock) ---------- */
+  P.storyView = function (b, body, rich, first) {
+    cur = null;
+    if (!b.story || !P.acc()) { body.appendChild(rich); tickerSync(); return; }
+    var url = P.mediaUrl;
+    var box = document.createElement('div');
+    box.className = 'story-main';
+    if (b.audio && url(b.audio)) {
+      var au = P.audioPlayer(url(b.audio), 'ПРОСЛУШАТЬ ЗАПИСЬ');
+      au.classList.add('story-audio');
+      box.appendChild(au);
+    }
+    box.appendChild(rich);
+    cur = { b: b, box: box, btn: null, flash: false };
+    if (!isRead(b)) {
+      var w = document.createElement('div');
+      w.className = 'story-read';
+      var btn = document.createElement('button');
+      btn.className = 'btn story-read-btn';
+      btn.addEventListener('click', function () { read(b); });
+      w.appendChild(btn);
+      box.appendChild(w);
+      cur.btn = btn;
+      paintBtn();
+    }
+    body.appendChild(box);
+    if (first) {
+      P.doActions([{ type: 'term', name: SG.STORY_VARS.opened, op: 'add', value: '1' }]);
+      delete st('storyRem')[b.id];
+    }
+    if (b.flash && url(b.flash) && !st('flashSeen')[b.id]) flash(b, body, box);
+    last = Date.now();
+    tickerSync();
+  };
+  function tickerSync() { setTimeout(function () { if (P.tickerRefresh) P.tickerRefresh(); }, 0); }   // после pushLayer('view')
+
+  /* Вспышка (06, 198): при первом открытии — видео, потом текст; ролик — в каталог видео персонажа, больше сам не запускается. */
+  function flash(b, body, box) {
+    box.hidden = true;
+    cur.flash = true;
+    var w = document.createElement('div');
+    w.className = 'story-flash';
+    var v = document.createElement('video');
+    v.src = P.mediaUrl(b.flash);
+    v.setAttribute('playsinline', '');
+    v.autoplay = true;
+    if (window.SG_STAND && window.SG_STAND.mute) v.muted = true;
+    var go = document.createElement('button');
+    go.className = 'btn dim story-flash-go';
+    go.textContent = 'К ТЕКСТУ ›';
+    go.hidden = true;
+    var done = false;
+    function end() {
+      if (done) return;
+      done = true;
+      st('flashSeen')[b.id] = Date.now();
+      var seen = m().seen;
+      if (seen.indexOf('fv-' + b.id) < 0) seen.push('fv-' + b.id);   // в каталоге — без «НОВОЕ»: уже просмотрен
+      P.save();
+      v.pause();
+      w.remove();
+      box.hidden = false;
+      if (cur && cur.b === b) cur.flash = false;
+      last = Date.now();
+    }
+    v.addEventListener('ended', end);
+    // не запустилось или зависло — переход к тексту по кнопке (через длину ролика + 2 с, не больше 35 с)
+    v.addEventListener('error', function () { go.hidden = false; });
+    v.addEventListener('loadedmetadata', function () { setTimeout(function () { go.hidden = false; }, Math.min(35, (v.duration || 30) + 2) * 1000); });
+    setTimeout(function () { go.hidden = false; }, 35000);
+    v.play().catch(function () { v.muted = true; v.play().catch(function () { go.hidden = false; }); });
+    go.addEventListener('click', end);
+    w.appendChild(v);
+    w.appendChild(go);
+    body.appendChild(w);
+  }
+
+  function sec(v, def) { var n = v === '' || v == null ? NaN : +v; return isFinite(n) ? Math.max(0, n) : def; }   // и у блока без normalize (Twine, проверки)
+  function left(b) { return Math.max(0, Math.ceil(sec(b.readSec, 120) - (st('storyT')[b.id] || 0))); }
+  function paintBtn() {
+    if (!cur || !cur.btn) return;
+    var n = left(cur.b), lb = S().readLabel || 'ПРОЧТЕНО';
+    cur.btn.disabled = n > 0;
+    cur.btn.textContent = n > 0 ? lb + ' · ' + Math.floor(n / 60) + ':' + ('0' + n % 60).slice(-2) : lb;
+  }
+
+  function read(b) {
+    if (isRead(b) || left(b) > 0) return;
+    var now = Date.now();
+    st('storyRead')[b.id] = now;
+    P.doActions([{ type: 'term', name: SG.STORY_VARS.read, op: 'add', value: '1' }]);
+    if ((b.readActions || []).length) pend().push({ id: b.id, at: now + sec(b.readDelay, 60) * 1000 });
+    P.save();
+    P.sound('ok');
+    if (cur && cur.b === b && cur.btn) {
+      var w = cur.btn.parentNode;
+      w.innerHTML = '<span class="story-done">✓ ' + SG.esc(S().readLabel || 'ПРОЧТЕНО') + '</span>';
+      cur.btn = null;
+    }
+    setTimeout(flush, 400);
+  }
+
+  P.on('closed', function (id) {
+    if (id !== 'view' || viewOn()) return;
+    cur = null;
+    tickerSync();
+    flush();
+  });
+
+  /* ---------- раз в секунду: таймер чтения, отложенные действия, напоминания ---------- */
+  function tick() {
+    var now = Date.now(), dt = Math.min(2, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (!P.game || !P.state || !P.acc()) return;
+    var dirty = false;
+    if (cur && cur.btn && !cur.flash && onTop() && !document.hidden) {
+      var T = st('storyT');
+      T[cur.b.id] = (T[cur.b.id] || 0) + dt;
+      paintBtn();
+      dirty = true;
+    }
+    var pl = pend();
+    if (pl.length) {
+      var due = pl.filter(function (p) { return p.at <= now; });
+      if (due.length) {
+        m().storyPend = pl.filter(function (p) { return p.at > now; });
+        due.forEach(function (p) { var b = SG.byId(P.game.blocks, p.id); if (b) P.doActions(b.readActions || []); });
+        dirty = true;
+      }
+    }
+    if (!P.storyOpenNow() && remind(now)) dirty = true;
+    if (dirty) P.saveSoon();
+  }
+  function remind(now) {
+    var s = S(), at = st('storyAt'), rem = st('storyRem'), seen = m().seen, d1 = 0, d2 = 0, ch = false;
+    SG.visibleBlocks(P.game, P.flatState()).forEach(function (b) {
+      if (!b.story || seen.indexOf(b.id) >= 0) return;
+      if (!at[b.id]) { at[b.id] = now; ch = true; return; }
+      var age = (now - at[b.id]) / 60000, r = rem[b.id] || 0;
+      if (s.remind2 > 0 && age >= s.remind2 && r < 2) { rem[b.id] = 2; d2++; ch = true; }
+      else if (s.remind1 > 0 && age >= s.remind1 && r < 1) { rem[b.id] = 1; d1++; ch = true; }
+    });
+    if (d2) {
+      var u = s.remind2Mp3 && P.mediaUrl(s.remind2Mp3);
+      if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.play().catch(function () {}); } catch (e) { /* без звука */ } }
+      P.lastRemind = 2;
+      P.later(function () { P.notice(s.remindTitle, s.remind2Text); });
+    } else if (d1) {
+      P.lastRemind = 1;
+      P.later(function () { P.notice(s.remindTitle, s.remind1Text); });
+    }
+    return ch;
+  }
+  setInterval(tick, 1000);
+
+  /* Каталог видео персонажа: просмотренные вспышки (папка game.story.videoFolder). */
+  P.storyVideos = function () {
+    if (!P.game || !P.acc()) return [];
+    var fs = st('flashSeen');
+    return P.game.blocks.filter(function (b) { return b.story && b.flash && fs[b.id]; }).map(function (b) {
+      return { id: 'fv-' + b.id, title: b.title, section: S().videoFolder || 'Видео', items: [{ type: 'video', file: b.flash }], who: [], chapter: 1, event: true };
+    });
+  };
+
+  /* Для проверок: состояние сюжетных файлов этого персонажа. */
+  P.storyStat = function () {
+    return { open: cur ? cur.b.id : '', flash: !!(cur && cur.flash), quiet: P.storyQuiet(), held: held.length, dropped: dropped, t: st('storyT'), read: st('storyRead'),
+      at: st('storyAt'), rem: st('storyRem'), pend: pend().slice(), flashSeen: st('flashSeen'), btn: cur && cur.btn ? { disabled: cur.btn.disabled, text: cur.btn.textContent } : null };
+  };
+})();

@@ -53,6 +53,7 @@ jobs:
           node tests/terminal-test.mjs playwright
           node tests/stand-test.mjs playwright shots
           node tests/mech-e2e.mjs playwright shots
+          node tests/story-e2e.mjs playwright shots
 
       - name: Снимки проверки
         if: always()

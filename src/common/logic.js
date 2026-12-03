@@ -65,6 +65,14 @@
   /* Голос (П-58): общие настройки. minConf — уверенность распознавания (0…1), digits — цифры голосом,
      sens — детектор голоса: 0 низкая, 1 обычная, 2 высокая чувствительность. */
   var DEFAULT_VOICE = { minConf: 0.6, digits: true, sens: 1, comment: '', unknown: '' };
+  /* П32 (06, 171, 172, 198, 364, 552): сюжетные файлы — общие настройки. remind1 / remind2 — минуты после прихода неоткрытого файла
+     (0 — нет): мягкое напоминание и голосовое (remind2Mp3 — запись из «Медиа»; нет — только окно и сигнал); videoFolder — папка
+     «Данных», куда ложатся просмотренные вспышки; readLabel — подпись кнопки «Прочтено». */
+  var DEFAULT_STORY = { remind1: 10, remind1Text: 'У вас непрочитанный файл', remind2: 20, remind2Text: 'Откройте непрочитанный файл',
+    remind2Mp3: '', remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО' };
+  /* П32 (06, 534): личные переменные «открыто / прочтено сюжетных файлов» — добавляются сами, если в пакете есть сюжетный файл. */
+  var STORY_VARS = { opened: 'storyOpened', read: 'storyRead' };
+  var STORY_VAR_LABELS = { storyOpened: 'Открыто сюжетных файлов', storyRead: 'Прочтено сюжетных файлов' };
   var VOICE_MODES = [['off', 'выкл'], ['button', 'по кнопке'], ['screen', 'при разблокированном экране'], ['always', 'всегда в фоне']];
 
   function uid(prefix) {
@@ -102,6 +110,8 @@
   }
 
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  /* Число из поля: пусто или не число — по умолчанию; в пределах lo…hi. */
+  function numOr(v, def, lo, hi) { var n = v === '' || v === null || v === undefined ? NaN : +v; return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; }
 
   /* Приводит game.json к полному виду: недостающие поля — по умолчанию. */
   function normalize(game) {
@@ -181,7 +191,19 @@
       b.share = !!b.share;
       b.hidden = !!b.hidden;   // П17 (Т8-5 А): скрытый — открывается только кодом, в списке не виден
       b.garble = +b.garble || 0;
+      // П32 (06, 171, 172, 198, 552): сюжетный файл — текст + запись того же текста (audio), «Прочтено» под таймером (readSec, по умолчанию 2 мин),
+      // действия после «Прочтено» (readActions через readDelay с; 06, 364, 1), вспышка (flash — видео 10–30 с перед первым чтением), mOf — пара файла «М»
+      b.story = !!b.story;
+      b.audio = typeof b.audio === 'string' ? b.audio : '';
+      b.flash = typeof b.flash === 'string' ? b.flash : '';
+      b.readSec = numOr(b.readSec, 120, 0, 3600);
+      b.readDelay = numOr(b.readDelay, 60, 0, 3600);
+      b.readActions = Array.isArray(b.readActions) ? b.readActions : [];
+      b.mOf = typeof b.mOf === 'string' ? b.mOf : '';
     });
+    g.story = Object.assign(clone(DEFAULT_STORY), g.story && typeof g.story === 'object' ? g.story : {});
+    g.story.remind1 = numOr(g.story.remind1, 10, 0, 1440);
+    g.story.remind2 = numOr(g.story.remind2, 20, 0, 1440);
     g.codes = Array.isArray(g.codes) ? g.codes : [];
     g.codes.forEach(normCode);
     g.apps = Array.isArray(g.apps) ? g.apps : [];
@@ -262,6 +284,10 @@
       v.personal = !!v.personal;
       v.byAcc = v.byAcc && typeof v.byAcc === 'object' && !Array.isArray(v.byAcc) ? v.byAcc : {};
       v.maxBy = v.maxBy && typeof v.maxBy === 'object' && !Array.isArray(v.maxBy) ? v.maxBy : {};
+    });
+    // П32 (06, 534): «открыто / прочтено сюжетных файлов» — личные, у каждого свои; добавляются сами, если есть сюжетный файл
+    if (g.blocks.some(function (b) { return b.story; })) [STORY_VARS.opened, STORY_VARS.read].forEach(function (n) {
+      if (!sharedVar(g, n)) g.shared.push({ name: n, label: STORY_VAR_LABELS[n], value: 0, personal: true, byAcc: {}, maxBy: {} });
     });
     // П15: пределы общих переменных — [{var, min, max}] ('' — нет предела); центр не даёт выйти за предел
     g.limits = (Array.isArray(g.limits) ? g.limits : []).filter(function (l) { return l && l.var; }).map(function (l) {
@@ -1037,13 +1063,33 @@
     var acc = state.account;
     var unlocked = state.unlocked || [];
     var got = state.received || [];
-    return game.blocks.filter(function (b) {
-      if (got.indexOf(b.id) >= 0) return true;
+    function own(b, noGift) {
+      if (!noGift && got.indexOf(b.id) >= 0) return true;
       if (!allowed(b.who, acc)) return false;
       if ((state.chapter || 1) < b.chapter) return false;
       return b.start || unlocked.indexOf(b.id) >= 0;
+    }
+    return game.blocks.filter(function (b) {
+      // П32 (06, 74, 198): файл «М» — только владельцу и только вместе со своей парой (переданная пара его не открывает)
+      var p = mPair(game, b);
+      if (p) return own(p, true) && allowed((b.who || []).length ? b.who : p.who || [], acc);
+      return own(b);
     });
   }
+
+  /* П32 (06, 74, 198): пара файла «М» — блок mOf или (у сюжетного файла) одноимённый без последней «М»; нет — null. */
+  function mPair(game, b) {
+    if (!b) return null;
+    if (b.mOf) { var x = byId(game.blocks, b.mOf); return x && x !== b ? x : null; }
+    if (!b.story) return null;
+    var t = String(b.title || '').trim();
+    if (!/[МM]$/.test(t)) return null;
+    var base = t.slice(0, -1).trim();
+    if (!base) return null;
+    return game.blocks.filter(function (y) { return y !== b && !y.mOf && String(y.title || '').trim() === base; })[0] || null;
+  }
+  /* Можно ли передать блок по QR: сюжетный файл и файл «М» — нельзя (06, 198). */
+  function canShare(game, b) { return !!(b && b.share && !b.story && !mPair(game, b)); }
 
   /* Что делает введённый или отсканированный код.
      app — прибор ('' — вкладки «Код» и «Сканер»). Возвращает {kind, ...}:
@@ -1057,7 +1103,7 @@
     if (/^SGB:/i.test(raw)) {
       var bid = raw.split(':')[1];
       var gb = byId(game.blocks, bid);
-      return gb && gb.share ? { kind: 'gift', block: gb } : { kind: 'wrong' };
+      return canShare(game, gb) ? { kind: 'gift', block: gb } : { kind: 'wrong' };
     }
     if (!app) {
       if (game.masterCode && norm(game.masterCode) === c) return { kind: 'master' };
@@ -1251,6 +1297,7 @@
         if (n.id) { var ne = normEvent(Object.assign({}, n)); EVENT_KEYS.forEach(function (k) { nb[k] = ne[k]; }); nb.ev = n.id; }
         if (a.ticker === true || a.ticker === false) nb.ticker = a.ticker;
         if (a.repeat != null && a.repeat !== '') nb.repeat = Math.max(0, +a.repeat || 0);
+        if (a.dep || n.dep) nb.dep = true;   // П32 (06, 185): уведомление зависимости — молчит при первом чтении сюжетного файла
         route(a, 'notify', nb);
       } else if (a.type === 'unticker') { route(a, 'unticker', { ev: a.notice || '' });   // П20 (Т21-7 А): убрать событие из строки (пусто — все)
       } else if (a.type === 'glitch') route(a, 'glitch', { id: a.glitch });
@@ -1650,7 +1697,8 @@
           c.variants.some(function (v) { return v.opens.indexOf(id) >= 0; }) ||
           (c.buttons || []).some(function (b) { return b.steps.some(function (s) { return s.opens.indexOf(id) >= 0 || s.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); }); }) ||
           c.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; });
-      }) || game.rules.some(function (r) { return r.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); });
+      }) || game.rules.some(function (r) { return r.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); }) ||
+        game.blocks.some(function (b) { return (b.readActions || []).some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); });
     }
     // П13 (Т4-3): общие переменные
     var sharedSeen = {};
@@ -1716,8 +1764,16 @@
       var name = b.title || '(без названия)';
       if (!b.title) warn('Блок без названия');
       if (b.chapter > game.chapters.length) err('Блок «' + name + '»: глава ' + b.chapter + ' не существует');
-      if (!b.start && !b.share && !opensBlock(b.id)) warn('Блок «' + name + '» закрыт, но ни один код его не открывает');
+      var mp = mPair(game, b);
+      if (!b.start && !b.share && !mp && !opensBlock(b.id)) warn('Блок «' + name + '» закрыт, но ни один код его не открывает');
+      // П32: сюжетный файл
+      if (b.mOf && !mp) err('Файл «' + name + '»: пары для «М» нет (блок удалён)');
+      [['audio', 'запись'], ['flash', 'вспышка (видео)']].forEach(function (f) { if (b[f[0]] && files && !files[b[f[0]]]) err('Файл «' + name + '», ' + f[1] + ': нет файла ' + b[f[0]]); });
+      if (b.story && b.share) warn('Сюжетный файл «' + name + '»: передать по QR нельзя — «Передавать» не действует');
+      if ((b.audio || b.flash || (b.readActions || []).length) && !b.story) warn('Блок «' + name + '»: запись, вспышка и «после прочтения» работают только у сюжетного файла');
+      (b.readActions || []).forEach(function (a) { if (a.type === 'open') (a.blocks || []).forEach(function (id) { if (!byId(game.blocks, id)) err('Файл «' + name + '», после «Прочтено»: открывает удалённый блок'); }); });
     });
+    if (game.story && game.story.remind2Mp3 && files && !files[game.story.remind2Mp3]) err('Сюжетные файлы, голосовое напоминание: нет файла ' + game.story.remind2Mp3);
     function checkItems(items, owner) {
       items.forEach(function (it) {
         if ((it.type === 'image' || it.type === 'audio') && it.file && files && !files[it.file]) {
@@ -1925,6 +1981,10 @@
     game.accounts.concat(game.blocks).forEach(function (o) {
       o.items.forEach(function (it) { if (it.file) used[it.file] = true; });
     });
+    // П32: запись и вспышка сюжетного файла, голосовое напоминание; события (картинка, видео, звук)
+    game.blocks.forEach(function (b) { if (b.audio) used[b.audio] = true; if (b.flash) used[b.flash] = true; });
+    if (game.story && game.story.remind2Mp3) used[game.story.remind2Mp3] = true;
+    (game.notices || []).forEach(function (n) { ['img', 'video', 'mp3'].forEach(function (k) { if (n[k]) used[n[k]] = true; }); });
     return used;
   }
 
@@ -2127,6 +2187,10 @@
     folderList: folderList,
     allCodes: allCodes,
     visibleBlocks: visibleBlocks,
+    mPair: mPair,
+    canShare: canShare,
+    STORY_VARS: STORY_VARS,
+    DEFAULT_STORY: DEFAULT_STORY,
     resolveCode: resolveCode,
     problems: problems,
     esc: esc,

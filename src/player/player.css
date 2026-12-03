@@ -674,3 +674,15 @@ button.co-o{cursor:pointer}
 .dlg-btns .code-btn.is-new:after{content:'';position:absolute;top:5px;right:5px;width:11px;height:11px;border-radius:50%;background:var(--dot,var(--accent));box-shadow:0 0 6px 2px var(--dot,var(--accent));-webkit-animation:newdot 1.4s ease-in-out infinite;animation:newdot 1.4s ease-in-out infinite}
 @-webkit-keyframes newdot{50%{opacity:.35;-webkit-transform:scale(.7)}}
 @keyframes newdot{50%{opacity:.35;transform:scale(.7)}}
+
+/* П32 (06, 171, 172, 185, 198, 552): сюжетный файл — точка «новое», запись, «Прочтено» под таймером, вспышка, отложенные уведомления */
+.item.story .dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--dot,var(--accent));box-shadow:0 0 6px 2px var(--dot,var(--accent));-webkit-animation:newdot 1.4s ease-in-out infinite;animation:newdot 1.4s ease-in-out infinite}
+.story-audio{margin:0 0 14px}
+.story-read{margin:22px 0 8px;text-align:center}
+.story-read-btn{width:100%}
+.story-read-btn:disabled{opacity:.45}
+.story-done{color:var(--dim);font-size:13px;letter-spacing:.15em}
+.story-flash{display:flex;flex-direction:column;align-items:center;gap:12px}
+.story-flash video{width:100%;max-height:60vh;background:#000}
+.story-flash-go[hidden],#view-held[hidden]{display:none}
+#view-held{margin-left:auto;color:var(--accent);font-size:13px;letter-spacing:.1em}

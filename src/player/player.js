@@ -59,7 +59,7 @@
     var id = state.account;
     if (!state.byAccount[id]) state.byAccount[id] = { unlocked: [], seen: [] };
     var m = state.byAccount[id];
-    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
+    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
     ['apps', 'chat', 'notes', 'photos', 'received'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
     packNotes(m);
     return m;
@@ -323,9 +323,11 @@
 
   function itemButton(b, isNew) {
     var el = document.createElement('button');
-    el.className = 'item';
+    el.className = 'item' + (b.story ? ' story' : '');
+    // П32 (06, 172; П31): сюжетный файл до «Прочтено» — точка «новое» цвета персонажа
     el.innerHTML = '<span class="ic">' + blockIcon(b) + '</span><span class="t">' + SG.esc(b.title || '—') + '</span>' +
-      (isNew ? '<span class="new">НОВОЕ</span>' : '');
+      (isNew ? (b.story ? '<span class="dot"></span>' : '<span class="new">НОВОЕ</span>') : '');
+    if (isNew && b.story && P.curHex) el.style.setProperty('--dot', P.curHex());
     el.addEventListener('click', function () { openBlock(b); });
     return el;
   }
@@ -344,7 +346,9 @@
     // П17 (Т8-5 А): скрытые блоки в списке не видны — их показывает только код
     var list = SG.visibleBlocks(game, flatState()).filter(function (b) { return !b.hidden; });
     if (P.evBlocks) list = list.concat(P.evBlocks());   // П20 (Т21-8 А): открытые события — папка «События» (или своя)
+    if (P.storyVideos) list = list.concat(P.storyVideos());   // П32 (06, 198): просмотренные вспышки — каталог видео
     var seen = mine().seen;
+    var isNew = function (b) { return P.storyIsNew ? P.storyIsNew(b) : seen.indexOf(b.id) < 0; };
     // папка, в которой стоит игрок; если её больше нет (блоки закрыли) — поднимаемся выше
     while (folder.length && !SG.folderLevel(list, folder).length) folder.pop();
     if (folder.length) {
@@ -377,8 +381,8 @@
       return;
     }
     SG.folderLevel(list, folder).forEach(function (x) {
-      if (x.block) { box.appendChild(itemButton(x.block, seen.indexOf(x.block.id) < 0)); return; }
-      var fresh = x.blocks.filter(function (b) { return seen.indexOf(b.id) < 0; }).length;
+      if (x.block) { box.appendChild(itemButton(x.block, isNew(x.block))); return; }
+      var fresh = x.blocks.filter(isNew).length;
       var el = document.createElement('button');
       el.className = 'item folder';
       el.innerHTML = '<span class="ic">▸</span><span class="t">' + SG.esc(x.folder) + '</span>' +
@@ -531,12 +535,15 @@
     stopAudio();
     openNow = b;
     var m = mine();
-    if (m.seen.indexOf(b.id) < 0) { m.seen.push(b.id); save(); }
+    var first = m.seen.indexOf(b.id) < 0;
+    if (first) { m.seen.push(b.id); save(); }
     $('view-sec').textContent = SG.folderPath(b.section).join(' / ');
     var body = $('view-body');
     body.innerHTML = '<h2>' + SG.esc(b.title || '') + '</h2>';
-    body.appendChild(renderItems(b.items, b));
-    if (b.share && P.shareBlock) {
+    var rich = renderItems(b.items, b);
+    if (P.storyView) P.storyView(b, body, rich, first);   // П32: сюжетный файл — запись, вспышка, «Прочтено»
+    else body.appendChild(rich);
+    if (SG.canShare(game, b) && P.shareBlock) {
       var sh = document.createElement('button');
       sh.className = 'btn';
       sh.textContent = 'ПЕРЕДАТЬ ДРУГОМУ (QR)';
@@ -714,6 +721,7 @@
     var o = SG.codeOutcome(game, flatState(), r, n, claim);
     var m = mine();
     o.fresh.forEach(function (b) { if (m.unlocked.indexOf(b.id) < 0) m.unlocked.push(b.id); });
+    o.blocks = withM(o.blocks);
     save();
     renderData();
     var bad = ['denied', 'empty', 'mine', 'offline', 'wait'].indexOf(o.kind) >= 0;
@@ -777,6 +785,16 @@
     dialog({ title: ap ? (ap.title || ap.name) + (bad ? ': ' + o.title : '') : o.title, warn: bad, cls: ap ? 'instr' : '', text: text, blocks: o.blocks });
   }
 
+  /* П32 (06, 74): к открытым файлам — их пары «М» (видны владельцу вместе с файлом). */
+  function withM(list) {
+    var ids = list.map(function (b) { return b.id; });
+    SG.visibleBlocks(game, flatState()).forEach(function (x) {
+      var p = SG.mPair(game, x);
+      if (p && ids.indexOf(p.id) >= 0 && ids.indexOf(x.id) < 0) { list = list.concat([x]); ids.push(x.id); }
+    });
+    return list;
+  }
+
   /* Блок, переданный другим игроком по QR (В4). */
   function gift(b) {
     if (!acc()) return;
@@ -834,7 +852,12 @@
     var b = byName(o.kind, o.body || {});
     if (b.hands && !o.local && P.inHands && !P.inHands()) return;   // П25 (06, 149): «тем, у кого в руках»
     var m = state.account ? mine() : null;
-    if (o.kind === 'notify') { if (P.event) P.event(b, o); else P.notice(b.title, b.text, o); return; }
+    if (o.kind === 'notify') {
+      var ntf = function () { if (P.event) P.event(b, o); else P.notice(b.title, b.text, o); };
+      if (P.storyHold && P.storyHold(!!b.dep, ntf)) return;   // П32 (06, 185): идёт первое чтение сюжетного файла — тихо
+      ntf();
+      return;
+    }
     if (o.kind === 'unticker') { if (P.untick) P.untick(b.ev || ''); return; }
     if (o.kind === 'torch' || o.kind === 'beep') { if (P.phoneFx) P.phoneFx(o.kind, b); return; }   // П16: вспышка, короткий сигнал
     if (o.kind === 'game') { if (P.startGame) P.startGame(b.id, b.level); return; }   // П25 (06, 147, 151): мини-игра (уровень)
@@ -844,8 +867,9 @@
       ids.forEach(function (id) { m.unlocked.push(id); });
       save();
       renderData();
-      var bl = SG.visibleBlocks(game, flatState()).filter(function (x) { return ids.indexOf(x.id) >= 0; });
-      if (bl.length) { glitch(); P.sound('note'); dialog({ title: b.title || 'НОВЫЕ ДАННЫЕ', blocks: bl }); }
+      var bl = withM(SG.visibleBlocks(game, flatState()).filter(function (x) { return ids.indexOf(x.id) >= 0; }));
+      var shw = function () { glitch(); P.sound('note'); dialog({ title: b.title || 'НОВЫЕ ДАННЫЕ', blocks: bl }); };
+      if (bl.length && !(P.storyHold && P.storyHold(false, shw))) shw();
     } else if (o.kind === 'module') {
       if (b.on === 'open') { openSecret(b.id); return; }   // П17: скрытая программа — до выхода
       m.mods[b.id] = b.on || 'on';
@@ -891,7 +915,7 @@
         if (state.account && mine()) {
           renderData();
           var open = $('view').classList.contains('on') && openNow;
-          if (open) openBlock(open);
+          if (open && !open.story) openBlock(open);   // П32: сюжетный файл не перерисовывать — запись, вспышка и таймер идут дальше
         }
         if (state.account && acc()) renderBar();
         hook('vars', vn);
@@ -1454,7 +1478,7 @@
     enter: enter, voiceCode: voiceCode, doActions: doActions, toMe: toMe, onMsg: onMsg, onState: onState, helloNet: helloNet, startNet: startNet, setChapter: setChapter,
     hasModule: hasModule, modState: modState, scanCb: function () { return scan.cb; }, makePad: makePad, scanOverlay: scanOverlay, startCam: startCam, stopCam: stopCam,
     mediaUrl: function (name) { return urls[name] || ''; },   // П20: картинка и mp3 события
-    renderItems: renderItems, openBlock: openBlock, itemButton: itemButton, fresh: fresh, master: master, sstvCode: null
+    renderItems: renderItems, openBlock: openBlock, itemButton: itemButton, audioPlayer: audioPlayer, fresh: fresh, master: master, sstvCode: null
   });
   // для проверок
   // П24: стенд — загрузить пакет без окна выбора файла

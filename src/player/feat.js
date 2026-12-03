@@ -28,6 +28,8 @@
   P.sounds = function () { var g = P.game; return !!(g && g.sounds && !(P.state && P.state.mute)); };
   var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err' }, own = null;   // scan без своего — тихо (дальше и так звук ответа)
   P.sound = function (kind) {
+    // П32 (06, 185): первое чтение сюжетного файла — прочие звуки вибрацией
+    if (kind !== 'key' && P.storyQuiet && P.storyQuiet()) { if (navigator.vibrate) navigator.vibrate(60); return; }
     if (!P.sounds()) return;
     // П25 (06, 152): свой звук из пакета (по главе и персонажу)
     var f = kind !== 'key' && P.game && P.state ? SG.soundFor(P.game, kind, P.state.account, P.state.chapter) : '';

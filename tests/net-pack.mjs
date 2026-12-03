@@ -39,7 +39,18 @@ export const g = {
     { id: 'bg', title: 'Чужой язык', start: true, garble: 2, items: [{ type: 'text', text: 'ПРАВДА ОТКРЫТА' }] },
     { id: 'bv', title: 'Реактор', start: true, items: [{ type: 'text', text: 'Энергия: {{power}} · шлюз: {{open}}' }] },
     // П17 (Т8-5 А): скрытый блок — только кодом SECRET, в списке не виден
-    { id: 'bh', title: 'Тайный журнал', start: false, hidden: true, items: [{ type: 'text', text: 'Запись шпиона.' }] }],
+    { id: 'bh', title: 'Тайный журнал', start: false, hidden: true, items: [{ type: 'text', text: 'Запись шпиона.' }] },
+    // П32 (06, 171, 172, 198, 552): сюжетные файлы тестировщика (вымышленные) — открывает код FILES; запись, «Прочтено» под таймером (30 с),
+    // после «Прочтено» через 5 с — следующий файл со вспышкой и его пара «М»; памятка — в подпапке «Документы/Досье»
+    { id: 'bst1', title: 'Журнал смены 1', section: 'Документы', story: true, who: ['aT'], audio: 'ev.mp3', readSec: 30, readDelay: 5,
+      readActions: [{ type: 'open', blocks: ['bst2'], to: 'self' }, { type: 'notify', title: 'НОВОЕ ЗАДАНИЕ', text: 'Проверить шлюз по журналу смены 2.', to: 'self' }],
+      items: [{ type: 'text', text: '**Смена 1.** Реактор в норме. Шлюз закрыт. Дежурный — Психолог Тест.\n\nДочитайте до конца и нажмите «Прочтено».' }] },
+    { id: 'bst2', title: 'Журнал смены 2', section: 'Документы', story: true, who: ['aT'], flash: 'ev.mp4', readSec: 30,
+      items: [{ type: 'text', text: '**Смена 2.** Перед текстом — вспышка (видео); при следующих открытиях её нет, она в папке «Видео».' }] },
+    { id: 'bst2m', title: 'Журнал смены 2М', section: 'Документы', story: true, readSec: 30,
+      items: [{ type: 'text', text: '**Мысли о смене 2.** Файл «М»: виден только владельцу и только вместе с «Журналом смены 2», передать нельзя.' }] },
+    { id: 'bdos', title: 'Памятка экипажа', section: 'Документы/Досье', story: true, who: ['aT'], readSec: 30,
+      items: [{ type: 'text', text: '**Памятка.** Не открывайте её 10 минут — придёт «У вас непрочитанный файл», через 20 — второе напоминание.' }] }],
   shared: [{ name: 'power', label: 'Энергия', value: 5 }, { name: 'open', label: 'Шлюз открыт', value: false }, { name: 'heat', label: 'Нагрев', value: 3 },
     { name: 'charge', label: 'Заряд', value: 0 }, { name: 'shakes', label: 'Встряхиваний', value: 0 },
     // П20: личная «у каждого своя» — у тестировщика своё начальное (1) и свой максимум (5), у остальных — 0 и 3
@@ -68,6 +79,8 @@ export const g = {
     // П17 (Т8-5 А): скрытый прибор тестировщика — кодом SPY (или голосом «шпион на связи»), сразу на экране
     { id: 'pS', name: 'Сканер шпиона', title: 'СКАНЕР ШПИОНА', who: ['aT'], start: false, hidden: true }],
   codes: [
+    // П32: сюжетные файлы тестировщика
+    { id: 'kFiles', code: 'FILES', who: ['aT'], opens: ['bst1', 'bdos'], answer: 'Пришли сюжетные файлы.' },
     { id: 'kBadge', code: 'BADGE-A', answer: 'Инженер Тест' },
     { id: 'kOx', code: 'BADGE-A', app: 'pO', answer: 'SpO₂ 97 %, пульс 72' },
     // П25 (06, 149): HANDS — уведомление только тем, у кого телефон сейчас в руках
