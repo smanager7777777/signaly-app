@@ -703,7 +703,7 @@
         h('div', { class: 'ih' }, h('b', { text: 'С главы' }), fld('', c, 'chapter', { options: chapterOptions(), number: true }), h('span', { class: 'sp' }), delBtn(hd.chapters, i)),
         h('div', { class: 'grid3' }, fld('Первая строка', c, 'title', { placeholder: 'как в общей' }), fld('Вторая строка', c, 'sub', { placeholder: 'как в общей' }),
           fld('Заголовок сводки', c, 'infoTitle', { placeholder: 'как в общей' })),
-        fld('Окно по нажатию на главу (П16; пусто — как в предыдущей)', c, 'about', { area: true, rows: 3, placeholder: 'например: Режим аварийного питания. Связь ограничена.' })));
+        fld('Окно по нажатию на главу (пусто — как в предыдущей)', c, 'about', { area: true, rows: 3, placeholder: 'например: Режим аварийного питания. Связь ограничена.' })));
     });
     hch.appendChild(h('button', { class: 'btn', text: '+ Строки для главы', on: { click: function () {
       hd.chapters.push({ id: SG.uid('hc'), chapter: Math.min(g.chapters.length, 2), title: '', sub: '', infoTitle: '' }); changed(); render();
@@ -807,7 +807,7 @@
                 var sc = h('input', { type: 'checkbox', checked: a.secret.indexOf(md.id) >= 0 });
                 sc.addEventListener('change', function () { var k = a.secret.indexOf(md.id); if (sc.checked && k < 0) a.secret.push(md.id); if (!sc.checked && k >= 0) a.secret.splice(k, 1); changed(); });
                 return h('tr', {}, h('td', {}, h('label', { class: 'inline', style: 'cursor:pointer' }, c, h('b', { text: md.name }))),
-                  h('td', {}, ch), h('td', {}, off), h('td', {}, h('label', { class: 'inline secret', title: 'П17: вкладки не видно; код с действием «Функция приложения» → «открыть скрытую программу» открывает её, после выхода она снова скрыта', style: 'cursor:pointer;font-size:12px' }, sc, 'скрытая')),
+                  h('td', {}, ch), h('td', {}, off), h('td', {}, h('label', { class: 'inline secret', title: 'Вкладки не видно; код с действием «Функция приложения» → «открыть скрытую программу» открывает её, после выхода она снова скрыта', style: 'cursor:pointer;font-size:12px' }, sc, 'скрытая')),
                   h('td', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: md.hint }));
               })))),
             voiceAccCard(a),
@@ -1167,6 +1167,7 @@
         group: function (c) { return c.app; }, groupLabel: function (a) { var x = SG.byId(g.apps, a); return x ? 'Прибор «' + x.name + '»' : ''; }, noGroup: 'Коды',
         add: function () { var cur = SG.byId(g.codes, ui.sel.codes); return newCode(cur ? cur.app : ''); },
         form: function (c, drawList) {
+          SG.normCode(c);   // код из проверок или Twine — без normalize: недостающие поля — по умолчанию (14, ошибка 24)
           var needNet = c.limit > 0 || c.perAcc || c.count === 'all' || c.sign > 1;
           return [moveDel(g.codes, c, h('button', { text: 'Копия', on: { click: function () {
             var k = SG.normCode(SG.clone(c)); k.id = SG.uid('k'); k.code = randomCode(4); g.codes.splice(g.codes.indexOf(c) + 1, 0, k); ui.sel.codes = k.id; changed(); render();
@@ -1266,7 +1267,7 @@
           hint: '0 — без паузы. Например, 60 — фраза срабатывает не чаще раза в минуту (у всех, через центр).' })),
       check('Только при включённом экране в приложении (иначе — и в фоне, с погашенным экраном)', c, 'voiceScreen', drawList),
       check('Для терминала: слышит любой телефон с голосом и молча передаёт терминалу', c, 'term', drawList),
-      h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Для терминала (П-60): фраза есть у всех персонажей с функцией «Голос», на телефоне ничего не происходит — центр передаёт терминалу «услышано» (в Twine: условие «Пришло с телефона → код или фраза»). По умолчанию передаёт один телефон (кто первый). Действия ниже выполняются только у тех, кому код открывается.' }),
+      h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Для терминала: фраза есть у всех персонажей с функцией «Голос», на телефоне ничего не происходит — центр передаёт терминалу «услышано» (в Twine: условие «Пришло с телефона → код или фраза»). По умолчанию передаёт один телефон (кто первый). Действия ниже выполняются только у тех, кому код открывается.' }),
       h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Все фразы и общие настройки — вкладка «Голос».' }));
   }
 
@@ -1392,7 +1393,7 @@
                 fld('Измерений на персонажа', a, 'uses', { type: 'number', after: function () { a.uses = Math.max(0, parseInt(a.uses, 10) || 0); }, hint: '0 — без ограничения; 1 — одноразовый градусник.' }),
                 h('div', { class: 'f' }, h('label', { text: ' ' }), check('Показывать, сколько осталось', a, 'showUses'))),
               fld('Когда прибор исчерпан', a, 'emptyText', { placeholder: g.texts.used }),
-              h('div', { class: 'grid2' }, fld('«Держи ровно»: измерение, с', a, 'steady', { type: 'number', after: function () { a.steady = Math.max(0, +a.steady || 0); }, hint: 'П25: после QR полоса заполняется, пока телефон неподвижен; дрогнул — сначала. 0 — сразу.' }),
+              h('div', { class: 'grid2' }, fld('«Держи ровно»: измерение, с', a, 'steady', { type: 'number', after: function () { a.steady = Math.max(0, +a.steady || 0); }, hint: 'После QR полоса заполняется, пока телефон неподвижен; дрогнул — сначала. 0 — сразу.' }),
                 fld('Строгость', a, 'steadyLevel', { options: [[1, 'мягко'], [2, 'обычно'], [3, 'строго']], after: function () { a.steadyLevel = +a.steadyLevel; } }))),
             h('div', { class: 'card' }, h('h3', { text: 'Что прибор показывает (коды прибора: ' + codes.length + ')' }),
               h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px;margin-bottom:8px', text: 'Каждый код — то, что видит прибор на этом QR. Разные ответы по разам, персонажам и главам, ограничения («ампула пуста») — как у обычных кодов.' }),
@@ -1753,7 +1754,7 @@
             x.kind === 'visual' ? h('div', { class: 'f' }, h('label', { text: 'Эффекты' }), fx) : null,
             x.kind === 'visual' ? h('div', { class: 'grid3 grow-row' }, fld('0/1 и «не те буквы»: в начале, %', x, 'start', { type: 'number', after: function () { x.start = Math.max(0, Math.min(100, +x.start || 0)); } }),
               fld('Растёт, % в минуту', x, 'grow', { type: 'number', after: function () { x.grow = Math.max(0, +x.grow || 0); } }),
-              fld('Не больше, %', x, 'max', { type: 'number', after: function () { x.max = Math.max(0, Math.min(100, +x.max || 0)); }, hint: 'Только для эффектов «0 и 1» и «не те буквы» (П25).' })) : null,
+              fld('Не больше, %', x, 'max', { type: 'number', after: function () { x.max = Math.max(0, Math.min(100, +x.max || 0)); }, hint: 'Только для эффектов «0 и 1» и «не те буквы».' })) : null,
             fld(x.kind === 'fake' ? 'Текст ложного уведомления' : 'Сообщение при начале (необязательно)', x, 'text', { area: true, rows: 2 }),
             x.kind !== 'fake' ? h('div', { class: 'grid2' },
               fld('Длится, секунд', x, 'seconds', { type: 'number', after: function () { x.seconds = Math.max(0, parseInt(x.seconds, 10) || 0); }, hint: '0 — пока не снимут.' }),
@@ -1792,7 +1793,7 @@
                 fld('Дольше, с', r, 'seconds', { type: 'number', after: function () { r.seconds = Math.max(0, +r.seconds || 0); }, hint: 'Для «экраном вниз», «заблокирован», «не блокировали»: 0 — сразу.' }),
                 fld('Не чаще, чем раз в, с', r, 'every', { type: 'number', after: function () { r.every = Math.max(0, +r.every || 0); }, hint: '0 — каждый раз.' })),
               h('div', { class: 'f' }, h('label', { text: 'На чьих телефонах' }), whoEditor(r.who = r.who || [], 'Пусто — у всех.')),
-              fld('Когда работает', r, 'screen', { options: SG.PHONE_SCREEN, hint: 'П17: правило срабатывает и когда приложение свёрнуто или экран погашен (следит служба Android). Можно ограничить: только при включённом экране или только при выключенном (в кармане).' }),
+              fld('Когда работает', r, 'screen', { options: SG.PHONE_SCREEN, hint: 'Правило срабатывает и когда приложение свёрнуто или экран погашен (следит служба Android). Можно ограничить: только при включённом экране или только при выключенном (в кармане).' }),
               h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Выполняет сам телефон — и в фоне (служба Android; снимок и QR — пока приложение открыто). «Не в приложении» — экран горит и разблокирован, но игрок свернул приложение или смотрит другое. Действия «тому, кто ввёл код» — этому телефону; «всем» и «выбранным» — через центр. «Выйти на общий экран» — действие «Событие»: его получает терминал.' })) : null,
             r.on === 'limit' ? h('div', { class: 'grid3' },
               fld('Переменная', r, 'var', { options: [['', '—']].concat(g.shared.map(function (v) { return [v.name, (v.label || v.name) + ' ($' + v.name + ')']; })), after: drawList }),
@@ -2403,7 +2404,7 @@
               alert('Звук «' + n + '» добавлен во вкладку «Медиа». Его можно вставить в блок как звук.');
             } } })),
           h('p', { class: 'hint', style: 'color:var(--dim);font-size:12px;margin-top:12px', text:
-            'Этот звук — для терминала Twine (радио с декодером или обычный трек), колонки или реквизита. На телефонах игроков приёма SSTV нет (решение П-45: слишком зависит от телефона и шума). Показать на экране терминала заданную картинку — доработка движка (Д5, в очереди движка).' }))));
+            'Этот звук — для терминала Twine (радио с декодером или обычный трек), колонки или реквизита. На телефонах игроков приёма SSTV нет (слишком зависит от телефона и шума). Показать на экране терминала заданную картинку — доработка движка (Д5, в очереди движка).' }))));
     }
     var fileSel = h('select', {}, h('option', { value: '', text: '— картинка из медиа пакета —' }),
       imgs.map(function (n) { return h('option', { value: n, text: n, selected: V.file === n }); }));
@@ -2475,7 +2476,7 @@
     }
     show();
     return h('div', { class: 'card' }, h('h3', { text: 'Код звуком' }),
-      h('p', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Короткий писк (1–3 с), в котором записан код. На телефонах приёма звука нет (П-45): звук пригодится для терминала или реквизита как «передача данных» на слух.' }),
+      h('p', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Короткий писк (1–3 с), в котором записан код. На телефонах приёма звука нет: звук пригодится для терминала или реквизита как «передача данных» на слух.' }),
       h('div', { class: 'inline', style: 'margin-bottom:10px' }, (function () {
         var inp = h('input', { type: 'text', value: V.code || '', placeholder: 'код, например 4242', style: 'font-family:Consolas,monospace;font-size:16px;max-width:240px' });
         inp.addEventListener('input', function () { V.code = inp.value; });

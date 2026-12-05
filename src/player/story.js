@@ -5,6 +5,9 @@
    readDelay с — действия readActions (события, прямо продолжающие файл). Первое открытие — storyOpened +1.
    Пока файл не прочитан и открыт — «тихо»: уведомления ждут закрытия файла (вибрация и значок ✉), зависимости (dep) молчат,
    звуки — вибрацией; пока открыт любой сюжетный файл — реклама и бегущая строка скрыты.
+   П33 (06, 592): тишина — не дольше game.story.quietMin мин (по умолчанию 10) на файл (копится между открытиями); экран
+   заблокирован или приложение свёрнуто — не тихо (отложенное — сразу). П33 (06, 631): пока играет запись файла, таймер «Прочтено»
+   идёт и под другим окном; запись играет только при разблокированном экране — заблокирован: пауза.
    Напоминания: файл не открыт remind1 мин после прихода — окно; remind2 мин — голосовое (remind2Mp3).
    Просмотренные вспышки — в «Данных», папка game.story.videoFolder. */
 (function () {
@@ -26,7 +29,9 @@
 
   P.storyIsNew = function (b) { return b.story ? !isRead(b) : m().seen.indexOf(b.id) < 0; };
   P.storyOpenNow = function () { return cur && cur.b.story && viewOn() ? cur.b : null; };
-  P.storyQuiet = function () { var b = P.storyOpenNow(); return !!(b && P.acc() && !isRead(b)); };
+  function quietLeft(b) { return sec(S().quietMin, 10) * 60 - (st('storyQ')[b.id] || 0); }   // П33 (06, 592)
+  P.storyQuiet = function () { var b = P.storyOpenNow(); return !!(b && P.acc() && !isRead(b) && !document.hidden && quietLeft(b) > 0); };
+  function playing() { return !!(cur && cur.au && !cur.au.paused && !cur.au.ended); }
 
   /* Уведомление во время первого чтения: зависимость — молчит, остальное — вибрация, значок и показ после файла. true — отложено. */
   P.storyHold = function (dep, fn) {
@@ -58,13 +63,14 @@
     var url = P.mediaUrl;
     var box = document.createElement('div');
     box.className = 'story-main';
+    var au = null;
     if (b.audio && url(b.audio)) {
-      var au = P.audioPlayer(url(b.audio), 'ПРОСЛУШАТЬ ЗАПИСЬ');
+      au = P.audioPlayer(url(b.audio), 'ПРОСЛУШАТЬ ЗАПИСЬ');
       au.classList.add('story-audio');
       box.appendChild(au);
     }
     box.appendChild(rich);
-    cur = { b: b, box: box, btn: null, flash: false };
+    cur = { b: b, box: box, btn: null, flash: false, au: au && au.audio };
     if (!isRead(b)) {
       var w = document.createElement('div');
       w.className = 'story-read';
@@ -97,6 +103,7 @@
     v.src = P.mediaUrl(b.flash);
     v.setAttribute('playsinline', '');
     v.autoplay = true;
+    if (P.squareVideo) P.squareVideo(v);   // П33 (06, 593): квадрат на всю ширину
     if (window.SG_STAND && window.SG_STAND.mute) v.muted = true;
     var go = document.createElement('button');
     go.className = 'btn dim story-flash-go';
@@ -155,6 +162,7 @@
 
   P.on('closed', function (id) {
     if (id !== 'view' || viewOn()) return;
+    if (playing()) cur.au.pause();
     cur = null;
     tickerSync();
     flush();
@@ -166,11 +174,19 @@
     last = now;
     if (!P.game || !P.state || !P.acc()) return;
     var dirty = false;
-    if (cur && cur.btn && !cur.flash && onTop() && !document.hidden) {
+    // П33 (06, 631): запись файла идёт в таймер «Прочтено» (и под другим окном); экран заблокирован — не идёт
+    if (cur && cur.btn && !cur.flash && (onTop() || playing()) && !document.hidden) {
       var T = st('storyT');
       T[cur.b.id] = (T[cur.b.id] || 0) + dt;
       paintBtn();
       dirty = true;
+    }
+    // П33 (06, 592): время тишины первого чтения — копится; вышло — отложенные уведомления приходят
+    if (P.storyQuiet()) {
+      var Q = st('storyQ');
+      Q[cur.b.id] = (Q[cur.b.id] || 0) + dt;
+      dirty = true;
+      if (quietLeft(cur.b) <= 0) flush();
     }
     var pl = pend();
     if (pl.length) {
@@ -205,6 +221,12 @@
     return ch;
   }
   setInterval(tick, 1000);
+  // П33 (06, 592, 631): экран заблокирован (страница скрыта) — запись на паузу, отложенные уведомления — сразу
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) return;
+    if (playing()) cur.au.pause();
+    if (held.length) flush();
+  });
 
   /* Каталог видео персонажа: просмотренные вспышки (папка game.story.videoFolder). */
   P.storyVideos = function () {
@@ -217,7 +239,7 @@
 
   /* Для проверок: состояние сюжетных файлов этого персонажа. */
   P.storyStat = function () {
-    return { open: cur ? cur.b.id : '', flash: !!(cur && cur.flash), quiet: P.storyQuiet(), held: held.length, dropped: dropped, t: st('storyT'), read: st('storyRead'),
+    return { open: cur ? cur.b.id : '', flash: !!(cur && cur.flash), quiet: P.storyQuiet(), held: held.length, dropped: dropped, t: st('storyT'), read: st('storyRead'), q: st('storyQ'), playing: playing(),
       at: st('storyAt'), rem: st('storyRem'), pend: pend().slice(), flashSeen: st('flashSeen'), btn: cur && cur.btn ? { disabled: cur.btn.disabled, text: cur.btn.textContent } : null };
   };
 })();

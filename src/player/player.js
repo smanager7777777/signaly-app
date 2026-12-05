@@ -435,10 +435,10 @@
         frag.appendChild(f);
       } else if (it.type === 'video' && urls[it.file]) {
         // П25 (06, 152): видео события — в окне; нажатие — на весь экран; звук — по нажатию (или «играть сразу»)
+        // П33 (06, 593): видео квадратное, в обычной ориентации, на всю ширину; кнопки и шкала — под квадратом, не поверх
         var v = document.createElement('video');
         v.className = 'media-video';
         v.src = urls[it.file];
-        v.controls = true;
         v.setAttribute('playsinline', '');
         v.preload = 'metadata';
         if (it.autoplay) { v.autoplay = true; v.addEventListener('canplay', function () { v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); }, { once: true }); }
@@ -449,6 +449,7 @@
         fs.addEventListener('click', function () { (v.requestFullscreen ? v.requestFullscreen() : Promise.reject()).catch(function () { v.classList.toggle('full'); }); v.play().catch(function () {}); });
         audios.push(v);
         frag.appendChild(v);
+        frag.appendChild(mediaCtl(v));
         frag.appendChild(fs);
       } else if (it.type === 'audio' && urls[it.file]) {
         frag.appendChild(audioPlayer(urls[it.file], it.title || it.file));
@@ -463,6 +464,41 @@
     });
     return frag;
   }
+
+  /* П33 (06, 593): кнопка и шкала видео — строкой под квадратом (как у записи); нажатие на видео — пуск / пауза. */
+  function mediaCtl(v) {
+    var w = document.createElement('div');
+    w.className = 'aud media-ctl';
+    w.innerHTML = '<div class="a-row"><button class="a-play">▶</button><div class="a-bar"><div class="a-fill"></div></div><span class="a-time">0:00 / --:--</span></div>';
+    var btn = w.querySelector('.a-play'), fill = w.querySelector('.a-fill'), time = w.querySelector('.a-time');
+    function upd() {
+      fill.style.width = (v.duration ? v.currentTime / v.duration * 100 : 0) + '%';
+      time.textContent = fmtTime(v.currentTime) + ' / ' + fmtTime(v.duration);
+      btn.textContent = v.paused ? '▶' : '❚❚';
+    }
+    function toggle() {
+      if (v.paused) { audios.forEach(function (o) { if (o !== v) o.pause(); }); v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); } else v.pause();
+    }
+    ['timeupdate', 'loadedmetadata', 'play', 'pause', 'ended'].forEach(function (e) { v.addEventListener(e, upd); });
+    btn.addEventListener('click', toggle);
+    v.addEventListener('click', toggle);
+    w.querySelector('.a-bar').addEventListener('click', function (ev) {
+      if (!v.duration) return;
+      var r = ev.currentTarget.getBoundingClientRect();
+      v.currentTime = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * v.duration;
+    });
+    squareVideo(v);
+    return w;
+  }
+  /* Квадрат: aspect-ratio — у нового WebView; у старого (Android 7) — высота = ширине скриптом. */
+  function squareVideo(v) {
+    if (window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1 / 1')) return;
+    function fit() { if (!v.classList.contains('full') && v.clientWidth) v.style.height = v.clientWidth + 'px'; }
+    v.addEventListener('loadedmetadata', fit);
+    window.addEventListener('resize', fit);
+    setTimeout(fit, 0);
+  }
+  P.squareVideo = squareVideo;
 
   function audioPlayer(src, title) {
     var w = document.createElement('div');
@@ -494,6 +530,7 @@
       a.currentTime = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * a.duration;
     });
     audios.push(a);
+    w.audio = a;   // П33 (06, 631): сюжетный файл следит, играет ли запись
     return w;
   }
 

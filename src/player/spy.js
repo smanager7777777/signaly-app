@@ -361,8 +361,10 @@
     else if (b.text) { sess.ack = true; sess.part = ''; var nz = noisy(b.text); sess.lines.push({ text: nz || b.text, nz: !!nz, at: o.at || Net.now() }); if (sess.lines.length > 200) sess.lines.shift(); }
     if (P.tab === 'spy') paintLog();
   });
-  Net.on('state', function (key, value) {
-    if (sess && key === sess.key && (!value || value.sid !== sess.sid)) stop('cut');   // жертва или мастер прервали
+  Net.on('state', function (key, value, by) {
+    // жертва или мастер прервали. П33: своё эхо (by — этот телефон: «снято» от прошлого сеанса или его старый sid,
+    // пришедшие от центра после нового кода) — не обрыв; раньше ОТКЛЮЧИТЬСЯ и сразу новый код давали «ПРЕРВАНО».
+    if (sess && key === sess.key && (!value || value.sid !== sess.sid) && !(by && Net.hello && by === Net.hello.dev)) stop('cut');
     if (String(key).indexOf('spy:') === 0) victim();
     if (String(key).indexOf('spyk:' + me() + ':') === 0) kindsWatch(value && value.text);
   });

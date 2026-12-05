@@ -56,6 +56,14 @@ const closeDlg = async (p) => { for (let i = 0; i < 12 && await p.locator('#dlg.
 const waitFor = async (fn, ms = 5000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await fn()) return true; await sleep(100); } return false; };
 const st = (p, k) => p.evaluate((k) => window.SGNet.state[k], k);
 const spyKey = 'spy:aA:aT';
+// П33: что видно, если сеанс не начался (для нестабильных проверок — причина в строке ✗)
+// П33: пока ждём, что сеанс с ползунком дошёл до жертвы, держим ползунок в коридоре: он падает 15 %/с (до нуля — 4 с, обрыв «cut»),
+// а под нагрузкой (GitHub) опрос двух страниц медленнее — сеанс обрывался раньше, чем проверка его видела
+const sliderUp = (p) => p.evaluate(() => { const e = document.querySelector('#spy-slider'); if (e && e.slider) e.slider.set(e.slider.band()); });
+const spyWhy = async () => JSON.stringify(await pT.evaluate(() => { const P = window.sgPlayer.P, m = P.mine() || {}, N = window.SGNet;
+  return { mod: P.modState('spy'), cool: m.spyCool ? Math.round((m.spyCool - N.now()) / 1000) : 0, why: m.spyCoolWhy || '', up: !!N.up, tab: P.tab,
+    st: N.state['spy:aA:aT'] ? N.state['spy:aA:aT'].sid : null, alarm: document.body.classList.contains('alarm-on'), dlg: (document.querySelector('#dlg.on .dlg-title') || {}).textContent || '',
+    txt: (document.getElementById('tab-spy') || {}).textContent.slice(0, 160) }; })) + ' A:' + JSON.stringify(await st(pA, spyKey));
 
 console.log('Шпионаж текстом (П25, 06: 140, 146)');
 const pA = await phone('A'), pB = await phone('B'), pT = await phone('T'), pM = await phone('M');
@@ -96,6 +104,8 @@ await pT.locator('#spy-code').fill('9999');
 await pT.locator('#spy-go').click();
 ok(/НЕТ ТАКОГО КАНАЛА/.test(await pT.locator('#tab-spy').textContent()), 'неверный код — «нет такого канала»');
 // код прослушки из вкладки «КОД»
+const bits = () => pA.evaluate(() => { const t = document.querySelector('#scr-main').innerText; const n = (t.match(/[01]/g) || []).length; return n; });
+const bits0 = await bits();   // П33: «0 и 1» у жертвы — от начала сеанса (под нагрузкой к замеру позже рост уже прошёл: 69 → 74)
 await enter(pT, '7101');
 ok(await waitFor(async () => !!(await st(pA, spyKey))), 'код 7101 → в центре сеанс «spy:<жертва>:<шпион>», жертва его видит');
 ok(await waitFor(async () => /СИГНАЛ ЕСТЬ/.test(await pT.locator('#tab-spy').textContent())), 'телефон жертвы ответил — «СИГНАЛ ЕСТЬ»');
@@ -113,8 +123,6 @@ await pM.locator('#console-tabs button', { hasText: 'ТЕЛЕФОНЫ' }).click(
 ok(await waitFor(async () => /Психолог Тест → Инженер Тест/.test(await pM.locator('.ccard', { hasText: 'ПРОСЛУШКА И ВЗЛОМ' }).textContent().catch(() => ''))), 'пульт «ПРОСЛУШКА»: Психолог Тест → Инженер Тест');
 await pM.screenshot({ path: `${shots}/mech-3-pult-spy.png`, fullPage: true });
 // глитчи 0/1 у жертвы
-const bits = () => pA.evaluate(() => { const t = document.querySelector('#scr-main').innerText; const n = (t.match(/[01]/g) || []).length; return n; });
-const bits0 = await bits();
 ok(await waitFor(async () => (await bits()) > bits0 + 10, 6000), 'у жертвы буквы интерфейса становятся 0 и 1 (' + bits0 + ' → ' + (await bits()) + ')');
 // П26 (06, 155): вид глитча — несколько эффектов сразу
 ok(await waitFor(async () => { const f = await pA.evaluate(() => window.sgPlayer.P.spyFxNow()); return f.typo > 0 && f.vibe > 0 && f.ripple > 0 && f['glitch:gTy'] > 0; }), 'П26: у жертвы — 0/1, «не те буквы», вибрация, рябь и сбой из списка');
@@ -446,7 +454,7 @@ await pT.locator('#tabs button[data-tab=spy]').click();
 // П31: прошлый сеанс снят и в центре (иначе запоздалое «снято» от центра обрывает новый сеанс — проверка падала 1 раз из 5)
 ok(await waitFor(async () => !(await st(pT, spyKey)) && !(await st(pA, spyKey)), 10000), 'перед ползунком: прошлый сеанс снят в центре');
 await enter(pT, '7101');
-ok(await waitFor(async () => (await pT.locator('#spy-slider .sl-track').count()) === 1 && !!(await st(pA, spyKey)), 20000), 'шпионаж с ползунком (коридор и обрыв)');   // П32: на GitHub (сборка 109) 10 с не хватило
+{ const r = await waitFor(async () => { await sliderUp(pT); return (await pT.locator('#spy-slider .sl-track').count()) === 1 && !!(await st(pA, spyKey)); }, 20000); ok(r, 'шпионаж с ползунком (коридор и обрыв)' + (r ? '' : ' — ' + await spyWhy())); }   // П32: на GitHub (сборка 109) 10 с не хватило
 await pT.evaluate(() => { const s = document.querySelector('#spy-slider').slider; s.set(s.band()); });
 await pA.evaluate(() => window.sgPlayer.P.voiceHeard('чистый сигнал есть', true));
 ok(await waitFor(async () => /чистый сигнал есть/.test(await pT.locator('#spy-log').textContent())), 'в коридоре — текст чистый');
@@ -590,7 +598,7 @@ ok(await waitFor(async () => (await pA.evaluate(() => (document.querySelector('#
 await pT.evaluate(() => { const g = window.sgPlayer.game(); Object.assign(g.spy, { slider: true, sliderHoldMin: 1.5, sliderHoldMax: 2 }); window.sgPlayer.P.mine().spyCool = 0; });
 ok(await waitFor(async () => !(await st(pT, spyKey)) && !(await st(pA, spyKey)), 10000), 'перед паузой ползунка: прошлый сеанс снят в центре');
 await enter(pT, '7101');
-ok(await waitFor(async () => (await pT.locator('#spy-slider .sl-track').count()) === 1 && !!(await st(pA, spyKey)), 10000), 'шпионаж с ползунком (пауза ползунка)');
+{ const r = await waitFor(async () => { await sliderUp(pT); return (await pT.locator('#spy-slider .sl-track').count()) === 1 && !!(await st(pA, spyKey)); }, 20000); ok(r, 'шпионаж с ползунком (пауза ползунка)' + (r ? '' : ' — ' + await spyWhy())); }
 const tb = await pT.locator('#spy-slider .sl-track').boundingBox();
 await pT.evaluate(() => document.querySelector('#spy-slider').slider.set(30));
 await pT.mouse.move(tb.x + tb.width / 2, tb.y + tb.height - 10);
@@ -936,7 +944,8 @@ const gfStage = async (p) => {
   await enter(p, 'GAMEF');
   ok(await waitFor(async () => (await p.locator('#mg.on.kind-voice2 .mg-opt.can').count()) === 2), 'GAMEF — два выбора');
   await p.evaluate(() => { const b = [...document.querySelectorAll('#mg .mg-opt')].find((x) => x.textContent === 'открыть'); if (b) b.click(); });
-  ok(await waitFor(async () => !!(await mgs(p)).fork), 'после успеха — развилка');
+  const r = await waitFor(async () => !!(await mgs(p)).fork);
+  ok(r, 'после успеха — развилка' + (r ? '' : ' — ' + JSON.stringify(await mgs(p)) + ' ' + (await p.locator('#mg').textContent().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)));
 };
 await gfStage(pA);
 const ph = await pA.evaluate(() => window.sgPlayer.P.mgPhrases().map((x) => x.text));

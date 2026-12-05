@@ -45,7 +45,7 @@
     plugin: plugin || null
   };
   var handlers = {};
-  function emit(type, a, b) { (handlers[type] || []).forEach(function (fn) { try { fn(a, b); } catch (e) { console.error(e); } }); }
+  function emit(type, a, b, c) { (handlers[type] || []).forEach(function (fn) { try { fn(a, b, c); } catch (e) { console.error(e); } }); }
 
   /* ---------- приём ---------- */
   var nativeIdx = 0;
@@ -77,7 +77,7 @@
       emit('seq', N.seq);
     } else if (o.t === 'state') {
       if (o.value == null) delete N.state[o.key]; else N.state[o.key] = o.value;
-      emit('state', o.key, o.value);
+      emit('state', o.key, o.value, o.by);   // П33: by — устройство, приславшее значение (центр — «center»)
     } else if (o.t === 'claimed') {
       var p = pending[o.id];
       if (p) { delete pending[o.id]; clearTimeout(p.t); p.ok(o); }

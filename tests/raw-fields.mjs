@@ -1,0 +1,169 @@
+// СИГНАЛЫ — П33 (14, ошибка 24): объекты пакета без необязательных полей.
+// Редактор («+ Добавить»), проверки и Twine кладут объекты в пакет без SG.normalize (g.codes.push({…})).
+// Новое поле, прочитанное как b.поле.length / .forEach без «|| []», роняет «Проверку», редактор или плеер.
+// Здесь к полному тестовому пакету (tests/net-pack.mjs) добавляются сырые объекты каждого списка (коды, блоки, аккаунты,
+// игры, приборы, события, главы…): (1) что создаёт «+ Добавить» редактора; (2) только старые обязательные поля (как k_late в e2e).
+//   — логика (без браузера): problems, visibleBlocks, resolveCode, voiceConfig, centerRules, allCodes, usedFiles,
+//     menuTabs, appsFor — без исключений и без «undefined» / «NaN» в текстах «Проверки»;
+//   — редактор в Chromium: каждая вкладка и каждая строка списков (сырые — тоже) без ошибок страницы;
+//   — плеер в Chromium: пакет с сырыми объектами открывается (normalize), вход, вкладки, коды — без ошибок страницы.
+// node tests/raw-fields.mjs <playwright>        (нужен dist/ — npm run build; ~30 с)
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { g as packGame, makePack } from './net-pack.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+let passed = 0, failed = 0;
+function ok(c, what) { if (c) { passed++; console.log('  ✓', what); } else { failed++; console.log('  ✗', what); } }
+
+// логика пакета — та же, что у редактора и плеера
+const ctx = { console };
+ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(readFileSync(resolve(root, 'src/common/logic.js'), 'utf8'), ctx);
+const SG = ctx.SG;
+
+const clone = (x) => JSON.parse(JSON.stringify(x));
+// Сырые объекты: (1) «как в первом формате» — только старые обязательные поля (так кладут проверки: k_late в e2e);
+// (2) «+ Добавить» редактора — ровно то, что создаёт кнопка (снимается в браузере ниже).
+const MIN = {
+  codes: { id: 'k_rawmin', code: 'RAWMIN1', who: [], opens: [], answer: '', denied: '', deniedOpens: [], actions: [], variants: [], chapter: 1 },
+  blocks: { id: 'b_rawmin', title: 'Сырой блок', section: '', who: [], chapter: 1, start: true, items: [] },
+  accounts: { id: 'a_rawmin', name: 'Сырой', login: '909090', items: [], modules: [] },
+  games: { id: 'mg_rawmin', name: 'Сырая игра', kind: 'voice2', pairs: [{ ok: 'да', no: 'нет' }] },
+  apps: { id: 'p_rawmin', name: 'Сырой прибор', who: [], chapter: 1 },
+  chapters: { id: 'c_rawmin', name: 'Сырая глава', code: '', theme: SG.clone(SG.DEFAULT_THEME) },
+  notices: { id: 'n_rawmin', name: 'Сырое', title: 'С', text: '', to: [] },
+  rules: { id: 'e_rawmin', name: 'Сырое правило', on: 'event', event: '', actions: [] },
+  votes: { id: 'v_rawmin', name: 'Сырое голосование', options: ['а', 'б'], to: [] },
+  alarms: { id: 'r_rawmin', name: 'Сырая авария', title: 'А', text: '' },
+  glitches: { id: 'g_rawmin', name: 'Сырой сбой', kind: 'visual', fx: [] },
+};
+/* Полный пакет (normalize) + сырые объекты без normalize. */
+function withRaw(src, added) {
+  const G = SG.normalize(clone(src));
+  let n = 0;
+  for (const [k, list] of Object.entries(added)) { if (!Array.isArray(G[k])) G[k] = []; for (const o of list) { G[k].push(clone(o)); n++; } }
+  return { G, n };
+}
+
+/* ---------- 1. «+ Добавить» редактора — что он создаёт ---------- */
+const { chromium } = require(process.argv[2] || 'playwright');
+const browser = await chromium.launch();
+const errors = [];
+const watch = (p, name) => { p.on('pageerror', (e) => errors.push(name + ': ' + e.message + ' @ ' + String(e.stack || '').split('\n')[1])); };
+const openEditor = async (G) => {
+  const ed = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  watch(ed, 'редактор');
+  await ed.goto('file://' + resolve(root, 'dist/editor.html'));
+  await ed.waitForFunction(() => window.sgEditor && window.sgEditor.project());
+  await ed.evaluate((G) => { window.sgEditor.project().game = G; try { window.sgEditor.render(); } catch (e) { setTimeout(() => { throw e; }); } }, G);   // ошибка — в errors, обход идёт дальше
+  return ed;
+};
+// обход: каждая вкладка, каждая подвкладка; fn(ed) — на каждой
+const sweep = async (ed, fn) => {
+  const tabs = await ed.evaluate(() => document.querySelectorAll('#nav button').length);
+  for (let t = 0; t < tabs; t++) {
+    if (!(await ed.evaluate((t) => { const b = document.querySelectorAll('#nav button')[t]; if (b) b.click(); return !!b; }, t))) break;   // вкладки пропали — редактор упал (ошибка — в errors)
+    const subs = await ed.evaluate(() => document.querySelectorAll('#panel .subnav button').length);
+    for (let s = 0; s <= subs; s++) {
+      if (s) await ed.evaluate((s) => { const b = document.querySelectorAll('#panel .subnav button')[s - 1]; if (b) b.click(); }, s);
+      await fn(ed);
+    }
+  }
+  return tabs;
+};
+console.log('Редактор: что создаёт «+ Добавить»');
+const added = {};
+{
+  const ed = await openEditor(SG.normalize(clone(packGame)));
+  const before = errors.length;
+  const ids = () => ed.evaluate(() => { const g = window.sgEditor.project().game, o = {}; for (const k of Object.keys(g)) if (Array.isArray(g[k])) o[k] = g[k].map((x) => x && x.id); return o; });
+  await sweep(ed, async () => {
+    const was = await ids();
+    const has = await ed.evaluate(() => { const b = [...document.querySelectorAll('#panel .tools button.main')].find((x) => x.textContent === '+ Добавить'); if (b) b.click(); return !!b; });
+    if (!has) return;
+    const g = await ed.evaluate(() => window.sgEditor.project().game);
+    for (const k of Object.keys(g)) if (Array.isArray(g[k])) for (const x of g[k]) if (x && x.id && !(was[k] || []).includes(x.id)) (added[k] = added[k] || []).push(x);
+  });
+  const mine = errors.slice(before);
+  ok(Object.keys(added).length >= 8 && !mine.length, '«+ Добавить» на вкладках: ' + Object.entries(added).map(([k, v]) => k + ' ' + v.length).join(', ') + (mine.length ? ' — ОШИБКИ: ' + mine.slice(0, 3).join(' | ') : ''));
+  await ed.context().close();
+}
+const editorAdded = clone(added);   // в редактор сырое попадает только кнопкой «+ Добавить» (загрузка — normalize) и из проверок (код без новых полей — k_late в e2e)
+(editorAdded.codes = editorAdded.codes || []).push(MIN.codes);
+for (const [k, o] of Object.entries(MIN)) (added[k] = added[k] || []).push(o);
+
+/* ---------- 2. Логика пакета ---------- */
+console.log('Логика: полный пакет + сырые объекты');
+{
+  const { G, n } = withRaw(packGame, added);
+  ok(n >= 15, `сырых объектов: ${n} (${Object.keys(added).join(', ')})`);
+  const tryIt = (what, fn) => { try { const r = fn(); ok(true, what); return r; } catch (e) { ok(false, what + ': ' + e.message + ' @ ' + String(e.stack || '').split('\n')[1].trim()); return null; } };
+  const st = (a, ch) => ({ account: a, chapter: ch, unlocked: G.blocks.map((b) => b.id), received: [], vars: {}, used: {} });
+  const probs = tryIt('problems (вкладка «Проверка»)', () => SG.problems(G, {}));
+  if (probs) { const b = probs.filter((p) => /undefined|NaN|\[object Object\]/.test(p.text || JSON.stringify(p))); ok(!b.length, '«Проверка» без undefined / NaN в текстах' + (b.length ? ': ' + b.slice(0, 3).map((p) => p.text || JSON.stringify(p)).join(' | ') : '')); }
+  const accs = G.accounts.map((a) => a.id);
+  tryIt('visibleBlocks — каждому аккаунту, главы 1–3', () => { for (const a of accs) for (const ch of [1, 2, 3]) SG.visibleBlocks(G, st(a, ch)); });
+  tryIt('resolveCode — каждый код', () => { for (const a of accs.slice(0, 4)) for (const c of G.codes) if (c.code) SG.resolveCode(G, st(a, 1), c.code); });
+  tryIt('voiceConfig', () => { for (const a of accs.slice(0, 4)) SG.voiceConfig(G, st(a, 1)); });
+  tryIt('centerRules, allCodes, usedFiles, menuTabs', () => { SG.centerRules(G); SG.allCodes(G); SG.usedFiles(G); SG.menuTabs(G); });
+  tryIt('appsFor — каждому аккаунту', () => { for (const a of accs) SG.appsFor(G, a, 1, []); });
+}
+
+/* ---------- 3. Редактор: все вкладки и строки списков ---------- */
+console.log('Редактор: вкладки и строки списков с сырыми объектами');
+{
+  const { G } = withRaw(packGame, editorAdded);
+  const ed = await openEditor(G);
+  const before = errors.length;
+  let rows = 0;
+  const tabs = await sweep(ed, async () => {
+    const n = await ed.evaluate(() => document.querySelectorAll('#panel .list .row').length);
+    for (let r = 0; r < n; r++) { await ed.evaluate((r) => { const x = document.querySelectorAll('#panel .list .row')[r]; if (x) x.click(); }, r); rows++; }
+  });
+  const mine = errors.slice(before);
+  ok(!mine.length, `редактор: ${tabs} вкладок, ${rows} строк списков — без ошибок страницы` + (mine.length ? ': ' + [...new Set(mine)].slice(0, 12).join(' | ') : ''));
+  await ed.context().close();
+}
+
+console.log('Плеер: пакет с сырыми объектами (normalize при загрузке)');
+{
+  // в пакет — как из Twine: сырые объекты без normalize (плеер нормализует при загрузке)
+  const raw = clone(packGame);
+  for (const [k, list] of Object.entries(added)) { if (!Array.isArray(raw[k])) raw[k] = []; for (const o of list) raw[k].push(clone(o)); }
+  const pack = await makePack(raw);
+  const { spawn } = await import('node:child_process');
+  const web = spawn('python3', ['-m', 'http.server', '8769', '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist/www'), stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 700));
+  const p = await (await browser.newContext({ viewport: { width: 400, height: 800 }, hasTouch: true })).newPage();
+  watch(p, 'плеер');
+  const before = errors.length;
+  try {
+    await p.goto('http://127.0.0.1:8769/');
+    await p.locator('#scr-boot.on').waitFor();
+    await p.setInputFiles('#file', { name: 'raw.sgpack', mimeType: 'application/zip', buffer: pack });
+    await p.locator('#scr-login.on').waitFor({ timeout: 8000 });
+    ok(true, 'пакет с сырыми объектами открылся');
+    const login = (packGame.accounts.find((a) => a.login) || {}).login;
+    await p.evaluate((c) => window.sgPlayer.enter(c, 'pad'), login);
+    await p.locator('#scr-main.on').waitFor({ timeout: 8000 });
+    for (let i = 0; i < 12 && await p.locator('#dlg.on').count(); i++) { await p.evaluate(() => { const b = document.querySelectorAll('#dlg .dlg-btns .btn'); if (b.length) b[b.length - 1].click(); }); await p.waitForTimeout(100); }
+    const tabs = await p.evaluate(() => [...document.querySelectorAll('#tabs button[data-tab]')].map((b) => b.dataset.tab));
+    for (const t of tabs) await p.evaluate((t) => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); if (b) b.click(); }, t);
+    const codes = await p.evaluate((ids) => window.sgPlayer.game().codes.filter((c) => ids.includes(c.id) && c.code).map((c) => c.code), (added.codes || []).map((c) => c.id));
+    for (const c of codes) { await p.evaluate((c) => window.sgPlayer.enter(c, 'pad'), c); await p.waitForTimeout(60); await p.evaluate(() => { const b = document.querySelectorAll('#dlg.on .dlg-btns .btn'); if (b.length) b[b.length - 1].click(); }); }
+    ok(true, `вход, ${tabs.length} вкладок, ${codes.length} сырых кодов`);
+  } catch (e) { ok(false, 'плеер: ' + e.message.split('\n')[0]); }
+  const mine = errors.slice(before);
+  ok(!mine.length, 'плеер без ошибок страницы' + (mine.length ? ': ' + [...new Set(mine)].slice(0, 12).join(' | ') : ''));
+  web.kill();
+}
+
+await browser.close();
+console.log(failed ? `${passed}/${passed + failed} проверок сырых полей пройдено` : `СЫРЫЕ ПОЛЯ: все ${passed} проверок пройдены`);
+process.exit(failed ? 1 : 0);

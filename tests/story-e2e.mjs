@@ -1,5 +1,6 @@
 // СИГНАЛЫ — П32, блок К2: сюжетные файлы — настоящий центр (Java) + «телефоны» в Chromium.
 // Запись того же текста, точка «новое», «Прочтено» под таймером (идёт только в открытом тексте), переменные storyOpened / storyRead,
+// П33: тишина ≤ quietMin и не при заблокированном экране (06, 592), квадратные видео (593), запись — в таймер «Прочтено» (631),
 // действия после «Прочтено», вспышка и каталог видео, файл «М», тишина при первом чтении (уведомление ждёт, зависимость молчит),
 // реклама и строка скрыты, напоминания 1 и 2, подпапка «Документы/Досье».
 // node tests/story-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
@@ -26,6 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // реклама — каждые 3 с; два уведомления от другого телефона: обычное и «зависимость»
 const game = JSON.parse(JSON.stringify(g));
 for (const b of game.blocks) if (b.story) { b.readSec = 3; if (b.readDelay) b.readDelay = 1; }
+game.blocks.find((b) => b.id === 'bdos').audio = 'ev.mp3';   // П33 (06, 631): запись у непрочитанного файла
 game.story = { remind1: 0, remind2: 0 };
 game.ticker.adsEvery = 0.05;
 game.codes.push({ id: 'kPing', code: 'PING', actions: [{ type: 'notify', title: 'ПРОВЕРКА ТИШИНЫ', text: 'Пришло во время чтения.', to: ['aT'] }] },
@@ -175,14 +177,85 @@ await pT.evaluate(() => window.sgPlayer.folderUp());
 ok(await pB.locator('#tab-data .item', { hasText: 'Журнал смены' }).count() === 0, 'у Медика сюжетных файлов тестировщика нет');
 
 // напоминания: «Памятка» не открыта
-await pT.evaluate(() => { const P = window.sgPlayer.P, m = P.mine(); P.game.story.remind1 = 0.05; P.game.story.remind2 = 0.1; Object.keys(m.storyAt).forEach((k) => { if (m.seen.indexOf(k) < 0) { m.storyAt[k] = Date.now(); delete m.storyRem[k]; } }); });
+await pT.evaluate(() => { const P = window.sgPlayer.P, n0 = P.notice; window.__nt = []; P.notice = function (t, x) { window.__nt.push([Date.now() % 100000, x]); return n0.apply(this, arguments); }; });
+await pT.evaluate(() => { const P = window.sgPlayer.P, m = P.mine(); P.game.story.remind1 = 0.05; P.game.story.remind2 = 0.1; Object.keys(m.storyAt).forEach((k) => { if (m.seen.indexOf(k) < 0) { m.storyAt[k] = Date.now(); delete m.storyRem[k]; } });
+  // П33: и файлы, которым время прихода ещё не записано (иначе их напоминания — на 1 с позже, отдельным окном: под нагрузкой проверка ловила его как «повтор»)
+  window.SG.visibleBlocks(P.game, P.flatState()).forEach((b) => { if (b.story && m.seen.indexOf(b.id) < 0) { m.storyAt[b.id] = Date.now(); delete m.storyRem[b.id]; } }); });
 ok(await waitFor(async () => (await title(pT)) === 'НАПОМИНАНИЕ' && /непрочитанный файл/.test(await text(pT)), 8000), 'не открыт N мин — «У вас непрочитанный файл»');
 await closeDlg(pT);
 ok(await waitFor(async () => (await pT.evaluate(() => window.sgPlayer.P.lastRemind)) === 2 && (await title(pT)) === 'НАПОМИНАНИЕ', 8000), 'дольше — второе (голосовое) напоминание');
 await closeDlg(pT);
 await sleep(1500);
-ok(!(await pT.locator('#dlg.on').count()), 'напоминания не повторяются');
+{ const on = await pT.locator('#dlg.on').count(); ok(!on, 'напоминания не повторяются' + (on ? ' — окно «' + (await title(pT)) + '»: ' + (await text(pT)) + ' ' + JSON.stringify((await stat(pT)).rem) + ' ' + JSON.stringify(await pT.evaluate(() => window.__nt)) : '')); }
 await pT.screenshot({ path: `${shots}/story-4-remind.png` });
+
+// П33 (К2 по ответам 05.12.2026): тишина ≤ 10 мин и при заблокированном экране — нет (592), видео квадратные (593), запись — в таймер (631)
+console.log('П33: тишина первого чтения, квадратные видео, запись в таймере (06: 592, 593, 631)');
+const hide = (p, on) => p.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+await closeDlg(pT);
+await pT.evaluate(() => { const G = window.sgPlayer.game(); G.story.quietMin = 0.05; G.blocks.find((b) => b.id === 'bdos').readSec = 60; });   // тишина 3 с, «Прочтено» — 60 с
+await pT.locator('#tabs button[data-tab=data]').click();
+await openItem(pT, 'Документы');
+await waitFor(async () => (await pT.locator('#tab-data .item.folder', { hasText: 'Досье' }).count()) === 1);
+await openItem(pT, 'Досье');
+await waitFor(async () => (await pT.locator('#tab-data .item', { hasText: 'Памятка экипажа' }).count()) === 1);
+await openItem(pT, 'Памятка экипажа');
+await pT.locator('#view.on').waitFor();
+ok((await stat(pT)).quiet, 'Памятка: первое чтение — тихо');
+await enter(pB, 'PING');
+ok(await waitFor(async () => (await stat(pT)).held === 1), 'уведомление отложено');
+ok(await waitFor(async () => !(await stat(pT)).quiet && (await stat(pT)).held === 0, 8000), '592: тишина кончилась (в проверке 3 с вместо 10 мин) — тихо больше не')
+ok(await waitFor(async () => (await title(pT)) === 'ПРОВЕРКА ТИШИНЫ') && await pT.locator('#view.on').count() === 1, '592: отложенное пришло, файл не закрыт');
+ok(((await stat(pT)).q.bdos || 0) >= 2.5, '592: время тишины копится у файла (' + ((await stat(pT)).q.bdos || 0).toFixed(1) + ' с)');
+await closeDlg(pT);
+await pT.evaluate(() => { window.sgPlayer.game().story.quietMin = 10; });
+ok(await waitFor(async () => (await stat(pT)).quiet), 'тишина снова (предел 10 мин не вышел)');
+await enter(pB, 'PING');
+ok(await waitFor(async () => (await stat(pT)).held === 1), 'уведомление снова отложено');
+await hide(pT, true);
+ok(await waitFor(async () => (await stat(pT)).held === 0 && !(await stat(pT)).quiet), '592: экран заблокирован — не тихо, отложенное — сразу');
+await hide(pT, false);
+ok(await waitFor(async () => (await title(pT)) === 'ПРОВЕРКА ТИШИНЫ'), 'уведомление показано');
+await closeDlg(pT);
+// 631: запись идёт в таймер «Прочтено» и под окном; заблокирован экран — пауза
+const tq = () => pT.evaluate(() => (window.sgPlayer.P.storyStat().t.bdos || 0));
+await pT.evaluate(() => window.sgPlayer.P.dialog({ title: 'ОКНО ПОВЕРХ', text: 'проверка' }));
+ok(await waitFor(async () => (await title(pT)) === 'ОКНО ПОВЕРХ'), 'окно поверх файла');
+const t0 = await tq(); await sleep(1500);
+ok((await tq()) === t0, 'под окном без записи таймер стоит (' + t0.toFixed(1) + ' с)');
+const played = await pT.evaluate(() => { const w = document.querySelector('#view-body .story-audio'); w.audio.loop = true; w.querySelector('.a-play').click(); return true; });   // запись в проверке — 1 с: по кругу
+ok(played && await waitFor(async () => (await stat(pT)).playing, 5000), 'запись файла играет');
+const t1b = await tq(); await sleep(2000);
+ok((await tq()) >= t1b + 1.5, '631: пока играет запись — таймер идёт и под окном (' + t1b.toFixed(1) + ' → ' + (await tq()).toFixed(1) + ' с)');
+await hide(pT, true);
+ok(await waitFor(async () => !(await stat(pT)).playing), '631: экран заблокирован — запись на паузе');
+const t2b = await tq(); await sleep(1500);
+ok((await tq()) === t2b, 'заблокирован — таймер стоит');
+await hide(pT, false);
+await closeDlg(pT);
+// 593: видео — квадрат на всю ширину, кнопки и шкала под ним
+await back(pT);
+await pT.evaluate(() => { window.sgPlayer.folderUp(); window.sgPlayer.folderUp(); });
+ok(await waitFor(async () => (await pT.locator('#tab-data .item.folder', { hasText: 'Видео' }).count()) === 1), 'папка «Видео»');
+await openItem(pT, 'Видео');
+await waitFor(async () => (await pT.locator('#tab-data .item', { hasText: 'Журнал смены 2' }).count()) === 1);
+await openItem(pT, 'Журнал смены 2');
+await pT.locator('#view.on video.media-video').waitFor();
+await sleep(300);
+{
+  const r = await pT.evaluate(() => { const v = document.querySelector('#view-body video.media-video'), c = document.querySelector('#view-body .media-ctl'), body = document.getElementById('view-body');
+    const a = v.getBoundingClientRect(), b = c && c.getBoundingClientRect(), w = body.getBoundingClientRect();
+    return { w: a.width, h: a.height, bw: w.width, controls: v.controls, ctlTop: b ? b.top : -1, vBottom: a.bottom, play: !!(c && c.querySelector('.a-play')), bar: !!(c && c.querySelector('.a-bar')) }; });
+  ok(Math.abs(r.w - r.h) <= 2 && r.w >= r.bw * 0.85, '593: видео — квадрат на всю ширину (' + Math.round(r.w) + '×' + Math.round(r.h) + ', ширина окна ' + Math.round(r.bw) + ')');
+  ok(!r.controls && r.play && r.bar && r.ctlTop >= r.vBottom - 1, '593: кнопка и шкала — строкой под квадратом, не поверх видео');
+  await pT.evaluate(() => document.querySelector('#view-body .media-ctl .a-play').click());
+  ok(await waitFor(async () => await pT.evaluate(() => !document.querySelector('#view-body video.media-video').paused) || /❚❚/.test(await pT.locator('#view-body .media-ctl .a-play').textContent())), 'кнопка под видео — пуск');
+  const f = await pT.evaluate(() => { const w = document.createElement('div'); w.className = 'story-flash'; const v = document.createElement('video'); w.appendChild(v); document.getElementById('view-body').appendChild(w);
+    const a = v.getBoundingClientRect(); w.remove(); return { w: a.width, h: a.height }; });
+  ok(Math.abs(f.w - f.h) <= 2 && f.w > 200, '593: вспышка — тоже квадрат на всю ширину (' + Math.round(f.w) + '×' + Math.round(f.h) + ')');
+}
+await pT.screenshot({ path: `${shots}/story-5-video-square.png` });
+await back(pT);
 
 // проверка пакета
 {

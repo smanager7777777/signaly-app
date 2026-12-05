@@ -69,7 +69,7 @@
      (0 — нет): мягкое напоминание и голосовое (remind2Mp3 — запись из «Медиа»; нет — только окно и сигнал); videoFolder — папка
      «Данных», куда ложатся просмотренные вспышки; readLabel — подпись кнопки «Прочтено». */
   var DEFAULT_STORY = { remind1: 10, remind1Text: 'У вас непрочитанный файл', remind2: 20, remind2Text: 'Откройте непрочитанный файл',
-    remind2Mp3: '', remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО' };
+    remind2Mp3: '', remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10 };   // П33 (06, 592): тишина ≤ quietMin мин на файл
   /* П32 (06, 534): личные переменные «открыто / прочтено сюжетных файлов» — добавляются сами, если в пакете есть сюжетный файл. */
   var STORY_VARS = { opened: 'storyOpened', read: 'storyRead' };
   var STORY_VAR_LABELS = { storyOpened: 'Открыто сюжетных файлов', storyRead: 'Прочтено сюжетных файлов' };
@@ -204,6 +204,7 @@
     g.story = Object.assign(clone(DEFAULT_STORY), g.story && typeof g.story === 'object' ? g.story : {});
     g.story.remind1 = numOr(g.story.remind1, 10, 0, 1440);
     g.story.remind2 = numOr(g.story.remind2, 20, 0, 1440);
+    g.story.quietMin = numOr(g.story.quietMin, 10, 0, 120);
     g.codes = Array.isArray(g.codes) ? g.codes : [];
     g.codes.forEach(normCode);
     g.apps = Array.isArray(g.apps) ? g.apps : [];
@@ -1790,21 +1791,21 @@
     game.blocks.forEach(function (b) { checkItems(b.items, 'Блок «' + (b.title || '?') + '»'); });
     // П25: мини-игры
     (game.games || []).forEach(function (x) {
-      var pr = x.pairs.filter(function (p) { return p.ok && p.no; });
-      if (gameQr(x) && !x.qrList.length && !Object.keys(x.qrBy).length) warn('Мини-игра «' + x.name + '» (камера на QR): годится любой QR — лучше указать свои');
-      if (x.kind === 'qr2' && !x.partners.length) err('Мини-игра «' + x.name + '» (вдвоём и больше): не отмечен ни один участник');
+      var pr = (x.pairs || []).filter(function (p) { return p.ok && p.no; });
+      if (gameQr(x) && !(x.qrList || []).length && !Object.keys(x.qrBy || {}).length) warn('Мини-игра «' + x.name + '» (камера на QR): годится любой QR — лучше указать свои');
+      if (x.kind === 'qr2' && !(x.partners || []).length) err('Мини-игра «' + x.name + '» (вдвоём и больше): не отмечен ни один участник');
       // П30: развилки
-      x.forks.forEach(function (f, i) {
+      (x.forks || []).forEach(function (f, i) {   // П33: игры из Twine и проверок — без normalize (14, ошибка 24)
         var fn = 'Мини-игра «' + x.name + '», развилка ' + (i + 1);
-        if (f.branches.length < 2) warn(fn + ': меньше двух исходов — выбора не будет');
-        f.branches.forEach(function (b, j) { if (!b.name.trim()) err(fn + ', исход ' + (j + 1) + ': нет названия (кнопки)'); });
+        if ((f.branches || []).length < 2) warn(fn + ': меньше двух исходов — выбора не будет');
+        (f.branches || []).forEach(function (b, j) { if (!String(b.name || '').trim()) err(fn + ', исход ' + (j + 1) + ': нет названия (кнопки)'); });
         if (f.var && !sharedVar(game, f.var)) warn(fn + ': переменной «' + f.var + '» нет в общих — выбор получит только терминал');
         if (f.by === 'each' && x.kind !== 'qr2') warn(fn + ': «каждый сам себе» действует только вдвоём и больше');
       });
-      if (x.kind !== 'voice2') { if (x.kind === 'wires' && !x.partners.length) warn('Мини-игра «' + x.name + '» (провода): нет напарника — схема будет на том же экране'); return; }
+      if (x.kind !== 'voice2') { if (x.kind === 'wires' && !(x.partners || []).length) warn('Мини-игра «' + x.name + '» (провода): нет напарника — схема будет на том же экране'); return; }
       if (!pr.length) err('Мини-игра «' + x.name + '»: нет ни одной пары вариантов');
       else if (pr.length < x.stages) warn('Мини-игра «' + x.name + '»: этапов ' + x.stages + ', а пар ' + pr.length + ' — пары будут повторяться');
-      x.pairs.forEach(function (p, i) {
+      (x.pairs || []).forEach(function (p, i) {
         if ((p.ok || p.no) && !(p.ok && p.no)) warn('Мини-игра «' + x.name + '», пара ' + (i + 1) + ': нужны оба варианта');
         if (p.ok && p.no && voiceNorm(p.ok) === voiceNorm(p.no)) err('Мини-игра «' + x.name + '», пара ' + (i + 1) + ': варианты одинаковые');
         [p.ok, p.no].forEach(function (t) { if (t && !voiceNorm(t)) warn('Мини-игра «' + x.name + '»: вариант «' + t + '» нельзя сказать (нет слов)'); });

@@ -571,8 +571,10 @@ button.co-o{cursor:pointer}
 .spy-slider .sl-knob{left:4px;right:4px}
 .spy-slider .sl-info{display:none}
 /* П25 (06, 152): видео события */
-.media-video{display:block;width:100%;max-height:50vh;background:#000;margin:6px 0 8px}
-.media-video.full{position:fixed;left:0;top:0;width:100vw;height:100vh;max-height:none;z-index:90}
+/* П33 (06, 593): видео — квадрат на всю ширину, кнопки и шкала — строкой под ним */
+.media-video{display:block;width:100%;aspect-ratio:1 / 1;object-fit:contain;background:#000;margin:6px 0 4px}
+.media-ctl{margin:0 0 8px}
+.media-video.full{position:fixed;left:0;top:0;width:100vw;height:100vh;aspect-ratio:auto;z-index:90}
 /* П26 (06, 155): рябь экрана у жертвы прослушки — --rp от 0 до 1 (сила) */
 #spy-ripple{display:none;position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:43;
   background:repeating-linear-gradient(0deg,rgba(255,255,255,calc(var(--rp,.3)*.10)) 0 2px,transparent 2px 7px,rgba(0,0,0,calc(var(--rp,.3)*.25)) 7px 9px,transparent 9px 14px);
@@ -683,6 +685,6 @@ button.co-o{cursor:pointer}
 .story-read-btn:disabled{opacity:.45}
 .story-done{color:var(--dim);font-size:13px;letter-spacing:.15em}
 .story-flash{display:flex;flex-direction:column;align-items:center;gap:12px}
-.story-flash video{width:100%;max-height:60vh;background:#000}
+.story-flash video{display:block;width:100%;aspect-ratio:1 / 1;object-fit:contain;background:#000}
 .story-flash-go[hidden],#view-held[hidden]{display:none}
 #view-held{margin-left:auto;color:var(--accent);font-size:13px;letter-spacing:.1em}
