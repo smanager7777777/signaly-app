@@ -9,6 +9,11 @@
    заблокирован или приложение свёрнуто — не тихо (отложенное — сразу). П33 (06, 631): пока играет запись файла, таймер «Прочтено»
    идёт и под другим окном; запись играет только при разблокированном экране — заблокирован: пауза.
    Напоминания: файл не открыт remind1 мин после прихода — окно; remind2 мин — голосовое (remind2Mp3).
+   П34 (06, 644–646): readDelay по умолчанию 15 с; после второго напоминания окно повторяется каждые remindEvery мин (по умолчанию 15,
+   0 — нет), пока файл не открыт: одно окно на все непрочитанные и не чаще, чем раз в remindEvery мин после любого окна-напоминания
+   (открыто другое окно — повтор ждёт его закрытия, в очередь не копится);
+   голос — один раз на файл; записей голоса несколько (remind2Mp3 + remind2More): remind2Pick 'seq' — по очереди, одна очередь на
+   телефон (storyVoiceN), 'random' — случайно, не та же два раза подряд.
    Просмотренные вспышки — в «Данных», папка game.story.videoFolder. */
 (function () {
   'use strict';
@@ -149,7 +154,7 @@
     var now = Date.now();
     st('storyRead')[b.id] = now;
     P.doActions([{ type: 'term', name: SG.STORY_VARS.read, op: 'add', value: '1' }]);
-    if ((b.readActions || []).length) pend().push({ id: b.id, at: now + sec(b.readDelay, 60) * 1000 });
+    if ((b.readActions || []).length) pend().push({ id: b.id, at: now + sec(b.readDelay, 15) * 1000 });
     P.save();
     P.sound('ok');
     if (cur && cur.b === b && cur.btn) {
@@ -201,24 +206,48 @@
     if (dirty) P.saveSoon();
   }
   function remind(now) {
-    var s = S(), at = st('storyAt'), rem = st('storyRem'), seen = m().seen, d1 = 0, d2 = 0, ch = false;
+    var s = S(), x = m(), at = st('storyAt'), rem = st('storyRem'), seen = x.seen, d1 = 0, d2 = 0, late = 0, ch = false;
     SG.visibleBlocks(P.game, P.flatState()).forEach(function (b) {
       if (!b.story || seen.indexOf(b.id) >= 0) return;
       if (!at[b.id]) { at[b.id] = now; ch = true; return; }
       var age = (now - at[b.id]) / 60000, r = rem[b.id] || 0;
-      if (s.remind2 > 0 && age >= s.remind2 && r < 2) { rem[b.id] = 2; d2++; ch = true; }
+      if (r >= 2) late++;   // П34: второе уже было — ждёт повтора окна
+      else if (s.remind2 > 0 && age >= s.remind2) { rem[b.id] = 2; d2++; ch = true; }
       else if (s.remind1 > 0 && age >= s.remind1 && r < 1) { rem[b.id] = 1; d1++; ch = true; }
     });
+    // П34 (06, 645; Т49-8 а): повтор — одно окно на все непрочитанные, не раньше remindEvery мин после последнего окна-напоминания
+    var every = sec(s.remindEvery, 15) * 60000, again = false;
+    if (typeof x.storyRemWin !== 'number') { x.storyRemWin = now; ch = true; }   // состояние до П34: отсчёт повтора — с этой минуты
+    // окно ещё открыто (прежнее напоминание или другое) — повтор ждёт, в очередь не копится
+    if (!d1 && !d2 && late && every > 0 && now - x.storyRemWin >= every && !$('dlg').classList.contains('on')) again = true;
     if (d2) {
-      var u = s.remind2Mp3 && P.mediaUrl(s.remind2Mp3);
-      if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.play().catch(function () {}); } catch (e) { /* без звука */ } }
+      voice(s);
       P.lastRemind = 2;
       P.later(function () { P.notice(s.remindTitle, s.remind2Text); });
-    } else if (d1) {
-      P.lastRemind = 1;
+    } else if (d1 || again) {
+      P.lastRemind = again ? 3 : 1;
+      if (again) x.storyRemN = (+x.storyRemN || 0) + 1;
       P.later(function () { P.notice(s.remindTitle, s.remind1Text); });
     }
+    if (d1 || d2 || again) { x.storyRemWin = now; ch = true; }
     return ch;
+  }
+  /* П34 (06, 645; Т49-9 а): голосовое напоминание — одна запись из нескольких: по очереди (одна очередь на телефон) или случайно. */
+  function voice(s) {
+    var list = SG.storyVoices(s), x = m(), f, i;
+    if (!list.length) return;
+    if (s.remind2Pick === 'random' && list.length > 1) {
+      do { i = Math.floor(Math.random() * list.length); } while (list[i] === x.storyVoiceLast);
+      f = list[i];
+    } else {
+      i = +x.storyVoiceN || 0;
+      f = list[i % list.length];
+      x.storyVoiceN = i + 1;
+    }
+    x.storyVoiceLast = f;
+    x.storyVoices = (+x.storyVoices || 0) + 1;
+    var u = P.mediaUrl(f);
+    if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.play().catch(function () {}); } catch (e) { /* без звука */ } }
   }
   setInterval(tick, 1000);
   // П33 (06, 592, 631): экран заблокирован (страница скрыта) — запись на паузу, отложенные уведомления — сразу
@@ -240,6 +269,7 @@
   /* Для проверок: состояние сюжетных файлов этого персонажа. */
   P.storyStat = function () {
     return { open: cur ? cur.b.id : '', flash: !!(cur && cur.flash), quiet: P.storyQuiet(), held: held.length, dropped: dropped, t: st('storyT'), read: st('storyRead'), q: st('storyQ'), playing: playing(),
-      at: st('storyAt'), rem: st('storyRem'), pend: pend().slice(), flashSeen: st('flashSeen'), btn: cur && cur.btn ? { disabled: cur.btn.disabled, text: cur.btn.textContent } : null };
+      at: st('storyAt'), rem: st('storyRem'), pend: pend().slice(), remWin: m().storyRemWin || 0, remN: +m().storyRemN || 0,
+      voiceN: +m().storyVoiceN || 0, voiceLast: m().storyVoiceLast || '', voices: +m().storyVoices || 0, flashSeen: st('flashSeen'), btn: cur && cur.btn ? { disabled: cur.btn.disabled, text: cur.btn.textContent } : null };
   };
 })();

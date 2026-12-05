@@ -67,9 +67,23 @@
   var DEFAULT_VOICE = { minConf: 0.6, digits: true, sens: 1, comment: '', unknown: '' };
   /* П32 (06, 171, 172, 198, 364, 552): сюжетные файлы — общие настройки. remind1 / remind2 — минуты после прихода неоткрытого файла
      (0 — нет): мягкое напоминание и голосовое (remind2Mp3 — запись из «Медиа»; нет — только окно и сигнал); videoFolder — папка
-     «Данных», куда ложатся просмотренные вспышки; readLabel — подпись кнопки «Прочтено». */
+     «Данных», куда ложатся просмотренные вспышки; readLabel — подпись кнопки «Прочтено».
+     П34 (06, 645): remindEvery — после второго напоминания окно повторяется каждые N мин (0 — нет), пока файл не открыт, одно окно
+     на все непрочитанные; записи голосового — remind2Mp3 (первая) и remind2More (ещё), порядок remind2Pick: 'seq' — по очереди
+     (одна очередь на телефон), 'random' — случайно. */
   var DEFAULT_STORY = { remind1: 10, remind1Text: 'У вас непрочитанный файл', remind2: 20, remind2Text: 'Откройте непрочитанный файл',
-    remind2Mp3: '', remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10 };   // П33 (06, 592): тишина ≤ quietMin мин на файл
+    remind2Mp3: '', remind2More: [], remind2Pick: 'seq', remindEvery: 15,
+    remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10 };   // П33 (06, 592): тишина ≤ quietMin мин на файл
+  /* П34 (06, 645): все записи голосового напоминания по порядку (без пустых и повторов); и у настроек без normalize (Twine, проверки). */
+  function storyVoices(s) {
+    var out = [];
+    if (!s || typeof s !== 'object') return out;
+    [s.remind2Mp3].concat(Array.isArray(s.remind2More) ? s.remind2More : []).forEach(function (f) {
+      f = typeof f === 'string' ? f.trim() : '';
+      if (f && out.indexOf(f) < 0) out.push(f);
+    });
+    return out;
+  }
   /* П32 (06, 534): личные переменные «открыто / прочтено сюжетных файлов» — добавляются сами, если в пакете есть сюжетный файл. */
   var STORY_VARS = { opened: 'storyOpened', read: 'storyRead' };
   var STORY_VAR_LABELS = { storyOpened: 'Открыто сюжетных файлов', storyRead: 'Прочтено сюжетных файлов' };
@@ -197,7 +211,7 @@
       b.audio = typeof b.audio === 'string' ? b.audio : '';
       b.flash = typeof b.flash === 'string' ? b.flash : '';
       b.readSec = numOr(b.readSec, 120, 0, 3600);
-      b.readDelay = numOr(b.readDelay, 60, 0, 3600);
+      b.readDelay = numOr(b.readDelay, 15, 0, 3600);   // П34 (06, 644): по умолчанию 15 с (было 60)
       b.readActions = Array.isArray(b.readActions) ? b.readActions : [];
       b.mOf = typeof b.mOf === 'string' ? b.mOf : '';
     });
@@ -205,6 +219,9 @@
     g.story.remind1 = numOr(g.story.remind1, 10, 0, 1440);
     g.story.remind2 = numOr(g.story.remind2, 20, 0, 1440);
     g.story.quietMin = numOr(g.story.quietMin, 10, 0, 120);
+    g.story.remindEvery = numOr(g.story.remindEvery, 15, 0, 1440);   // П34 (06, 645)
+    g.story.remind2More = storyVoices({ remind2More: g.story.remind2More }).filter(function (f) { return f !== String(g.story.remind2Mp3 || '').trim(); });
+    g.story.remind2Pick = g.story.remind2Pick === 'random' ? 'random' : 'seq';
     g.codes = Array.isArray(g.codes) ? g.codes : [];
     g.codes.forEach(normCode);
     g.apps = Array.isArray(g.apps) ? g.apps : [];
@@ -1078,16 +1095,12 @@
     });
   }
 
-  /* П32 (06, 74, 198): пара файла «М» — блок mOf или (у сюжетного файла) одноимённый без последней «М»; нет — null. */
+  /* П32 (06, 74, 198): пара файла «М» — блок mOf; нет — null. П34 (06, 646; Т49-10 а): только по полю, без угадывания по названию —
+     «…М» без mOf — обычный файл. */
   function mPair(game, b) {
-    if (!b) return null;
-    if (b.mOf) { var x = byId(game.blocks, b.mOf); return x && x !== b ? x : null; }
-    if (!b.story) return null;
-    var t = String(b.title || '').trim();
-    if (!/[МM]$/.test(t)) return null;
-    var base = t.slice(0, -1).trim();
-    if (!base) return null;
-    return game.blocks.filter(function (y) { return y !== b && !y.mOf && String(y.title || '').trim() === base; })[0] || null;
+    if (!b || !b.mOf) return null;
+    var x = byId(game.blocks, b.mOf);
+    return x && x !== b ? x : null;
   }
   /* Можно ли передать блок по QR: сюжетный файл и файл «М» — нельзя (06, 198). */
   function canShare(game, b) { return !!(b && b.share && !b.story && !mPair(game, b)); }
@@ -1774,7 +1787,8 @@
       if ((b.audio || b.flash || (b.readActions || []).length) && !b.story) warn('Блок «' + name + '»: запись, вспышка и «после прочтения» работают только у сюжетного файла');
       (b.readActions || []).forEach(function (a) { if (a.type === 'open') (a.blocks || []).forEach(function (id) { if (!byId(game.blocks, id)) err('Файл «' + name + '», после «Прочтено»: открывает удалённый блок'); }); });
     });
-    if (game.story && game.story.remind2Mp3 && files && !files[game.story.remind2Mp3]) err('Сюжетные файлы, голосовое напоминание: нет файла ' + game.story.remind2Mp3);
+    // П34 (06, 645): все записи голосового напоминания
+    storyVoices(game.story).forEach(function (f, i) { if (files && !files[f]) err('Сюжетные файлы, голосовое напоминание' + (i ? ' (запись ' + (i + 1) + ')' : '') + ': нет файла ' + f); });
     function checkItems(items, owner) {
       items.forEach(function (it) {
         if ((it.type === 'image' || it.type === 'audio') && it.file && files && !files[it.file]) {
@@ -1984,7 +1998,7 @@
     });
     // П32: запись и вспышка сюжетного файла, голосовое напоминание; события (картинка, видео, звук)
     game.blocks.forEach(function (b) { if (b.audio) used[b.audio] = true; if (b.flash) used[b.flash] = true; });
-    if (game.story && game.story.remind2Mp3) used[game.story.remind2Mp3] = true;
+    storyVoices(game.story).forEach(function (f) { used[f] = true; });   // П34: все записи голосового напоминания
     (game.notices || []).forEach(function (n) { ['img', 'video', 'mp3'].forEach(function (k) { if (n[k]) used[n[k]] = true; }); });
     return used;
   }
@@ -2189,6 +2203,7 @@
     allCodes: allCodes,
     visibleBlocks: visibleBlocks,
     mPair: mPair,
+    storyVoices: storyVoices,
     canShare: canShare,
     STORY_VARS: STORY_VARS,
     DEFAULT_STORY: DEFAULT_STORY,
