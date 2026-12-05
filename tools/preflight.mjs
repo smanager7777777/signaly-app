@@ -5,6 +5,7 @@
 //                                        для этого дерева (tools/affected-tests.mjs --run)
 //   node tools/preflight.mjs --all     — пометки и повторы — по всем файлам src/, не только по изменённым
 //   --base <ссылка> (по умолчанию origin/main)
+//   Зеркало документов рядом (../signaly-docs или SG_DOCS) — П-… из app/05, которых нет в docs/05, — предупреждение (П34).
 // Код выхода 1 — есть ОШИБКИ; ПРЕДУПРЕЖДЕНИЯ не роняют.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -146,6 +147,17 @@ if (push) {
     const tree = worktreeTree(), ok = passedFor(tree);
     const miss = sets.filter((s) => !ok.includes(s));
     if (miss.length) err('для этого дерева не прошли наборы: ' + miss.join(', ') + ' — node tools/affected-tests.mjs --run (Б17)');
+  }
+}
+
+/* ---------- 9. П34: решения П-… в зеркале, которых нет в docs/05 (сессия «Терминал» пишет П-… только в зеркало) ---------- */
+{
+  const mir = process.env.SG_DOCS || join(root, '..', 'signaly-docs'), mf = join(mir, 'app', '05_DECISIONS.md');
+  if (existsSync(mf)) {
+    const nums = (t) => new Set((t.match(/^\| П-\d+ \|/gm) || []).map((x) => x.slice(2, -2)));
+    const here = nums(readFileSync(join(root, 'docs', '05_DECISIONS.md'), 'utf8')), there = nums(readFileSync(mf, 'utf8'));
+    const lost = [...there].filter((n) => !here.has(n));
+    if (lost.length) warn('в зеркале (app/05) есть ' + lost.join(', ') + ', а в docs/05 нет — перенести строку из зеркала до правки docs/05, иначе копия в конце сессии её затрёт (П34)');
   }
 }
 

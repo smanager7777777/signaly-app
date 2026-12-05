@@ -3,6 +3,8 @@
 //   node tools/affected-tests.mjs --run        — запустить их по порядку (дешёвые первыми), вывод — /tmp/sg-<набор>.log
 //   node tools/affected-tests.mjs --all --run  — все наборы (один раз перед слиянием в main)
 //   --base <ссылка> — с чем сравнивать (по умолчанию origin/main); --shots <папка> — снимки (по умолчанию /tmp/sg-shots)
+//   --budget <мин> — П34 (14, ошибка 35): не начинать набор, который не уложится в N мин от старта (по оценке sec); выход 3 —
+//                    «продолжить»: та же команда ещё раз (прошедшие для этого дерева пропускаются). `--all --run --budget 9` — кусками ≤ 10 мин
 // Прошедшие наборы записываются в .git/sg-tests.json вместе с деревом рабочей копии: `tools/preflight.mjs --push`
 // не пускает пуш, если для этого дерева нужный набор не прошёл (ошибка 17).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -126,8 +128,14 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const tree = worktreeTree();
   const done = passedFor(tree);
   let bad = 0;
+  const budget = +val('--budget', 0) * 60, t00 = Date.now();
   for (const s of sets) {
     if (done.includes(s) && !a.includes('--again')) { console.log('= ' + s + ': уже прошёл для этого дерева'); continue; }
+    if (budget > 0 && (Date.now() - t00) / 1000 + SETS[s].sec > budget) {
+      if (sets.some((x) => SETS[x].net)) cleanPorts();
+      console.log('ПАУЗА (--budget ' + budget / 60 + ' мин): следующий — ' + s + ' (~' + SETS[s].sec + ' с); запустить ту же команду ещё раз' + (bad ? '; уже не прошло: ' + bad : ''));
+      process.exit(3);
+    }
     if (SETS[s].net) cleanPorts();
     const cmd = SETS[s].cmd.replace('SHOTS', shots), log = '/tmp/sg-' + s + '.log';
     const t0 = Date.now();
