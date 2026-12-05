@@ -96,8 +96,8 @@ export function worktreeTree() {
   try {
     execFileSync('git', ['read-tree', 'HEAD'], { cwd: root, env });
     execFileSync('git', ['add', '-A'], { cwd: root, env });
-    // документы и заметка тестировщика на наборы не влияют — правка их после прогона не требует нового прогона
-    execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', 'docs', 'README.md', 'tests/tester-note.txt'], { cwd: root, env });
+    // документы, заметка тестировщика и сами автопроверки на наборы не влияют — правка их после прогона не требует нового прогона
+    execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', 'docs', 'README.md', 'tests/tester-note.txt', 'tools/preflight.mjs', 'tools/affected-tests.mjs', 'tools/repeat.mjs'], { cwd: root, env });
     return execFileSync('git', ['write-tree'], { cwd: root, env, encoding: 'utf8' }).trim();
   } finally { rmSync(dirname(idx), { recursive: true, force: true }); }
 }
