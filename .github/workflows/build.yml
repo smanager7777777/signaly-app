@@ -1,11 +1,11 @@
 # СИГНАЛЫ — проверка и сборка.
-# Каждый пуш: сборка редактора и приложения, сквозная проверка в Chromium, сборка APK.
-# Пуш в main: ещё и релиз build-<номер> с APK и редактором.
+# Пуш в main: сборка редактора и приложения, сквозная проверка в Chromium, сборка APK и релиз build-<номер> с APK и редактором.
+# Ветки session-NN не собираются (Т48-12 а, П35): проверки — локально (tools/affected-tests.mjs); ветку — вручную (workflow_dispatch).
 name: build
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -92,7 +92,7 @@
     if (old.dev) state.dev = old.dev;
     if (old.voiceAt) state.voiceAt = old.voiceAt;
     if (n && n.url) state.net = { url: n.url, epoch: n.epoch || Net.epoch || null, seq: seq };
-    folder = [];
+    folder = []; unread = false;
     save();
     route();
     startNet();
@@ -349,6 +349,7 @@
     if (P.storyVideos) list = list.concat(P.storyVideos());   // П32 (06, 198): просмотренные вспышки — каталог видео
     var seen = mine().seen;
     var isNew = function (b) { return P.storyIsNew ? P.storyIsNew(b) : seen.indexOf(b.id) < 0; };
+    if (unread) { renderUnread(box, list.filter(function (b) { return b.story && isNew(b); })); return; }
     // папка, в которой стоит игрок; если её больше нет (блоки закрыли) — поднимаемся выше
     while (folder.length && !SG.folderLevel(list, folder).length) folder.pop();
     if (folder.length) {
@@ -392,7 +393,46 @@
     });
   }
   var folder = [];   // открытая папка на вкладке «Данные»
+  /* П35 (Т50-3 в): список непрочитанных сюжетных файлов — из кнопки окна-напоминания; «‹» или другая вкладка — обычные «Данные». */
+  var unread = false;
+  function renderUnread(box, list) {
+    var crumbs = document.createElement('div');
+    crumbs.className = 'crumbs';
+    var up = document.createElement('button');
+    up.className = 'up';
+    up.textContent = '‹';
+    up.setAttribute('aria-label', 'Назад');
+    up.addEventListener('click', folderUp);
+    crumbs.appendChild(up);
+    var path = document.createElement('div');
+    path.className = 'path';
+    var s = document.createElement('button');
+    s.className = 'cur';
+    s.textContent = 'НЕПРОЧИТАННЫЕ';
+    path.appendChild(s);
+    crumbs.appendChild(path);
+    box.appendChild(crumbs);
+    if (!list.length) {
+      var e = document.createElement('p');
+      e.className = 'empty';
+      e.textContent = 'НЕПРОЧИТАННЫХ ФАЙЛОВ НЕТ';
+      box.appendChild(e);
+      return;
+    }
+    list.forEach(function (b) { box.appendChild(itemButton(b, true)); });
+  }
+  P.showUnread = function () {
+    // окна просмотра поверх (файл, картинка, чат) — закрыть; игра, взлом, камера, пульт — не трогать
+    while (stack.length && ['view', 'zoom', 'chatview'].indexOf(stack[stack.length - 1].id) >= 0) closeTop();
+    unread = true;
+    folder = [];
+    setTab('data');
+    renderData();
+    $('tab-data').scrollTop = 0;
+  };
+  P.unreadOn = function () { return unread; };
   function folderUp() {
+    if (unread) { unread = false; renderData(); return true; }
     if (!folder.length) return false;
     folder = folder.slice(0, -1);
     renderData();
@@ -655,7 +695,7 @@
     if (r.kind === 'gift') { gift(r.block); return true; }
     if (r.kind === 'login') {
       state.account = r.account.id;
-      folder = [];
+      folder = []; unread = false;
       mine();
       save();
       glitch();
@@ -1017,7 +1057,7 @@
     if (!o || o.acc !== state.account) return;
     var a = acc();
     state.account = null;
-    folder = [];
+    folder = []; unread = false;
     save();
     route();
     dialog({ title: game ? game.texts.busy : 'ЭТОТ ПЕРСОНАЖ УЖЕ В СЕТИ', warn: true,
@@ -1434,6 +1474,7 @@
   }
   P.openSecret = openSecret;
   function setTab(name) {
+    if (name !== 'data') unread = false;   // П35: список непрочитанных — только до ухода с «Данных»
     if (P.secretTab && name !== P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
     var show = name;
     var st = MODTABS.indexOf(name) >= 0 ? modState(name) : 'on';
@@ -1453,7 +1494,11 @@
     P.tab = show;
   }
   document.querySelectorAll('#tabs button').forEach(function (b) {
-    b.addEventListener('click', function () { P.sound('key'); setTab(b.dataset.tab); });
+    b.addEventListener('click', function () {
+      P.sound('key');
+      if (unread && b.dataset.tab === 'data') { unread = false; renderData(); }   // П35: «Данные» снова — обычный список
+      setTab(b.dataset.tab);
+    });
   });
 
   /* ---------- запуск ---------- */

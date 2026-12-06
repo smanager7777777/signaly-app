@@ -70,9 +70,11 @@
      «Данных», куда ложатся просмотренные вспышки; readLabel — подпись кнопки «Прочтено».
      П34 (06, 645): remindEvery — после второго напоминания окно повторяется каждые N мин (0 — нет), пока файл не открыт, одно окно
      на все непрочитанные; записи голосового — remind2Mp3 (первая) и remind2More (ещё), порядок remind2Pick: 'seq' — по очереди
-     (одна очередь на телефон), 'random' — случайно. */
+     (одна очередь на телефон), 'random' — случайно.
+     П35 (Т50-2 в): remindEveryText — текст повторного окна (пусто — remind1Text). Т50-5 б: у главы свои записи голосового
+     (chapter.remind2Mp3 + remind2More, порядок remind2Pick: '' — как у игры); своих нет — общие (storyVoicesAt). */
   var DEFAULT_STORY = { remind1: 10, remind1Text: 'У вас непрочитанный файл', remind2: 20, remind2Text: 'Откройте непрочитанный файл',
-    remind2Mp3: '', remind2More: [], remind2Pick: 'seq', remindEvery: 15,
+    remind2Mp3: '', remind2More: [], remind2Pick: 'seq', remindEvery: 15, remindEveryText: '',
     remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10 };   // П33 (06, 592): тишина ≤ quietMin мин на файл
   /* П34 (06, 645): все записи голосового напоминания по порядку (без пустых и повторов); и у настроек без normalize (Twine, проверки). */
   function storyVoices(s) {
@@ -83,6 +85,19 @@
       if (f && out.indexOf(f) < 0) out.push(f);
     });
     return out;
+  }
+  /* П35 (Т50-5 б): записи голосового напоминания для главы — свои у главы (если есть), иначе общие игры; порядок — у главы
+     (remind2Pick 'seq' / 'random'; '' — как у игры). Очередь «по очереди» — одна на телефон через всю игру (Т50-4 а). */
+  function storyVoicesAt(game, chapter) {
+    var s = (game && game.story) || DEFAULT_STORY, gp = s.remind2Pick === 'random' ? 'random' : 'seq';
+    var c = game && Array.isArray(game.chapters) ? game.chapters[(+chapter || 1) - 1] : null, own = storyVoices(c);
+    if (own.length) return { list: own, pick: c.remind2Pick === 'random' || c.remind2Pick === 'seq' ? c.remind2Pick : gp, chapter: true };
+    return { list: storyVoices(s), pick: gp, chapter: false };
+  }
+  /* П35 (Т50-2 в): текст повторного окна-напоминания — свой или, если пусто, текст первого. */
+  function storyEveryText(s) {
+    s = s || DEFAULT_STORY;
+    return typeof s.remindEveryText === 'string' && s.remindEveryText.trim() ? s.remindEveryText : s.remind1Text;
   }
   /* П32 (06, 534): личные переменные «открыто / прочтено сюжетных файлов» — добавляются сами, если в пакете есть сюжетный файл. */
   var STORY_VARS = { opened: 'storyOpened', read: 'storyRead' };
@@ -164,6 +179,10 @@
       c.colorReset = !!c.colorReset;                       // при переходе в главу выбор игроков сбрасывается
       c.force = typeof c.force === 'string' ? c.force : '';   // цвет главы для всех — перебивает выбор (П-50)
       c.decode = Math.max(0, Math.min(120, +c.decode || 0));   // сообщения в чате «расшифровываются» N секунд (П-56)
+      // П35 (Т50-5 б): свои записи голосового напоминания у главы (пусто — общие игры), порядок ('' — как у игры)
+      c.remind2Mp3 = typeof c.remind2Mp3 === 'string' ? c.remind2Mp3.trim() : '';
+      c.remind2More = storyVoices({ remind2More: c.remind2More }).filter(function (f) { return f !== c.remind2Mp3; });
+      c.remind2Pick = c.remind2Pick === 'seq' || c.remind2Pick === 'random' ? c.remind2Pick : '';
     });
     g.accounts = Array.isArray(g.accounts) ? g.accounts : [];
     g.accounts.forEach(function (a) {
@@ -222,6 +241,7 @@
     g.story.remindEvery = numOr(g.story.remindEvery, 15, 0, 1440);   // П34 (06, 645)
     g.story.remind2More = storyVoices({ remind2More: g.story.remind2More }).filter(function (f) { return f !== String(g.story.remind2Mp3 || '').trim(); });
     g.story.remind2Pick = g.story.remind2Pick === 'random' ? 'random' : 'seq';
+    g.story.remindEveryText = typeof g.story.remindEveryText === 'string' ? g.story.remindEveryText : '';   // П35 (Т50-2 в)
     g.codes = Array.isArray(g.codes) ? g.codes : [];
     g.codes.forEach(normCode);
     g.apps = Array.isArray(g.apps) ? g.apps : [];
@@ -1789,6 +1809,10 @@
     });
     // П34 (06, 645): все записи голосового напоминания
     storyVoices(game.story).forEach(function (f, i) { if (files && !files[f]) err('Сюжетные файлы, голосовое напоминание' + (i ? ' (запись ' + (i + 1) + ')' : '') + ': нет файла ' + f); });
+    // П35 (Т50-5 б): и записи у глав
+    game.chapters.forEach(function (c, n) {
+      storyVoices(c).forEach(function (f, i) { if (files && !files[f]) err('Глава «' + (c.name || n + 1) + '», голосовое напоминание' + (i ? ' (запись ' + (i + 1) + ')' : '') + ': нет файла ' + f); });
+    });
     function checkItems(items, owner) {
       items.forEach(function (it) {
         if ((it.type === 'image' || it.type === 'audio') && it.file && files && !files[it.file]) {
@@ -1999,6 +2023,7 @@
     // П32: запись и вспышка сюжетного файла, голосовое напоминание; события (картинка, видео, звук)
     game.blocks.forEach(function (b) { if (b.audio) used[b.audio] = true; if (b.flash) used[b.flash] = true; });
     storyVoices(game.story).forEach(function (f) { used[f] = true; });   // П34: все записи голосового напоминания
+    (game.chapters || []).forEach(function (c) { storyVoices(c).forEach(function (f) { used[f] = true; }); });   // П35: и у глав
     (game.notices || []).forEach(function (n) { ['img', 'video', 'mp3'].forEach(function (k) { if (n[k]) used[n[k]] = true; }); });
     return used;
   }
@@ -2204,6 +2229,8 @@
     visibleBlocks: visibleBlocks,
     mPair: mPair,
     storyVoices: storyVoices,
+    storyVoicesAt: storyVoicesAt,
+    storyEveryText: storyEveryText,
     canShare: canShare,
     STORY_VARS: STORY_VARS,
     DEFAULT_STORY: DEFAULT_STORY,

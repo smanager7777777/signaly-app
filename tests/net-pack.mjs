@@ -14,7 +14,7 @@ export const A = 'aA', B = 'aB', C = 'aC';
 export const g = {
   chat: { master: 'Руководитель', anon: 'НЕИЗВЕСТНЫЙ', noPaste: true, delayMax: 60, bossColor: '#ffffff', anonColor: '#000000' },
   format: 1, title: 'СЕТЬ-ТЕСТ', version: 3, firstRun: false, masterCode: '98765432', settingsCode: '0000', sounds: true,
-  chapters: [{ id: 'c1', name: 'Глава 1', code: '' }, { id: 'c2', name: 'Глава 2', code: '55555', jam: 0, force: 'green', decode: 3 }],
+  chapters: [{ id: 'c1', name: 'Глава 1', code: '' }, { id: 'c2', name: 'Глава 2', code: '55555', jam: 0, force: 'green', decode: 3, remind2Mp3: 'radio.mp3' }],
   accounts: [
     { id: A, name: 'Инженер Тест', profession: 'Инженер', num: '1', login: '111111', spyCode: '7101', spyCodes: [{ code: '7201', video: true }], modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice'], voiceMode: 'always',
       colors: { 1: { def: 'blue', pin: 'green' } }, items: [{ type: 'text', text: '**Досье (проба).** Инженер экипажа. Отвечает за реактор и шлюз.' }] },
@@ -53,7 +53,8 @@ export const g = {
     { id: 'bdos', title: 'Памятка экипажа', section: 'Документы/Досье', story: true, who: ['aT'], readSec: 30,
       items: [{ type: 'text', text: '**Памятка.** Не открывайте её 10 минут — придёт «У вас непрочитанный файл», через 20 — второе (голосом), потом окно — каждые 15 минут, пока не откроете.' }] }],
   // П34 (06, 645): голосовое напоминание — две записи по очереди; после него окно — каждые 15 мин, пока файл не открыт
-  story: { remind2Mp3: 'ev.mp3', remind2More: ['win.mp3'], remind2Pick: 'seq', remindEvery: 15 },
+  // П35 (Т50-2 в): у повторного окна свой текст; Т50-5 б: в главе 2 — своя запись голосового (radio.mp3), в главе 1 — общие
+  story: { remind2Mp3: 'ev.mp3', remind2More: ['win.mp3'], remind2Pick: 'seq', remindEvery: 15, remindEveryText: 'Файл всё ещё ждёт: откройте его в «Данных».' },
   shared: [{ name: 'power', label: 'Энергия', value: 5 }, { name: 'open', label: 'Шлюз открыт', value: false }, { name: 'heat', label: 'Нагрев', value: 3 },
     { name: 'charge', label: 'Заряд', value: 0 }, { name: 'shakes', label: 'Встряхиваний', value: 0 },
     // П20: личная «у каждого своя» — у тестировщика своё начальное (1) и свой максимум (5), у остальных — 0 и 3

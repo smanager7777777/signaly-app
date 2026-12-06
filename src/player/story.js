@@ -14,6 +14,9 @@
    (открыто другое окно — повтор ждёт его закрытия, в очередь не копится);
    голос — один раз на файл; записей голоса несколько (remind2Mp3 + remind2More): remind2Pick 'seq' — по очереди, одна очередь на
    телефон (storyVoiceN), 'random' — случайно, не та же два раза подряд.
+   П35 (Т50-2 в, Т50-3 в, Т50-5 б): у повторного окна свой текст (remindEveryText; пусто — remind1Text); в каждом окне-напоминании —
+   кнопка к списку непрочитанных файлов («Данные», только непрочитанные — P.showUnread); записи голоса — свои у главы
+   (SG.storyVoicesAt), нет своих — общие игры; очередь «по очереди» — одна на телефон через всю игру (Т50-4 а).
    Просмотренные вспышки — в «Данных», папка game.story.videoFolder. */
 (function () {
   'use strict';
@@ -221,22 +224,28 @@
     // окно ещё открыто (прежнее напоминание или другое) — повтор ждёт, в очередь не копится
     if (!d1 && !d2 && late && every > 0 && now - x.storyRemWin >= every && !$('dlg').classList.contains('on')) again = true;
     if (d2) {
-      voice(s);
+      voice();
       P.lastRemind = 2;
-      P.later(function () { P.notice(s.remindTitle, s.remind2Text); });
+      P.later(function () { P.notice(s.remindTitle, s.remind2Text, notOpts()); });
     } else if (d1 || again) {
       P.lastRemind = again ? 3 : 1;
       if (again) x.storyRemN = (+x.storyRemN || 0) + 1;
-      P.later(function () { P.notice(s.remindTitle, s.remind1Text); });
+      var tx = again ? SG.storyEveryText(s) : s.remind1Text;   // П35 (Т50-2 в)
+      P.later(function () { P.notice(s.remindTitle, tx, notOpts()); });
     }
     if (d1 || d2 || again) { x.storyRemWin = now; ch = true; }
     return ch;
   }
-  /* П34 (06, 645; Т49-9 а): голосовое напоминание — одна запись из нескольких: по очереди (одна очередь на телефон) или случайно. */
-  function voice(s) {
-    var list = SG.storyVoices(s), x = m(), f, i;
+  /* П35 (Т50-3 в): в окне-напоминании — кнопка к списку непрочитанных файлов; последняя кнопка — закрыть. */
+  function notOpts() {
+    return { buttons: [{ label: 'К НЕПРОЧИТАННЫМ', fn: function () { if (P.showUnread) P.showUnread(); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] };
+  }
+  /* П34 (06, 645; Т49-9 а): голосовое напоминание — одна запись из нескольких: по очереди (одна очередь на телефон) или случайно.
+     П35 (Т50-5 б): записи — свои у главы, нет своих — общие игры (SG.storyVoicesAt). */
+  function voice() {
+    var vs = SG.storyVoicesAt(P.game, P.state && P.state.chapter), list = vs.list, x = m(), f, i;
     if (!list.length) return;
-    if (s.remind2Pick === 'random' && list.length > 1) {
+    if (vs.pick === 'random' && list.length > 1) {
       do { i = Math.floor(Math.random() * list.length); } while (list[i] === x.storyVoiceLast);
       f = list[i];
     } else {

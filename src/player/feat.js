@@ -64,7 +64,8 @@
     P.sound('note');
     var jam = P.jamLevel();
     var seed = o && o.seq ? o.seq : Date.now();
-    P.dialog({ title: SG.jam(P.fillVars(title) || 'СООБЩЕНИЕ', jam, seed + 't'), cls: 'notice', text: SG.jam(P.fillVars(text || ''), jam, seed) });
+    P.dialog({ title: SG.jam(P.fillVars(title) || 'СООБЩЕНИЕ', jam, seed + 't'), cls: 'notice', text: SG.jam(P.fillVars(text || ''), jam, seed),
+      buttons: o && o.buttons });   // П35 (Т50-3 в): окно-напоминание — со своими кнопками
   };
 
   /* ---------- помехи: глава, авария, сбой ---------- */
