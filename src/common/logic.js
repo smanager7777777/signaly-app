@@ -574,7 +574,32 @@
      infoTitle и info — окно по нажатию на шапку (разделы: заголовок, текст, кому, с главы).
      П19: size — 'compact' / 'normal' / 'large' (высота шкал и подписей), maxItems — в шапке не больше N показателей.
      game.menu: [{tab, label, hidden}] — порядок, названия и скрытые вкладки нижнего меню (пусто — как было). */
-  var MENU_TABS = [['data', 'ДАННЫЕ'], ['code', 'КОД'], ['scan', 'СКАНЕР'], ['chat', 'СВЯЗЬ'], ['apps', 'ПРИБОРЫ'], ['photo', 'КАМЕРА'], ['notes', 'ЗАМЕТКИ'], ['spy', 'ПЕРЕХВАТ'], ['hack', 'ВЗЛОМ']];
+  var MENU_TABS = [['data', 'ФАЙЛЫ'], ['code', 'КОД'], ['scan', 'СКАНЕР'], ['chat', 'СВЯЗЬ'], ['apps', 'ПРИБОРЫ'], ['photo', 'КАМЕРА'], ['notes', 'ЗАМЕТКИ'], ['spy', 'ПЕРЕХВАТ'], ['hack', 'ВЗЛОМ']];
+  /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню — 5 вкладок, внутри — разделы (прежние вкладки П14 стали разделами;
+     game.menu задаёт их названия, порядок внутри вкладки, «с главы», «кому», скрытие). ЗДН — свой раздел tasks.
+     Перехват и взлом — пока разделы ИНВ (из настроек и голосом — К3-б). SSTV на телефоне нет (П-45). */
+  var MENU_GROUPS = [['dok', 'ДОК', ['data', 'notes']], ['zdn', 'ЗДН', ['tasks']], ['svz', 'СВЗ', ['chat']],
+    ['inv', 'ИНВ', ['scan', 'apps', 'photo', 'spy', 'hack', 'sstv']], ['kod', 'КОД', ['code']]];
+  function menuGroupOf(tab) {
+    var g = MENU_GROUPS.filter(function (x) { return x[2].indexOf(tab) >= 0; })[0];
+    return g ? g[0] : 'dok';
+  }
+  /* Пиксельные иконки по умолчанию (06, 532): 9×9, «1» — пиксель цветом приложения. Свои — game.menuIcons[вкладка]
+     (строки из 0 и 1, квадрат 5…16; конструктор — в Twine). */
+  var MENU_ICONS = {
+    dok: ['011111100', '010000110', '010000111', '010111101', '010000001', '010111101', '010000001', '010111101', '011111111'],
+    zdn: ['000000000', '000000001', '000000011', '000000110', '100001100', '110011000', '011110000', '001100000', '000000000'],
+    svz: ['111000000', '111000000', '110000000', '110000000', '111000000', '011100000', '001110111', '000111111', '000011111'],
+    inv: ['001111100', '010000010', '111111111', '100000001', '100111001', '100101001', '100000001', '100000001', '111111111'],
+    kod: ['111011101', '111011101', '000000000', '111011101', '111011101', '000000000', '111011101', '111011101', '000000000']
+  };
+  function iconRows(rows) {
+    if (!Array.isArray(rows) || rows.length < 5 || rows.length > 16) return null;
+    var n = rows.length;
+    for (var i = 0; i < n; i++) if (typeof rows[i] !== 'string' || rows[i].length !== n || /[^01]/.test(rows[i])) return null;
+    return rows.slice();
+  }
+  function menuIcon(game, g) { return iconRows(((game && game.menuIcons) || {})[g]) || MENU_ICONS[g] || null; }
   /* П16 (Т6-8 Б): нажатие на часть шапки — auto (по месту: имя — досье, глава — окно главы, показатель — сведения о нём),
      info (общая сводка), text (своё окно), block (блок данных), none (ничего). */
   var TAP_KINDS = [['auto', 'по месту (досье / глава / сведения о показателе)'], ['info', 'общая сводка'], ['text', 'своё окно (заголовок и текст)'], ['block', 'блок данных'], ['none', 'ничего']];
@@ -636,6 +661,10 @@
       // П15 (Т6-5 Б): вкладка — с главы и кому
       return { tab: m.tab, label: String(m.label || ''), hidden: !!m.hidden, chapter: +m.chapter || 1, who: Array.isArray(m.who) ? m.who : [] };
     });
+    // П37: свои иконки нижнего меню — только правильные квадраты из 0 и 1, остальное — по умолчанию
+    var mi = g.menuIcons && typeof g.menuIcons === 'object' && !Array.isArray(g.menuIcons) ? g.menuIcons : {};
+    g.menuIcons = {};
+    MENU_GROUPS.forEach(function (x) { var r = iconRows(mi[x[0]]); if (r) g.menuIcons[x[0]] = r; });
   }
   /* ---------- П25 (06, 140, 146): шпионаж текстом — программа «ПЕРЕХВАТ» ----------
      game.spy: name — название вкладки; mode — как выбирается жертва: code (по «коду прослушки»), list (из списка), random (случайно),
@@ -2169,6 +2198,10 @@
     sharedVar: sharedVar,
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
+    MENU_GROUPS: MENU_GROUPS,
+    MENU_ICONS: MENU_ICONS,
+    menuGroupOf: menuGroupOf,
+    menuIcon: menuIcon,
     normHeader: normHeader,
     menuTabs: menuTabs,
     headerFor: headerFor,

@@ -2,7 +2,7 @@
 // Датчики («держи ровно», «в руках»), свои звуки и видео в событии, кнопки у кода и точка «новое» (06: 149, 152, 169–170).
 // Настоящий центр (Java) + «телефоны» в Chromium; общая подготовка — tests/mech-common.mjs.
 // node tests/mech-codes.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
-import { mechSetup } from './mech-common.mjs';
+import { mechSetup, goTab, hasTab } from './mech-common.mjs';
 
 const M = await mechSetup('codes');
 const { ok, sleep, shots, enter, title, text, closeDlg, waitFor, pA, pB, pT, pM, mgOk, endTxt, dlgOn } = M;
@@ -11,7 +11,7 @@ console.log('Датчики: «держи ровно», «в руках» (П25,
 const motion = (p, x, y, z) => p.evaluate(([x, y, z]) => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x, y, z } })), [x, y, z]);
 await closeDlg(pB);
 const sh0 = await pB.evaluate(() => window.SGNet.state['var:shakes'] || 0);
-await pB.locator('#tabs button[data-tab=apps]').click();
+await goTab(pB, 'apps');
 await pB.locator('#tab-apps .item', { hasText: 'Пульсоксиметр' }).click();
 await pB.locator('#scanlay.on').waitFor();
 await pB.evaluate(() => window.sgPlayer.P.appScanned('BADGE-A'));

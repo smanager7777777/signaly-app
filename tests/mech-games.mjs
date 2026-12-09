@@ -2,14 +2,14 @@
 // Мини-игры: «два выбора голосом», конструктор (ползунок, код под таймером, провода), ползунок во время шпионажа (06: 142, 147, 151).
 // Настоящий центр (Java) + «телефоны» в Chromium; общая подготовка — tests/mech-common.mjs.
 // node tests/mech-games.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
-import { mechSetup } from './mech-common.mjs';
+import { mechSetup, goTab, hasTab } from './mech-common.mjs';
 
 const M = await mechSetup('games');
 const { ok, sleep, shots, enter, title, text, closeDlg, waitFor, st, spyKey, sliderUp, spyWhy, pA, pB, pT, pM, typeCode } = M;
 
 console.log('Мини-игра «два выбора голосом» (П25, 06: 142, 147)');
 await closeDlg(pT);
-await pT.locator('#tabs button[data-tab=data]').click();
+await goTab(pT, 'data');
 const OK = ['красный', 'северный шлюз', 'налево', 'открыть'];
 const opts = () => pT.evaluate(() => Array.from(document.querySelectorAll('#mg .mg-opt')).map((b) => b.textContent));
 const okOf = async () => (await opts()).find((t) => OK.includes(t));
@@ -71,7 +71,7 @@ console.log('Конструктор мини-игр: ползунок, код, �
 await enter(pT, 'HACK0'); await sleep(1500);
 const unAlarm = async (p) => { await p.evaluate(() => window.sgPlayer.enter('COOL', 'pad')); await sleep(300); if (await p.locator('#alarm.on').count()) await p.locator('#alarm-hide').click(); await closeDlg(p); };
 await unAlarm(pT);
-await pT.locator('#tabs button[data-tab=data]').click();
+await goTab(pT, 'data');
 await enter(pT, 'SLIDE');
 ok(await waitFor(async () => (await pT.locator('#mg.on.kind-slider .sl-track').count()) === 1), 'SLIDE — ползунок на экране');
 await pT.screenshot({ path: `${shots}/mech-15-slider.png` });
@@ -126,7 +126,7 @@ await enter(pT, 'ALOFF');
 await closeDlg(pT);
 // ползунок во время шпионажа: вне коридора текст в помехах, до нуля — обрыв
 await pT.evaluate(() => { const g = window.sgPlayer.game(); g.spy.slider = true; g.spy.mode = 'code'; });
-await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'spy');
 // П31: прошлый сеанс снят и в центре (иначе запоздалое «снято» от центра обрывает новый сеанс — проверка падала 1 раз из 5)
 ok(await waitFor(async () => !(await st(pT, spyKey)) && !(await st(pA, spyKey)), 10000), 'перед ползунком: прошлый сеанс снят в центре');
 await enter(pT, '7101');

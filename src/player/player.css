@@ -89,9 +89,41 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .tab{display:none;flex:1;overflow-y:auto;padding:14px;-webkit-overflow-scrolling:touch}
 .tab.on{display:block}
 .tab-title{color:var(--dim);letter-spacing:.3em;font-size:12px;text-align:center;margin:6px 0 16px}
-#tabs{display:flex;border-top:1px solid var(--dim);background:var(--panel)}
-#tabs button{flex:1;padding:16px 4px;font-size:14px;letter-spacing:.1em;color:var(--dim);border-top:2px solid transparent}
-#tabs button.on{color:var(--accent);border-top-color:var(--text)}
+/* П37 (К3; 06, 532): нижнее меню — 5 вкладок одинаковой ширины, тянутся вширь, при избытке — прокрутка;
+   разделы вкладки — полоса #tabs сверху (одна видимая — полосы нет). */
+#menu{display:flex;border-top:1px solid var(--dim);background:var(--panel);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;flex-shrink:0}
+#menu::-webkit-scrollbar{display:none}
+#menu button{flex:1 0 0;min-width:64px;display:flex;align-items:center;justify-content:center;padding:9px 4px;font-size:14px;letter-spacing:.1em;color:var(--dim);border-top:2px solid transparent;position:relative}
+#menu button.on{color:var(--accent);border-top-color:var(--text)}
+#menu button[hidden]{display:none}
+#menu button.broken{color:var(--warn)}
+#menu .mi{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid currentColor;background:#000}
+#menu .mi svg{display:block;width:24px;height:24px;fill:currentColor;shape-rendering:crispEdges}
+#menu.classic .mi,#menu:not(.classic) .ml{display:none}
+#menu.classic button{padding:16px 4px}
+#menu button[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:3px;right:4px;font-size:10px;background:var(--accent);color:var(--bg);padding:0 4px}
+#tabs{display:flex;border-bottom:1px solid var(--dim);background:var(--panel)}
+#tabs[hidden]{display:none}
+#tabs button{flex:1;padding:16px 4px;font-size:14px;letter-spacing:.1em;color:var(--dim);border-bottom:2px solid transparent}
+#tabs button.on{color:var(--accent);border-bottom-color:var(--text)}
+#tabs button.other{display:none}
+/* треугольник «!» (Т51-2 б, Т54-21 а): красный мигает — непрочитанные сюжетные, жёлтый — задания, зелёный — прочее новое, серый — нового нет */
+#bar-alert{display:inline-flex;align-items:center;justify-content:center;width:34px;height:30px;padding:0;color:var(--dim)}
+#bar-alert[hidden]{display:none}
+#bar-alert svg{width:26px;height:24px}
+#bar-alert svg path{fill:currentColor}
+#bar-alert svg .tri-x{fill:#000}
+#bar-alert.tri-red{color:#ff3b3b;animation:tri-blink 2s ease-in-out infinite}
+#bar-alert.tri-yellow{color:#ffd23b}
+#bar-alert.tri-green{color:#3bff6a}
+#bar-alert.tri-grey{color:#777;opacity:.6}
+@keyframes tri-blink{0%,100%{opacity:1}50%{opacity:.25}}
+/* ЗДН (Т44-2 в) */
+.zdn-top{display:flex;margin:0 -4px 14px}
+.zdn-top button{flex:1 1 0;margin:0 4px;padding:12px 6px;border:1px solid var(--dim);color:var(--accent);font-size:13px;letter-spacing:.08em}
+.zdn-top button .n{color:var(--dim);margin-left:6px}
+/* «М» (Т53-6 б, Т54-22 а): другим оттенком — цвет приложения светлее, без курсива и полужирного */
+.item.mfile .t,#view-body.mfile .story-main,#view-body.mfile .rich{filter:brightness(1.45) saturate(.7)}
 
 /* список данных */
 .profile{border:1px solid var(--dim);padding:12px;margin-bottom:18px;background:var(--panel)}
@@ -210,7 +242,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .banner.vote{color:var(--accent)}
 #tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;flex-shrink:0}
 #tabs::-webkit-scrollbar{display:none}
-#tabs button{flex:1 0 auto;min-width:62px;padding:15px 8px;font-size:12px;position:relative}
+#tabs button{flex:1 0 auto;min-width:62px;padding:11px 8px;font-size:12px;position:relative}
 #tabs button.broken{color:var(--warn)}
 #tabs button[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:4px;right:4px;font-size:10px;background:var(--accent);color:var(--bg);padding:0 4px}
 .offpanel{margin:60px auto 0;max-width:340px;text-align:center;border:1px solid var(--dim);padding:28px 16px}
@@ -686,5 +718,4 @@ button.co-o{cursor:pointer}
 .story-done{color:var(--dim);font-size:13px;letter-spacing:.15em}
 .story-flash{display:flex;flex-direction:column;align-items:center;gap:12px}
 .story-flash video{display:block;width:100%;aspect-ratio:1 / 1;object-fit:contain;background:#000}
-.story-flash-go[hidden],#view-held[hidden]{display:none}
-#view-held{margin-left:auto;color:var(--accent);font-size:13px;letter-spacing:.1em}
+.story-flash-go[hidden]{display:none}

@@ -55,7 +55,10 @@
     function btn() { return { label: 'Звуки интерфейса: ' + (st.mute ? 'ВЫКЛ' : 'ВКЛ'), keep: true, fn: function () { st.mute = !st.mute; P.save(); P.settings(); } }; }
     var kb = P.game.keyboard === 'sys' ? null : { label: 'Клавиатура: ' + (st.kbd === 'sys' ? 'ТЕЛЕФОНА' : 'ПРИЛОЖЕНИЯ'), keep: true, fn: function () {
       st.kbd = st.kbd === 'sys' ? 'own' : 'sys'; P.save(); P.settings(); } };   // П-54: системная — только отсюда
-    P.dialog({ title: 'НАСТРОЙКИ', text: (P.game.sounds ? '' : 'Звуки интерфейса отключены в пакете игры.') + (kb ? '\n\nКлавиатура меняется для новых окон и полей.' : ''), buttons: [btn(), kb].concat(P.settingsMore ? P.settingsMore() : [], [{ label: 'Закрыть', cls: 'dim' }]) });   // П25: «Проверка линии»
+    // П37 (Т44-2 в — П-115): оформление нижнего меню — иконки (по умолчанию, Т54-18 а) или «классика» (три буквы)
+    var look = { label: 'Меню: ' + (st.menuLook === 'classic' ? 'КЛАССИКА' : 'ИКОНКИ'), keep: true, fn: function () {
+      st.menuLook = st.menuLook === 'classic' ? 'icons' : 'classic'; P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
+    P.dialog({ title: 'НАСТРОЙКИ', text: (P.game.sounds ? '' : 'Звуки интерфейса отключены в пакете игры.') + (kb ? '\n\nКлавиатура меняется для новых окон и полей.' : ''), buttons: [btn(), kb, look].concat(P.settingsMore ? P.settingsMore() : [], [{ label: 'Закрыть', cls: 'dim' }]) });   // П25: «Проверка линии»
   };
 
   /* ---------- уведомления (Е) ---------- */

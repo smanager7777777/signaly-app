@@ -15,6 +15,16 @@ import { A, B, C, g, pack } from './net-pack.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.argv[2] || 'playwright');
+// П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
+// «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
+const goTab = async (p, t) => {
+  const g = await p.evaluate((t) => window.SG.menuGroupOf(t), t);
+  await p.locator('#menu button[data-top=' + g + ']').click();
+  const b = p.locator('#tabs button[data-tab=' + t + ']');
+  if (await b.isVisible()) await b.click();
+};
+const hasTab = (p, t) => p.evaluate((t) => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); return !!b && !b.hidden; }, t);
+
 const JSZip = require('jszip');
 const shots = resolve(process.argv[3] || '/tmp/sg-shots');
 const tmp = '/tmp/sg-net';
@@ -116,12 +126,12 @@ ok(await waitFor(async () => (await pM.locator('.peer.on').count()) >= 4), 'пу
 await pM.screenshot({ path: `${shots}/net-2-console.png` });
 
 console.log('Связь');
-await pA.locator('#tabs button[data-tab=chat]').click();
+await goTab(pA, 'chat');
 await pA.locator('.item.chan', { hasText: 'ОБЩИЙ КАНАЛ' }).click();
 await pA.fill('#chatview-input', 'Всем привет');
 await pA.click('#chatview-go');
 ok(await waitFor(async () => (await pB.evaluate(() => (window.sgPlayer.P.mine().chat || []).some((x) => x.text === 'Всем привет' && x.ch === 'all')))), 'общий канал: сообщение дошло до Медика');
-await pB.locator('#tabs button[data-tab=chat]').click();
+await goTab(pB, 'chat');
 ok(await pB.locator('.item.chan', { hasText: 'ОБЩИЙ КАНАЛ' }).locator('.new').count() === 1, 'у Медика — непрочитанное в общем канале');
 await pB.locator('.item.chan', { hasText: 'Инженер Тест' }).click();
 await pB.fill('#chatview-input', 'Лично инженеру');
@@ -168,7 +178,7 @@ await pM.locator('.ccard', { hasText: 'СООБЩЕНИЕ' }).locator('.cwho lab
 await pM.fill('#clog-text', 'Зайдите ко мне');
 await pM.click('#clog-send');
 ok(await waitFor(async () => (await pB.evaluate(() => window.sgPlayer.P.mine().chat.some((x) => x.text === 'Зайдите ко мне' && x.ch === 'acc:@boss')))), 'личное от Руководителя Медику');
-await pB.locator('#tabs button[data-tab=chat]').click();
+await goTab(pB, 'chat');
 ok(await pB.locator('.item.chan', { hasText: 'Руководитель' }).count() === 1, 'у Медика появился чат с Руководителем');
 await pB.locator('.item.chan', { hasText: 'Руководитель' }).click();
 await pB.fill('#chatview-input', 'Иду');
@@ -177,7 +187,7 @@ ok(await waitFor(async () => (await pM.locator('.clog .cl', { hasText: 'Иду' 
 await pB.locator('#chatview-back').click();
 await pM.locator('.ccard', { hasText: 'СООБЩЕНИЕ' }).locator('.cwho label', { hasText: 'Медик Тест' }).locator('input').uncheck();
 // П-42: анонимно
-await pA.locator('#tabs button[data-tab=chat]').click();
+await goTab(pA, 'chat');
 await pA.locator('.item.chan', { hasText: 'Медик Тест' }).click();
 ok(await pA.locator('#chatview-anon').isVisible() && await pA.locator('#chatview-delay').isVisible(), 'у Инженера кнопки «?» и «⏱»');
 await pA.click('#chatview-anon');
@@ -186,7 +196,7 @@ await pA.click('#chatview-go');
 ok(await waitFor(async () => (await pB.evaluate(() => window.sgPlayer.P.mine().chat.some((x) => x.text === 'Я знаю твою тайну' && x.ch === 'anon' && !x.from.acc)))), 'анонимное: у Медика — в «НЕИЗВЕСТНЫЙ», без имени');
 ok(await waitFor(async () => (await pM.locator('.clog .cl', { hasText: 'Я знаю твою тайну' }).locator('.sm', { hasText: 'Инженер Тест (анонимно)' }).count()) === 1), 'мастер видит настоящего отправителя');
 ok(await pA.locator('#chatview-list .msg.own .mh', { hasText: 'ВЫ (АНОНИМНО)' }).count() === 1, 'у Инженера — «ВЫ (АНОНИМНО)»');
-await pB.locator('#tabs button[data-tab=chat]').click();
+await goTab(pB, 'chat');
 await pB.locator('.item.chan', { hasText: 'НЕИЗВЕСТНЫЙ' }).click();
 ok(!(await pB.locator('#chatview-send').isVisible()), 'анониму не ответить');
 await pB.screenshot({ path: `${shots}/net-3-anon.png` });
@@ -279,8 +289,8 @@ ok(await waitFor(async () => (await title(pA)) === 'ПОДТВЕРЖДЕНО'), 
 await closeDlg(pA); await closeDlg(pB);
 
 console.log('Приборы');
-ok(await pB.locator('#tabs button[data-tab=apps]').isVisible() && !(await pA.locator('#tabs button[data-tab=apps]').isVisible()), 'градусник есть у Медика, у Инженера приборов нет');
-await pB.locator('#tabs button[data-tab=apps]').click();
+ok(await hasTab(pB, 'apps') && !(await hasTab(pA, 'apps')), 'градусник есть у Медика, у Инженера приборов нет');
+await goTab(pB, 'apps');
 await pB.locator('.item.app', { hasText: 'Градусник' }).click();
 await pB.locator('#scanlay.on').waitFor();
 ok((await pB.locator('#scanlay-title').textContent()) === 'ТЕРМОМЕТР ТМ-3' && await pB.locator('#scanlay input').count() === 0, 'прибор: только камера, без ручного ввода');
@@ -305,7 +315,7 @@ await closeDlg(pB);
 await enter(pA, '7001');
 ok(await waitFor(async () => (await title(pA)) === 'ДОСТУПЕН ПРИБОР'), 'Инженеру код открыл детектор лжи');
 await closeDlg(pA);
-await pA.locator('#tabs button[data-tab=apps]').click();
+await goTab(pA, 'apps');
 await pA.locator('.item.app', { hasText: 'Детектор лжи' }).click();
 const lie = new Set();
 for (let i = 0; i < 8; i++) { await pA.evaluate(() => window.sgPlayer.P.scanCb()('BADGE-A')); lie.add(await text(pA)); await closeDlg(pA); }
@@ -318,7 +328,7 @@ ok(await cssV(pC, '--text') === '#ffb43a' && await cssV(pA, '--text') === '#4fd2
 await pC.evaluate(() => window.sgPlayer.P.sendChat('all', 'пилот на связи'));
 const got = (p, t) => p.evaluate((x) => (window.sgPlayer.P.mine().chat.filter((m) => m.text === x)[0] || {}).color || '', t);
 ok(await waitFor(async () => (await got(pB, 'пилот на связи')) === '#ff66c4'), 'закреплённый цвет Пилота в чужом чате — розовый, хотя у него янтарный (П-51)');
-await pB.locator('#tabs button[data-tab=chat]').click();
+await goTab(pB, 'chat');
 await pB.locator('.item.chan', { hasText: 'ОБЩИЙ КАНАЛ' }).click();
 ok(await pB.locator('#chatview-list .msg.tinted', { hasText: 'пилот на связи' }).locator('.mt').evaluate((e) => getComputedStyle(e).color) === 'rgb(255, 102, 196)', 'у Медика сообщение Пилота — розовым');
 // своя клавиатура в чате (П-54): касание поля — клавиатура, ⏎ — отправить
@@ -340,7 +350,7 @@ ok(await pB.locator('#chatview-list .msg.inv', { hasText: 'анонимно и �
 await pB.screenshot({ path: `${shots}/net-3c-anon-black.png` });
 await pB.locator('#chatview-back').click();
 // снимок прямо из чата (П-47), фронтальная камера (П-48), перекраска в закреплённый цвет
-await pA.locator('#tabs button[data-tab=chat]').click();
+await goTab(pA, 'chat');
 await pA.locator('.item.chan', { hasText: 'Медик Тест' }).click();
 ok(await pA.locator('#chatview-cam').isVisible(), 'в чате Инженера кнопка ▣ (функция «Камера-улика»)');
 await pA.locator('#chatview-cam').click();
@@ -361,7 +371,7 @@ const avgImg = (p, sel) => p.locator(sel).last().evaluate((im) => new Promise((o
 const avgA = await avgImg(pA, '#chatview-list .msg.own img');
 ok(avgA[2] > avgA[0] * 1.6, 'у Инженера свой снимок — его голубым: ' + avgA.join(','));
 await pA.locator('#chatview-back').click();
-await pB.locator('#tabs button[data-tab=chat]').click();
+await goTab(pB, 'chat');
 await pB.locator('.item.chan', { hasText: 'Инженер Тест' }).click();
 const avgB = await avgImg(pB, '#chatview-list .msg img');
 ok(avgB[1] > avgB[0] * 1.6 && avgB[1] > avgB[2] * 1.6, 'у Медика снимок Инженера — закреплённым зелёным: ' + avgB.join(','));
@@ -400,13 +410,13 @@ ok(await pA.locator('#app.gl-noise.gl-shift').count() === 1 && (await pA.locator
 await pA.screenshot({ path: `${shots}/net-6-glitch.png` });
 await pA.evaluate(() => window.sgPlayer.P.shake());
 ok(await pA.locator('#app.gl-noise').count() === 0, 'встряхнули — сбой прошёл');
-await pC.locator('#tabs button[data-tab=notes]').click();
+await goTab(pC, 'notes');
 ok((await pC.locator('#tab-off.on .big').textContent()) === 'ПОВРЕЖДЕНО', 'у Пилота «ЗАМЕТКИ» повреждены');
 await enter(pC, 'REP');
 await closeDlg(pC);
-await pC.locator('#tabs button[data-tab=notes]').click();
+await goTab(pC, 'notes');
 ok(await pC.locator('#tab-notes.on').count() === 1, 'код ремонта включил функцию');
-await pC.locator('#tabs button[data-tab=data]').click();
+await goTab(pC, 'data');
 await enter(pA, '0000');
 ok((await title(pA)) === 'НАСТРОЙКИ', 'код 0000 — скрытые настройки игрока');
 await pA.locator('#dlg .btn', { hasText: 'Звуки интерфейса' }).click();
@@ -414,7 +424,7 @@ ok(await pA.evaluate(() => window.sgPlayer.state().mute === true), 'звуки �
 await closeDlg(pA);
 
 console.log('Глава всем, отсчёт, голосование, правило');
-await pA.locator('#tabs button[data-tab=data]').click();
+await goTab(pA, 'data');
 await pA.locator('.item', { hasText: 'Чужой язык' }).click();
 const garbled = await pA.locator('#view-body .garbled').count();
 await pA.locator('#view-back').click();
@@ -428,7 +438,7 @@ for (const p of [pA, pB, pC]) await closeDlg(p);
 ok(await cssV(pA, '--text') === '#33ff66' && await cssV(pB, '--text') === '#33ff66' && await cssV(pC, '--text') === '#33ff66', 'глава 2: цвет главы для всех — зелёный перебил выбор');
 ok(!(await pB.locator('#bar-color').isVisible()), 'в главе с общим цветом ◐ нет (разрешение мастера было до конца главы 1)');
 // «расшифровка» (П-56): сообщение приходит из 0 и 1, буквы проступают
-await pB.locator('#tabs button[data-tab=chat]').click();
+await goTab(pB, 'chat');
 await pB.locator('.item.chan', { hasText: 'ОБЩИЙ КАНАЛ' }).click();
 await pC.evaluate(() => window.sgPlayer.P.sendChat('all', 'шифр прошёл'));
 await pB.locator('#chatview-list .msg', { hasText: /^.*$/ }).last().waitFor();
@@ -441,7 +451,7 @@ await pB.locator('#chatview-back').click();
 await pB.locator('.item.chan', { hasText: 'ОБЩИЙ КАНАЛ' }).click();
 ok(await pB.locator('#chatview-list .mt.enc').count() === 0, 'расшифрованное больше не шифруется');
 await pB.locator('#chatview-back').click();
-await pB.locator('#tabs button[data-tab=data]').click();
+await goTab(pB, 'data');
 await pA.locator('.item', { hasText: 'Чужой язык' }).click();
 ok((await pA.locator('#view-body').textContent()).includes('ПРАВДА ОТКРЫТА'), 'с главы 2 текст читается');
 await pA.locator('#view-back').click();
@@ -476,7 +486,7 @@ await closeDlg(pA);
 console.log('Общие переменные (П13, Т4-3)');
 const tState = {};
 term.onmessage = (e) => { const o = JSON.parse(e.data); if (o.t === 'state') tState[o.key] = o.value; };
-await pA.locator('#tabs button[data-tab=data]').click();
+await goTab(pA, 'data');
 await pA.locator('.item', { hasText: 'Реактор' }).click();
 ok((await pA.locator('#view-body').textContent()).includes('Энергия: 5 · шлюз: нет'), 'блок: {{power}} и {{open}} — начальные значения из пакета (5, «нет»)');
 term.send(JSON.stringify({ t: 'set', key: 'var:power', value: 7 }));
@@ -768,12 +778,12 @@ await enter(pB, 'SGB:bsh');
 ok((await title(pB)) === 'ПОЛУЧЕНЫ ДАННЫЕ', 'Медик отсканировал QR — блок получен');
 await closeDlg(pB);
 ok(await pB.locator('#tab-data .item', { hasText: 'Схема для передачи' }).count() === 1, 'переданный блок в «Данных» у Медика');
-await pA.locator('#tabs button[data-tab=notes]').click();
+await goTab(pA, 'notes');
 await pA.locator('#tab-notes .btn').click();
 await pA.fill('.note-ed', 'Код двери — у медика');
 await pA.locator('#dlg .btn', { hasText: 'Готово' }).click();
 ok(await waitFor(async () => (await pA.locator('#tab-notes .item.note', { hasText: 'Код двери' }).count()) === 1), 'заметка игрока сохранена');
-await pA.locator('#tabs button[data-tab=photo]').click();
+await goTab(pA, 'photo');
 await sleep(1500);
 await pA.click('#photo-shot');
 ok(await pA.locator('#photo-got img').count() === 2, 'камера-улика: снимок в галерее (рядом — снятый из чата)');
@@ -810,7 +820,7 @@ await enter(pT, '555555');
 await pT.locator('#scr-main.on').waitFor();
 await sleep(2000);   // новый телефон получает старые уведомления — закрыть
 for (let i = 0; i < 20 && await pT.locator('#dlg.on').count(); i++) { await closeDlg(pT); await sleep(150); }
-await pT.locator('#tabs button[data-tab=notes]').click();
+await goTab(pT, 'notes');
 const firstNote = await pT.locator('#tab-notes .item.note .t').first().textContent();
 ok(/^ПРОВЕРКА ПРИЛОЖЕНИЯ/.test(firstNote), 'у тестировщика в «Заметках» — список проверки: ' + firstNote);
 await pT.locator('#tab-notes .item.note').first().click();
@@ -822,7 +832,7 @@ ok(await waitFor(async () => (await pT.locator('#dlg.on textarea.note-ed').count
 await pT.locator('#dlg .btn', { hasText: 'Готово' }).click();
 await pT.reload();
 await pT.locator('#scr-main.on').waitFor();
-await pT.locator('#tabs button[data-tab=notes]').click();
+await goTab(pT, 'notes');
 ok(await pT.locator('#tab-notes .item.note').count() === 1, 'после перезапуска заметка одна (не задвоилась)');
 // П19 (замечание 4): имя в шапке — досье; место нажатия — весь левый верхний угол; нет профиля — «досье пусто»
 await pT.locator('#bar-name').click();
@@ -849,7 +859,7 @@ const subs = await pT.evaluate(() => { const g = JSON.parse(JSON.stringify(windo
   g.header.sub = '{prof} · {chapter}'; return [a, b, window.SG.headerFor(g, st).sub]; });
 ok(subs[0] === 'Психолог' && subs[1] === '' && subs[2] === 'Психолог · Глава 1', 'вторая строка шапки: пусто — профессия, «-» — без строки, своя — с {prof} и {chapter}: ' + JSON.stringify(subs));
 // П17 (Т8-5 А): скрытые программы и блоки
-await pT.locator('#tabs button[data-tab=data]').click();
+await goTab(pT, 'data');
 const dataHas = (t) => pT.locator('#tab-data .item', { hasText: t }).count();
 ok(await dataHas('Тайный журнал') === 0, 'скрытый блок в «Данных» не виден');
 await enter(pT, 'SECRET');
@@ -859,17 +869,17 @@ ok(await dataHas('Тайный журнал') === 0, 'после выхода с
 await enter(pT, 'SECRET');
 ok(await pT.locator('#dlg.on #dlg-list .item', { hasText: 'Тайный журнал' }).count() === 1 && (await title(pT)) !== 'УЖЕ ОТКРЫТО', 'тем же кодом — снова (не «уже открыто»)');
 await closeDlg(pT);
-ok(await pT.locator('#tabs button[data-tab=photo]').isHidden(), 'скрытая программа «Камера» — вкладки не видно');
+ok(await (!(await hasTab(pT, 'photo'))), 'скрытая программа «Камера» — вкладки не видно');
 await enter(pT, 'CAM');
-ok(await waitFor(async () => (await pT.locator('#tabs button[data-tab=photo]').isVisible()) && (await pT.locator('#tab-photo.on').count()) === 1, 3000), 'код CAM открыл скрытую программу');
-await pT.locator('#tabs button[data-tab=data]').click();
-ok(await waitFor(async () => pT.locator('#tabs button[data-tab=photo]').isHidden(), 2000), 'ушёл на другую вкладку — программа снова скрыта');
-ok(await pT.locator('#tabs button[data-tab=apps]').isHidden(), 'скрытый прибор — вкладки «ПРИБОРЫ» нет');
+ok(await waitFor(async () => (await hasTab(pT, 'photo')) && (await pT.locator('#tab-photo.on').count()) === 1, 3000), 'код CAM открыл скрытую программу');
+await goTab(pT, 'data');
+ok(await waitFor(async () => (!(await hasTab(pT, 'photo'))), 2000), 'ушёл на другую вкладку — программа снова скрыта');
+ok(await (!(await hasTab(pT, 'apps'))), 'скрытый прибор — вкладки «ПРИБОРЫ» нет');
 await pT.evaluate(() => window.sgPlayer.P.voiceHeard('шпион на связи', false));
 ok(await waitFor(async () => (await pT.locator('#scanlay.on').count()) === 1 && /СКАНЕР ШПИОНА/.test(await pT.locator('#scanlay-title').textContent()), 3000), 'голосом «шпион на связи» — скрытый прибор сразу на экране');
 await pT.evaluate(() => window.sgPlayer.P.closeTop());
 await sleep(300);
-ok(await pT.locator('#tabs button[data-tab=apps]').isHidden(), 'после выхода прибор снова не виден');
+ok(await (!(await hasTab(pT, 'apps'))), 'после выхода прибор снова не виден');
 // П19 (замечание 2): код SPY набран — прибор без окна «ДОСТУП ОТКРЫТ»; одно нажатие «назад» — снова ввод кода
 await enter(pT, 'SPY');
 ok(await waitFor(async () => (await pT.locator('#scanlay.on').count()) === 1, 3000) && (await pT.locator('#dlg.on').count()) === 0, 'код SPY — сразу «СКАНЕР ШПИОНА», окна ответа нет');
@@ -948,7 +958,7 @@ await pB.screenshot({ path: `${shots}/net-13-ticker.png` });
 await pB.locator('#ticker').click();
 ok(/НОВОСТИ КОРАБЛЯ/.test(await title(pB)) && (await pB.locator('#dlg.on img').count()) === 1, 'П20: нажатие на строку — событие целиком, с картинкой');
 await closeDlg(pB);
-await pB.locator('#tabs button[data-tab=data]').click();
+await goTab(pB, 'data');
 ok(await pB.locator('#tab-data .item', { hasText: 'События' }).count() === 1, 'П20: открытое событие — в «Данных», папка «События»');
 await enter(pB, 'POWQ');   // открыто окно — новое событие ждёт
 await enter(pA, 'ANN');
@@ -963,7 +973,7 @@ await enter(pA, 'NEWS0');
 ok(await waitFor(async () => (await pB.locator('#ticker[hidden]').count()) === 1, 3000), 'П20: NEWS0 — строка убрана');
 for (const p of [pA, pC, pM, pT]) { for (let i = 0; i < 5 && await p.locator('#dlg.on').count(); i++) await closeDlg(p); }
 // «Отправить мастеру» (Т16)
-await pT.locator('#tabs button[data-tab=notes]').click();
+await goTab(pT, 'notes');
 await pT.locator('#tab-notes .item.note').first().click();
 await pT.locator('#dlg .btn', { hasText: 'Отправить мастеру' }).click();
 ok(await waitFor(async () => /Отправлено мастеру ✓/.test(await pT.locator('#dlg.on .rep-state').textContent().catch(() => '')), 4000), 'П20: «Отправить мастеру» — «отправлено ✓»');

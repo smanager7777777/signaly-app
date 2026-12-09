@@ -127,6 +127,7 @@
     var tab = document.querySelector('#tabs button[data-tab=chat]');
     var total = chs.reduce(function (s, ch) { return s + unread(ch); }, 0);
     tab.dataset.n = total || '';
+    if (P.menuSync) P.menuSync();   // П37: число непрочитанных — и на вкладке СВЗ
   }
   P.renderChat = render;
   P.on('modules', render);

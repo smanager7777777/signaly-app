@@ -10,6 +10,17 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.argv[2] || 'playwright');
+// П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
+// «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
+const goTab = async (p, t) => {
+  const g = await p.evaluate((t) => window.SG.menuGroupOf(t), t);
+  await p.locator('#menu button[data-top=' + g + ']').click();
+  const b = p.locator('#tabs button[data-tab=' + t + ']');
+  if (await b.isVisible()) await b.click();
+};
+const waitFor = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 100)); } return !!(await fn()); };
+const hasTab = (p, t) => p.evaluate((t) => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); return !!b && !b.hidden; }, t);
+
 const shots = resolve(process.argv[3] || '/tmp/sg-shots');
 const tmp = '/tmp/sg-e2e';
 mkdirSync(shots, { recursive: true });
@@ -553,7 +564,7 @@ ok(fitW[0] > fitW[1] * 0.9, 'шкала по ширине экрана: ' + fitW
 ok((await pv.locator('#bar-vars .hv').nth(1).textContent()) === '5/10' && await pv.locator('#bar-vars .hv.hv-low').count() === 1, 'шапка: второй показатель «5/10», ниже порога 6 — тревога (Т6-4 Б)');
 ok(await pv.locator('#bar-vars .hv-low .v').evaluate((e) => getComputedStyle(e).animationName) === 'blink', 'тревога мигает');
 const tabsNow = await pv.locator('#tabs button:not([hidden])').allTextContents();
-ok(tabsNow[0] === 'ВВОД' && tabsNow[1] === 'ДАННЫЕ' && !tabsNow.includes('СКАНЕР'), 'меню: ' + tabsNow.join(' '));
+ok(tabsNow[0] === 'ВВОД' && tabsNow[1] === 'ФАЙЛЫ' && !tabsNow.includes('СКАНЕР'), 'меню: ' + tabsNow.join(' '));
 await ed.screenshot({ path: `${shots}/editor-preview.png` });
 // П16 (Т6-8 Б): несколько мест нажатия в шапке
 await pv.locator('#bar-name').click();
@@ -694,9 +705,52 @@ ok(await app.locator('.item', { hasText: 'Данные второй главы' 
 await app.waitForTimeout(1600);
 ok(await app.locator('#glitch.on').count() === 0, 'эффект перехода исчезает');
 await app.screenshot({ path: `${shots}/app-2-data.png` });
+// П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню — 5 вкладок с пиксельными иконками (по умолчанию — иконки, Т54-18 а), разделы — полосой сверху
+{
+  const m = await app.evaluate(() => [...document.querySelectorAll('#menu button')].map((b) => ({ g: b.dataset.top, hid: b.hidden, on: b.classList.contains('on'),
+    w: Math.round(b.getBoundingClientRect().width), svg: !!b.querySelector('.mi svg path'), mi: getComputedStyle(b.querySelector('.mi')).display, ml: getComputedStyle(b.querySelector('.ml')).display })));
+  ok(m.map((x) => x.g).join(' ') === 'dok zdn svz inv kod', 'П37: в меню 5 вкладок ДОК ЗДН СВЗ ИНВ КОД: ' + m.map((x) => x.g).join(' '));
+  const vis = m.filter((x) => !x.hid);
+  ok(vis.length >= 4 && vis.every((x) => x.svg && x.mi !== 'none' && x.ml === 'none') && m[0].on, 'П37: видны ' + vis.map((x) => x.g).join(' ') + ' — иконки (без букв), горит ДОК');
+  ok(Math.max(...vis.map((x) => x.w)) - Math.min(...vis.map((x) => x.w)) <= 1, 'П37: вкладки одной ширины: ' + vis.map((x) => x.w).join(' '));
+  const st = await app.evaluate(() => ({ hid: document.getElementById('tabs').hidden, sec: [...document.querySelectorAll('#tabs button:not([hidden]):not(.other)')].map((b) => b.dataset.tab) }));
+  ok(st.sec[0] === 'data' && st.hid === (st.sec.length < 2), 'П37: разделы ДОК — ' + st.sec.join(' ') + (st.hid ? ' (один — полосы нет)' : ''));
+  const tri = await app.evaluate(() => document.getElementById('bar-alert').dataset.kind);
+  ok(tri === 'green', 'П37 (Т51-2 б): несюжетный блок «НОВОЕ» — треугольник «!» зелёный: ' + tri);
+  await goTab(app, 'scan');
+  ok(await app.locator('#tab-scan.on').count() === 1 && await app.locator('#menu button[data-top=inv].on').count() === 1, 'П37: СКАНЕР — раздел ИНВ');
+  await app.locator('#bar-alert').click();
+  ok(await waitFor(async () => (await app.locator('#tab-data.on').count()) === 1 && (await app.locator('#menu button[data-top=dok].on').count()) === 1), 'П37: нажатие на зелёный «!» — «Файлы» (ДОК)');
+  await goTab(app, 'tasks');
+  ok(await app.locator('#tab-tasks .zdn-top .zdn-new').count() === 1 && await app.locator('#tab-tasks .zdn-top .zdn-done').count() === 1 && await app.evaluate(() => document.getElementById('tabs').hidden),
+    'П37: ЗДН — «Новые файлы» и «Выполненное», полосы разделов нет');
+  await app.locator('#tab-tasks .zdn-done').click();
+  ok(/ВЫПОЛНЕННЫХ ЗАДАНИЙ НЕТ/.test(await app.locator('#tab-tasks').textContent()) && (await app.locator('#tab-tasks .crumbs .path').textContent()) === 'ВЫПОЛНЕННОЕ', 'П37: «Выполненное» — пусто (задания — К6)');
+  await app.locator('#menu button[data-top=zdn]').click();
+  ok(await app.locator('#tab-tasks .zdn-top').count() === 1, 'П37: ЗДН ещё раз — к началу');
+  await app.screenshot({ path: `${shots}/app-2c-menu-zdn.png` });
+  // классика — в настройках игрока (код 0000)
+  await goTab(app, 'code');
+  await type('0000', 'main');
+  await app.locator('#dlg.on .btn', { hasText: 'Меню: ИКОНКИ' }).click();
+  ok(await waitFor(async () => (await app.locator('#dlg.on .btn', { hasText: 'Меню: КЛАССИКА' }).count()) === 1), 'П37: в настройках — «Меню: ИКОНКИ / КЛАССИКА»');
+  const cl = await app.evaluate(() => [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => getComputedStyle(b.querySelector('.mi')).display + ':' + (getComputedStyle(b.querySelector('.ml')).display !== 'none' ? b.querySelector('.ml').textContent : '')));
+  ok(cl.every((x) => /^none:[А-Я]{3}$/.test(x)) && cl.includes('none:КОД'), 'П37: «классика» — три буквы без иконок: ' + cl.join(' '));
+  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.screenshot({ path: `${shots}/app-2d-menu-classic.png` });
+  await goTab(app, 'code');
+  await type('0000', 'main');
+  await app.locator('#dlg.on .btn', { hasText: 'Меню: КЛАССИКА' }).click();
+  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  // свои иконки из пакета: только квадрат из 0 и 1 (5…16), остальное — по умолчанию
+  const ic = await app.evaluate(() => { const g = window.SG.normalize({ menuIcons: { dok: ['10101', '01010', '10101', '01010', '10101'], zdn: ['12', '21'], kod: 'x' } });
+    return { keys: Object.keys(g.menuIcons).join(','), dok: window.SG.menuIcon(g, 'dok').length, zdn: window.SG.menuIcon(g, 'zdn').join('') === window.SG.MENU_ICONS.zdn.join('') }; });
+  ok(ic.keys === 'dok' && ic.dok === 5 && ic.zdn, 'П37: свои иконки — только правильные, неправильные — по умолчанию: ' + JSON.stringify(ic));
+  await goTab(app, 'data');
+}
 await app.locator('.item.folder', { hasText: 'Схемы' }).click();
 await app.locator('.item.folder', { hasText: 'Отсек 1' }).click();
-ok((await app.locator('.crumbs .path').textContent()) === 'ДАННЫЕ / Схемы / Отсек 1', 'путь папки сверху');
+ok((await app.locator('.crumbs .path').textContent()) === 'ФАЙЛЫ / Схемы / Отсек 1', 'путь папки сверху');
 ok(await app.locator('.item', { hasText: 'План отсека' }).count() === 1, 'открытый блок виден во вложенной папке');
 await app.screenshot({ path: `${shots}/app-2b-folder.png` });
 
@@ -708,12 +762,12 @@ await app.goBack();
 ok(await app.locator('#view.on').count() === 0, 'кнопка «назад» закрывает блок');
 ok(await app.locator('.item.folder', { hasText: 'Схемы' }).count() === 0 && await app.locator('.item', { hasText: 'План отсека' }).count() === 1, 'после блока — та же папка');
 await app.locator('.crumbs .up').click();
-ok((await app.locator('.crumbs .path').textContent()) === 'ДАННЫЕ / Схемы', '«‹» поднимает на уровень выше');
+ok((await app.locator('.crumbs .path').textContent()) === 'ФАЙЛЫ / Схемы', '«‹» поднимает на уровень выше');
 ok(await app.locator('.item.folder', { hasText: 'Отсек 1' }).locator('.new').count() === 0, 'прочитанное снимает «НОВОЕ» с папки');
-await app.locator('.crumbs .path button', { hasText: 'ДАННЫЕ' }).click();
+await app.locator('.crumbs .path button', { hasText: 'ФАЙЛЫ' }).click();
 ok(await app.locator('.crumbs').count() === 0, 'щелчок по «ДАННЫЕ» — на верхний уровень');
 
-await app.locator('#tabs button', { hasText: 'КОД' }).click();
+await goTab(app, 'code');
 await type('7777', 'main');
 ok(await app.locator('#dlg.on .dlg-title', { hasText: 'КОД ПОКА НЕ АКТИВЕН' }).count() === 1, 'код второй главы раньше времени');
 await app.locator('#dlg .btn').click();
@@ -754,7 +808,7 @@ await app.locator('#dlg .btn', { hasText: 'Закрыть' }).click();
 await app.locator('[data-pad=main] .kb').click();
 ok(await app.locator('[data-pad=main] .pad').isVisible(), '«123» — снова цифры');
 // заметка своей клавиатурой: заглавная в начале, ё — долгим нажатием «е»
-await app.locator('#tabs button', { hasText: 'ЗАМЕТКИ' }).click();
+await goTab(app, 'notes');
 await app.locator('#tab-notes .btn', { hasText: 'НОВАЯ ЗАМЕТКА' }).click();
 const nk = app.locator('#dlg.on .kbd');
 await nk.waitFor();
@@ -770,7 +824,7 @@ await app.screenshot({ path: `${shots}/app-4c-note-kbd.png` });
 await app.locator('#dlg .btn', { hasText: 'Готово' }).click();
 await app.locator('#tab-notes .item', { hasText: 'При ёж' }).waitFor({ timeout: 3000 }).catch(() => {});
 ok(await app.locator('#tab-notes .item', { hasText: 'При ёж' }).count() === 1, 'заметка сохранена');
-await app.locator('#tabs button', { hasText: 'КОД' }).click();
+await goTab(app, 'code');
 
 // перезагрузка — аккаунт и открытое сохраняются
 await app.reload();
@@ -778,7 +832,7 @@ await app.locator('#scr-main.on').waitFor();
 ok(await app.locator('.item', { hasText: 'Журнал планшета' }).count() === 1, 'после перезагрузки аккаунт и данные на месте');
 
 // П-45: приёма SSTV на телефоне нет — даже если в старом пакете функция включена
-ok(!(await app.locator('#tabs button[data-tab=sstv]').isVisible()), 'вкладки «СИГНАЛ» нет (П-45)');
+ok(!(await hasTab(app, 'sstv')), 'вкладки «СИГНАЛ» нет (П-45)');
 ok(await app.evaluate(() => { const g = window.sgPlayer.game(); const a = g.accounts.find((x) => x.name === 'Инженер Тест'); a.modules.push('sstv'); return window.SG.moduleState(g, a, 1, {}, 'sstv'); }) === 'hidden', 'старый пакет с «Приёмом сигналов»: функция скрыта');
 // старый WebView: оттенки цветов — переменными (без color-mix), запасные отступы без gap
 const css = readFileSync(resolve(root, 'src/player/player.css'), 'utf8');
@@ -791,7 +845,7 @@ ok(gapM && gapM !== '0px', 'без gap у flex: отступы полями (' +
 await app.evaluate(() => document.documentElement.classList.remove('nogap'));
 
 // мастер: сменить аккаунт
-await app.locator('#tabs button', { hasText: 'КОД' }).click();
+await goTab(app, 'code');
 await type('9999', 'main');
 ok(await app.locator('#dlg.on .dlg-title', { hasText: 'РЕЖИМ МАСТЕРА' }).count() === 1, 'мастерский код открывает режим мастера');
 await app.screenshot({ path: `${shots}/app-6-master.png` });
@@ -808,18 +862,18 @@ ok(await app.locator('#first.on').count() === 0 && await cssVar('--text') === '#
 ok(!(await app.locator('#bar-color').isVisible()), 'у медика нет кнопки ◐');
 
 // сканер: QR 4242 у медика — нет доступа + описание повреждения
-await app.locator('#tabs button', { hasText: 'СКАНЕР' }).click();
+await goTab(app, 'scan');
 await app.locator('#dlg.on').waitFor({ timeout: 15000 });
 ok(await app.locator('#dlg.on .dlg-title', { hasText: 'НЕТ ДОСТУПА' }).count() === 1, 'зелёно-чёрный QR из редактора отсканирован: медику «нет доступа»');
 ok(await app.locator('#dlg-list .item', { hasText: 'Повреждённое устройство' }).count() === 1, 'медику открылось описание повреждения');
 await app.screenshot({ path: `${shots}/app-7-scan.png` });
 await app.locator('#dlg .btn').click();
-await app.locator('#tabs button', { hasText: 'ДАННЫЕ' }).click();
+await goTab(app, 'data');
 ok(await app.locator('.item', { hasText: 'Журнал планшета' }).count() === 0, 'журнал инженера медику не виден');
 
 // глава 2
 const before = await app.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text').trim());
-await app.locator('#tabs button', { hasText: 'КОД' }).click();
+await goTab(app, 'code');
 await type('55555', 'main');
 await app.locator('#dlg.on .dlg-title', { hasText: 'ГЛАВА 2' }).waitFor();
 const after = await app.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--text').trim());

@@ -92,7 +92,7 @@
     if (old.dev) state.dev = old.dev;
     if (old.voiceAt) state.voiceAt = old.voiceAt;
     if (n && n.url) state.net = { url: n.url, epoch: n.epoch || Net.epoch || null, seq: seq };
-    folder = []; unread = false;
+    folder = []; zdnSub = '';
     save();
     route();
     startNet();
@@ -323,7 +323,7 @@
 
   function itemButton(b, isNew) {
     var el = document.createElement('button');
-    el.className = 'item' + (b.story ? ' story' : '');
+    el.className = 'item' + (b.story ? ' story' : '') + (SG.mPair(game, b) ? ' mfile' : '');   // П37: «М» — другим оттенком (Т54-22 а)
     // П32 (06, 172; П31): сюжетный файл до «Прочтено» — точка «новое» цвета персонажа
     el.innerHTML = '<span class="ic">' + blockIcon(b) + '</span><span class="t">' + SG.esc(b.title || '—') + '</span>' +
       (isNew ? (b.story ? '<span class="dot"></span>' : '<span class="new">НОВОЕ</span>') : '');
@@ -332,7 +332,20 @@
     return el;
   }
 
+  /* Список «Файлы» (что видно персонажу): блоки, открытые события (П20), просмотренные вспышки (П32). */
+  function dataList() {
+    var list = SG.visibleBlocks(game, flatState()).filter(function (b) { return !b.hidden; });   // П17: скрытые — только кодом
+    if (P.evBlocks) list = list.concat(P.evBlocks());
+    if (P.storyVideos) list = list.concat(P.storyVideos());
+    return list;
+  }
+  function isNewB(b) { return P.storyIsNew ? P.storyIsNew(b) : mine().seen.indexOf(b.id) < 0; }
   function renderData() {
+    renderFiles();
+    if ($('tab-tasks').classList.contains('on')) renderTasks();
+    alertSync();
+  }
+  function renderFiles() {
     var box = $('tab-data');
     box.innerHTML = '';
     var a = acc();
@@ -344,12 +357,8 @@
       box.appendChild(p);
     }
     // П17 (Т8-5 А): скрытые блоки в списке не видны — их показывает только код
-    var list = SG.visibleBlocks(game, flatState()).filter(function (b) { return !b.hidden; });
-    if (P.evBlocks) list = list.concat(P.evBlocks());   // П20 (Т21-8 А): открытые события — папка «События» (или своя)
-    if (P.storyVideos) list = list.concat(P.storyVideos());   // П32 (06, 198): просмотренные вспышки — каталог видео
-    var seen = mine().seen;
-    var isNew = function (b) { return P.storyIsNew ? P.storyIsNew(b) : seen.indexOf(b.id) < 0; };
-    if (unread) { renderUnread(box, list.filter(function (b) { return b.story && isNew(b); })); return; }
+    var list = dataList();   // П20: события — папка «События» (или своя); П32: просмотренные вспышки — каталог видео
+    var isNew = isNewB;
     // папка, в которой стоит игрок; если её больше нет (блоки закрыли) — поднимаемся выше
     while (folder.length && !SG.folderLevel(list, folder).length) folder.pop();
     if (folder.length) {
@@ -363,7 +372,7 @@
       crumbs.appendChild(up);
       var path = document.createElement('div');
       path.className = 'path';
-      ['ДАННЫЕ'].concat(folder).forEach(function (name, i) {
+      ['ФАЙЛЫ'].concat(folder).forEach(function (name, i) {
         var s = document.createElement('button');
         s.textContent = name;
         if (i === folder.length) s.className = 'cur';
@@ -394,50 +403,132 @@
   }
   var folder = [];   // открытая папка на вкладке «Данные»
   /* П35 (Т50-3 в): список непрочитанных сюжетных файлов — из кнопки окна-напоминания; «‹» или другая вкладка — обычные «Данные». */
-  var unread = false;
-  function renderUnread(box, list) {
+  /* ---------- ЗДН (П37; Т44-2 в, Т47-10 б — П-115): вверху «Новые файлы» (непрочитанные сюжетные — быстрый доступ) и
+     «Выполненное» (по нажатию — «Данное задание уже выполнено», без описания), ниже — невыполненные задания (К6: заданий
+     в пакете пока нет — P.tasksOpen / P.tasksDone их дадут). Окна-напоминания ведут сюда (P.showUnread, Т50-3 в). ---------- */
+  var zdnSub = '';   // '' — начало ЗДН, 'new' — «Новые файлы», 'done' — «Выполненное»
+  function unreadList() { return dataList().filter(function (b) { return b.story && isNewB(b); }); }
+  function tasksOpen() { return P.tasksOpen ? P.tasksOpen() : []; }
+  function tasksDone() { return P.tasksDone ? P.tasksDone() : []; }
+  function crumbsTo(box, title) {
     var crumbs = document.createElement('div');
     crumbs.className = 'crumbs';
     var up = document.createElement('button');
     up.className = 'up';
     up.textContent = '‹';
     up.setAttribute('aria-label', 'Назад');
-    up.addEventListener('click', folderUp);
+    up.addEventListener('click', tasksUp);
     crumbs.appendChild(up);
     var path = document.createElement('div');
     path.className = 'path';
     var s = document.createElement('button');
     s.className = 'cur';
-    s.textContent = 'НЕПРОЧИТАННЫЕ';
+    s.textContent = title;
     path.appendChild(s);
     crumbs.appendChild(path);
     box.appendChild(crumbs);
-    if (!list.length) {
-      var e = document.createElement('p');
-      e.className = 'empty';
-      e.textContent = 'НЕПРОЧИТАННЫХ ФАЙЛОВ НЕТ';
-      box.appendChild(e);
+  }
+  function emptyP(box, t) {
+    var e = document.createElement('p');
+    e.className = 'empty';
+    e.textContent = t;
+    box.appendChild(e);
+  }
+  function taskBtn(t, done) {
+    var el = document.createElement('button');
+    el.className = 'item task' + (done ? ' done' : '');
+    el.innerHTML = '<span class="ic">' + (done ? '✓' : '□') + '</span><span class="t">' + SG.esc(t.title || '—') + '</span>';
+    el.addEventListener('click', function () {
+      if (done) dialog({ title: t.title || 'ЗАДАНИЕ', text: 'Данное задание уже выполнено' });
+      else if (P.taskOpen) P.taskOpen(t);
+    });
+    return el;
+  }
+  function renderTasks() {
+    var box = $('tab-tasks');
+    if (!acc()) return;
+    box.innerHTML = '';
+    if (zdnSub === 'new') {
+      crumbsTo(box, 'НОВЫЕ ФАЙЛЫ');
+      var list = unreadList();
+      if (!list.length) emptyP(box, 'НЕПРОЧИТАННЫХ ФАЙЛОВ НЕТ');
+      list.forEach(function (b) { box.appendChild(itemButton(b, true)); });
       return;
     }
-    list.forEach(function (b) { box.appendChild(itemButton(b, true)); });
+    if (zdnSub === 'done') {
+      crumbsTo(box, 'ВЫПОЛНЕННОЕ');
+      var dn = tasksDone();
+      if (!dn.length) emptyP(box, 'ВЫПОЛНЕННЫХ ЗАДАНИЙ НЕТ');
+      dn.forEach(function (t) { box.appendChild(taskBtn(t, true)); });
+      return;
+    }
+    var top = document.createElement('div');
+    top.className = 'zdn-top';
+    [['new', 'НОВЫЕ ФАЙЛЫ', unreadList().length], ['done', 'ВЫПОЛНЕННОЕ', tasksDone().length]].forEach(function (x) {
+      var b = document.createElement('button');
+      b.className = 'zdn-' + x[0];
+      b.innerHTML = SG.esc(x[1]) + '<span class="n">' + x[2] + '</span>';
+      b.addEventListener('click', function () { P.sound('key'); zdnSub = x[0]; renderTasks(); box.scrollTop = 0; });
+      top.appendChild(b);
+    });
+    box.appendChild(top);
+    var sec = document.createElement('div');
+    sec.className = 'section';
+    sec.textContent = 'ЗАДАНИЯ';
+    box.appendChild(sec);
+    var open = tasksOpen();
+    if (!open.length) emptyP(box, 'НЕВЫПОЛНЕННЫХ ЗАДАНИЙ НЕТ');
+    open.forEach(function (t) { box.appendChild(taskBtn(t, false)); });
+  }
+  P.renderTasks = renderTasks;
+  function tasksUp() {
+    if (!zdnSub) return false;
+    zdnSub = '';
+    renderTasks();
+    return true;
   }
   P.showUnread = function () {
     // окна просмотра поверх (файл, картинка, чат) — закрыть; игра, взлом, камера, пульт — не трогать
     while (stack.length && ['view', 'zoom', 'chatview'].indexOf(stack[stack.length - 1].id) >= 0) closeTop();
-    unread = true;
-    folder = [];
-    setTab('data');
-    renderData();
-    $('tab-data').scrollTop = 0;
+    setTab('tasks');
+    zdnSub = 'new';
+    renderTasks();
+    $('tab-tasks').scrollTop = 0;
   };
-  P.unreadOn = function () { return unread; };
+  P.unreadOn = function () { return zdnSub === 'new'; };
   function folderUp() {
-    if (unread) { unread = false; renderData(); return true; }
     if (!folder.length) return false;
     folder = folder.slice(0, -1);
     renderData();
     return true;
   }
+
+  /* ---------- треугольник «!» в шапке (П37; Т51-2 б — П-115, Т54-21 а): самый важный вид нового, нажатие — туда же.
+     Красный (мигает) — непрочитанные сюжетные → «Новые файлы»; жёлтый — невыполненные задания → ЗДН; зелёный — прочее
+     новое (несюжетные блоки) → «Файлы»; серый — нового нет. ---------- */
+  function alertKind() {
+    if (!acc()) return '';
+    if (unreadList().length) return 'red';
+    if (tasksOpen().length) return 'yellow';
+    if (dataList().some(function (b) { return !b.story && isNewB(b); })) return 'green';
+    return 'grey';
+  }
+  function alertSync() {
+    var el = $('bar-alert'), k = alertKind();
+    el.hidden = !k;
+    el.className = 'tri' + (k ? ' tri-' + k : '');
+    el.setAttribute('data-kind', k);
+  }
+  P.alertSync = alertSync;
+  P.alertKind = alertKind;
+  $('bar-alert').addEventListener('click', function () {
+    var k = alertKind();
+    P.sound('key');
+    if (k === 'red') P.showUnread();
+    else if (k === 'yellow') { zdnSub = ''; setTab('tasks'); }
+    else if (k === 'green') { folder = []; setTab('data'); renderData(); $('tab-data').scrollTop = 0; }
+  });
+
 
   function fmtTime(s) {
     if (!isFinite(s)) return '--:--';
@@ -604,6 +695,7 @@
     native.addListener('backButton', function () {
       if (stack.length) closeTop();
       else if ($('tab-data').classList.contains('on')) folderUp();
+      else if ($('tab-tasks').classList.contains('on')) tasksUp();
     });
   }
 
@@ -617,6 +709,7 @@
     $('view-sec').textContent = SG.folderPath(b.section).join(' / ');
     var body = $('view-body');
     body.innerHTML = '<h2>' + SG.esc(b.title || '') + '</h2>';
+    body.classList.toggle('mfile', !!SG.mPair(game, b));   // П37: текст «М» — другим оттенком (Т54-22 а)
     var rich = renderItems(b.items, b);
     if (P.storyView) P.storyView(b, body, rich, first);   // П32: сюжетный файл — запись, вспышка, «Прочтено»
     else body.appendChild(rich);
@@ -695,7 +788,7 @@
     if (r.kind === 'gift') { gift(r.block); return true; }
     if (r.kind === 'login') {
       state.account = r.account.id;
-      folder = []; unread = false;
+      folder = []; zdnSub = '';
       mine();
       save();
       glitch();
@@ -1057,7 +1150,7 @@
     if (!o || o.acc !== state.account) return;
     var a = acc();
     state.account = null;
-    folder = []; unread = false;
+    folder = []; zdnSub = '';
     save();
     route();
     dialog({ title: game ? game.texts.busy : 'ЭТОТ ПЕРСОНАЖ УЖЕ В СЕТИ', warn: true,
@@ -1437,6 +1530,7 @@
     });
     var sst = nav.querySelector('button[data-tab=sstv]');
     if (sst) nav.appendChild(sst);
+    nav.appendChild(nav.querySelector('button[data-tab=tasks]'));   // П37: ЗДН — не в game.menu, в конце (первой не открывается)
     ['data', 'code', 'scan'].forEach(function (id) { nav.querySelector('button[data-tab=' + id + ']').hidden = menuHidden(id); });
   }
   function firstTab() {
@@ -1454,6 +1548,8 @@
     });
     var apps = SG.appsFor(game, state.account, state.chapter, mine().apps).filter(function (x) { return !x.hidden; });   // П17: скрытые — только кодом
     document.querySelector('#tabs button[data-tab=apps]').hidden = !apps.length || menuHidden('apps');
+    document.querySelector('#tabs button[data-tab=tasks]').hidden = false;   // П37: ЗДН есть у всех
+    menuSync();
     var cur = document.querySelector('#tabs button.on');
     if (cur && cur.hidden) setTab(firstTab());
     else if (cur) { var t = cur.dataset.tab; if (MODTABS.indexOf(t) >= 0 && modState(t) !== 'on') setTab(t); }
@@ -1462,7 +1558,69 @@
   }
 
   /* ---------- вкладки ---------- */
-  var TABS = ['data', 'code', 'scan', 'chat', 'apps', 'sstv', 'photo', 'notes', 'spy', 'hack', 'off'];
+  var TABS = ['data', 'tasks', 'code', 'scan', 'chat', 'apps', 'sstv', 'photo', 'notes', 'spy', 'hack', 'off'];
+  /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню #menu — 5 вкладок (SG.MENU_GROUPS), прежние вкладки — разделы в полосе #tabs.
+     У кнопки раздела атрибут hidden — «раздел недоступен» (как раньше у вкладки); раздел другой вкладки — класс other.
+     Вкладка видна, если у неё есть хоть один доступный раздел; нажатие — последний открытый в ней раздел.
+     Оформление — иконки (по умолчанию, Т54-18 а) или «классика» (три буквы) — в настройках игрока (state.menuLook). */
+  var lastIn = {};
+  function menuGroup() { return SG.menuGroupOf(P.tabName || 'data'); }
+  function secBtns(g) {
+    return Array.prototype.filter.call(document.querySelectorAll('#tabs button'), function (b) { return SG.menuGroupOf(b.dataset.tab) === g; });
+  }
+  function iconSvg(rows) {
+    var n = rows.length, d = '';
+    rows.forEach(function (r, y) { for (var x = 0; x < n; x++) if (r.charAt(x) === '1') d += 'M' + x + ' ' + y + 'h1v1h-1z'; });
+    return '<svg viewBox="0 0 ' + n + ' ' + n + '" aria-hidden="true"><path d="' + d + '"/></svg>';
+  }
+  function buildMenu() {
+    var nav = $('menu');
+    nav.innerHTML = '';
+    SG.MENU_GROUPS.forEach(function (g) {
+      var b = document.createElement('button');
+      b.setAttribute('data-top', g[0]);
+      b.setAttribute('aria-label', g[1]);
+      var rows = game ? SG.menuIcon(game, g[0]) : SG.MENU_ICONS[g[0]];
+      b.innerHTML = '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml">' + g[1] + '</span>';
+      b.addEventListener('click', function () {
+        P.sound('key');
+        var list = secBtns(g[0]).filter(function (x) { return !x.hidden; });
+        var want = lastIn[g[0]];
+        var t = list.filter(function (x) { return x.dataset.tab === want; })[0] || list[0];
+        if (!t) return;
+        if (g[0] === 'zdn') zdnSub = '';   // ЗДН ещё раз — к началу (как прежде «Данные» — к обычному списку)
+        setTab(t.dataset.tab);
+        if (g[0] === 'zdn') renderTasks();
+      });
+      nav.appendChild(b);
+    });
+  }
+  var menuOf = null;   // пакет, по которому собраны иконки
+  function menuSync() {
+    if (menuOf !== game || !$('menu').children.length) { menuOf = game; buildMenu(); }
+    var g = menuGroup();
+    var nav = $('menu');
+    nav.classList.toggle('classic', !!(state && state.menuLook === 'classic'));
+    SG.MENU_GROUPS.forEach(function (x) {
+      var tb = nav.querySelector('button[data-top=' + x[0] + ']');
+      if (!tb) return;
+      var list = secBtns(x[0]).filter(function (b) { return !b.hidden; });
+      tb.hidden = !list.length;
+      tb.classList.toggle('on', x[0] === g);
+      tb.classList.toggle('broken', list.length > 0 && list.every(function (b) { return b.classList.contains('broken'); }));
+      var n = list.reduce(function (s, b) { return s + (+b.dataset.n || 0); }, 0);
+      tb.dataset.n = n || '';
+    });
+    var vis = 0;
+    document.querySelectorAll('#tabs button').forEach(function (b) {
+      var mine = SG.menuGroupOf(b.dataset.tab) === g;
+      b.classList.toggle('other', !mine);
+      if (mine && !b.hidden) vis++;
+    });
+    $('tabs').hidden = vis < 2;
+  }
+  P.menuSync = menuSync;
+  P.menuGroup = menuGroup;
   /* П17 (Т8-5 А): скрытая программа — функция персонажа с пометкой «скрытая»: вкладки не видно, код открывает её
      (P.secretTab), уход на другую вкладку снова прячет. Тем же кодом — снова. */
   function secretOf(id) { var a = acc(); return !!(a && a.secret && a.secret.indexOf(id) >= 0); }
@@ -1474,7 +1632,7 @@
   }
   P.openSecret = openSecret;
   function setTab(name) {
-    if (name !== 'data') unread = false;   // П35: список непрочитанных — только до ухода с «Данных»
+    if (name !== 'tasks') zdnSub = '';   // П35 → П37: список непрочитанных («Новые файлы», ЗДН) — до ухода с ЗДН
     if (P.secretTab && name !== P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
     var show = name;
     var st = MODTABS.indexOf(name) >= 0 ? modState(name) : 'on';
@@ -1486,6 +1644,10 @@
     }
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
     TABS.forEach(function (t) { $('tab-' + t).classList.toggle('on', t === show); });
+    P.tabName = name;
+    lastIn[SG.menuGroupOf(name)] = name;
+    menuSync();
+    if (show === 'tasks') renderTasks();
     if (show !== 'scan') stopScan();
     else startScan();
     if (show !== 'sstv') stopRadio();
@@ -1496,7 +1658,7 @@
   document.querySelectorAll('#tabs button').forEach(function (b) {
     b.addEventListener('click', function () {
       P.sound('key');
-      if (unread && b.dataset.tab === 'data') { unread = false; renderData(); }   // П35: «Данные» снова — обычный список
+      if (b.dataset.tab === 'tasks') zdnSub = '';
       setTab(b.dataset.tab);
     });
   });

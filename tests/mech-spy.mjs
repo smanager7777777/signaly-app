@@ -2,7 +2,7 @@
 // Шпионаж: текст, звук, видео, сбои при долгом сеансе, блок после сбоя, мигающие 0/1, ползунок с паузой, виды перехвата по персонажам, радиошкала (06: 140, 146, 150, 153–159, 161–162, 166).
 // Настоящий центр (Java) + «телефоны» в Chromium; общая подготовка — tests/mech-common.mjs.
 // node tests/mech-spy.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
-import { mechSetup } from './mech-common.mjs';
+import { mechSetup, goTab, hasTab } from './mech-common.mjs';
 
 const M = await mechSetup('spy');
 const { ok, sleep, shots, enter, title, text, closeDlg, waitFor, st, spyKey, sliderUp, spyWhy, pA, pB, pT, pM } = M;
@@ -25,7 +25,7 @@ ok(await waitFor(async () => (await pA.locator('#bar-net.up').count()) && (await
 
 ok(await pT.locator('#tabs button[data-tab=spy]:not([hidden])').count() === 1 && (await pT.locator('#tabs button[data-tab=spy]').textContent()) === 'ПЕРЕХВАТ', 'у шпиона вкладка «ПЕРЕХВАТ»');
 ok(await pA.locator('#tabs button[data-tab=spy]:not([hidden])').count() === 0, 'у остальных вкладки нет');
-await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'spy');
 ok(await pT.locator('#tab-spy.on #spy-code').count() === 1, 'режим «по коду»: поле кода прослушки');
 await pT.screenshot({ path: `${shots}/mech-1-spy-idle.png` });
 await pT.locator('#spy-code').fill('9999');
@@ -130,9 +130,9 @@ ok(await waitFor(async () => !!(await st(pB, 'spy:aB:aT'))), 'код просл�
 await pB.evaluate(() => window.sgPlayer.P.voiceHeard('проверка связи', true));
 ok(await waitFor(async () => /проверка связи/.test(await pT.locator('#spy-log').textContent())), 'Медик без голоса в фоне — всё равно слышно');
 // выход из программы — запись стирается
-await pT.locator('#tabs button[data-tab=data]').click();
+await goTab(pT, 'data');
 ok(await waitFor(async () => !(await st(pB, 'spy:aB:aT'))), 'ушёл из программы — сеанс закрыт');
-await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'spy');
 ok(!(await pT.locator('#spy-log').count()) && !/проверка связи/.test(await pT.locator('#tab-spy').textContent()), 'запись стёрта');
 // старый сеанс после перезапуска шпиона убирается
 await enter(pT, '7101');
@@ -169,7 +169,7 @@ await waitFor(async () => !(await st(pA, spyKey)));
 ok(await pT.evaluate(() => { const x = { spy: {} }; window.SG.normSpy(x); return x.spy.fail === true && x.spy.failA === 10 && x.spy.failPA === 5 && x.spy.failB === 60 && x.spy.failPB === 40 && x.spy.failEvery === 5; }),
   'по умолчанию включено: дольше 10 с — 5 % каждые 5 с, дольше 60 с — 40 % (06, 150)');
 await pT.evaluate(() => { const g = window.sgPlayer.game(); Object.assign(g.spy, { fail: true, failA: 1, failPA: 100, failEvery: 1, failB: 600, failPB: 100, failNoise: 2, failCoolMin: 6 / 60 }); });
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'data'); await goTab(pT, 'spy');
 await enter(pT, '7101');
 ok(await waitFor(async () => !!(await st(pA, spyKey))), 'сеанс начался');
 ok(await waitFor(async () => (await pT.evaluate(() => (window.sgPlayer.P.spyFailStat() || {}).noise)) && /ПОМЕХИ/.test(await pT.locator('#tab-spy').textContent()), 5000), 'дольше 1 с (шанс 100 %) — сбой: «ПОМЕХИ»');
@@ -187,7 +187,7 @@ await pT.evaluate(() => { window.sgPlayer.game().spy.fail = false; });
 
 console.log('Видео-шпионаж: до 24 кадров/с, камеру выбирает шпион, видео — у одного шпиона (П27, 06: 159)');
 await closeDlg(pT); await closeDlg(pA);
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'data'); await goTab(pT, 'spy');
 await enter(pT, '7101');
 ok(await waitFor(async () => !!(await st(pA, spyKey))), 'сеанс с камерой');
 ok(await waitFor(async () => ((await pT.evaluate(() => window.sgPlayer.P.spyCamStat())) || {}).fps >= 8, 10000), 'видео — до 24 кадров/с с подтверждением: у шпиона ' + ((await pT.evaluate(() => window.sgPlayer.P.spyCamStat())) || {}).fps + ' к/с');
@@ -221,7 +221,7 @@ ok(await pT.evaluate(() => { const t = (h) => { const x = { hack: h }; window.SG
 // мигающие 0/1 у жертвы прослушки (Т39-3 А)
 await pA.evaluate(() => { const g = window.sgPlayer.game(); g.spy.bitsOnMin = 1; g.spy.bitsOnMax = 1.5; });
 await pT.evaluate(() => { const g = window.sgPlayer.game(); Object.assign(g.spy, { fail: false, slider: false, mode: 'code' }); window.sgPlayer.P.mine().spyCool = 0; });
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'data'); await goTab(pT, 'spy');
 const back0 = await pA.evaluate(() => window.sgPlayer.P.bitsStat().back);
 await enter(pT, '7101');
 ok(await waitFor(async () => !!(await st(pA, spyKey))), 'сеанс прослушки');
@@ -276,7 +276,7 @@ await closeDlg(pT); await closeDlg(pT);
 await enter(pT, '7302');
 ok(await waitFor(async () => (await kn()).open.video === true) && await dlgSeen(/ОТКРЫТ ВИДЕОКАНАЛ/), '7302 — видео, окно со своим текстом действия');
 await closeDlg(pT); await closeDlg(pT);
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'data'); await goTab(pT, 'spy');
 ok(await waitFor(async () => /ДОСТУПНО: ТЕКСТ \+ ЗВУК \+ ВИДЕО/.test(await pT.locator('#tab-spy').textContent())) && (await pT.locator('#tab-spy .spy-kind.on').count()) === 3, 'в программе — «ДОСТУПНО: ТЕКСТ + ЗВУК + ВИДЕО» и три галочки');
 await pT.locator('#tab-spy .spy-kind[data-k=video]').click();
 ok((await kn()).use.video === false && (await pT.locator('#tab-spy .spy-kind.on').count()) === 2, 'шпион снял галочку «видео» — не применять');
@@ -308,7 +308,7 @@ ok(await waitFor(async () => JSON.stringify((await kn()).open) === JSON.stringif
 await closeDlg(pT);
 // радиошкала: по умолчанию ловля, ВКЛ, ▲, проявление названия, обрывки при ловле
 await pT.evaluate(() => { const g = window.sgPlayer.game(); g.spy.mode = 'wave'; g.spy.list = ['aA']; g.wave.real = 1; g.wave.holdSec = 9; window.sgPlayer.P.mine().spyUse = {}; });
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'data'); await goTab(pT, 'spy');
 ok(await waitFor(async () => (await pT.locator('#spy-wave .rd').count()) === 1) && (await pT.locator('#spy-wave .rd.on').count()) === 0 && /ВЫКЛЮЧЕНО/.test(await pT.locator('#spy-wave #wv-info').textContent()), 'шкала-радио выключена: «ВЫКЛЮЧЕНО»');
 await pT.screenshot({ path: `${shots}/mech-28-radio-off.png` });
 await pT.evaluate(() => document.getElementById('wv-pow').click());
@@ -347,10 +347,10 @@ await pT.evaluate(() => document.getElementById('spy-stop').click());
 ok(await waitFor(async () => !(await st(pA, spyKey))), 'отключился');
 // ВЗЛОМ — та же шкала-радио
 await pT.evaluate(() => { window.sgPlayer.P.mine().hackCool = 0; window.sgPlayer.game().hack.mode = 'wave'; });
-await pT.locator('#tabs button[data-tab=hack]').click();
+await goTab(pT, 'hack');
 ok(await waitFor(async () => (await pT.locator('#hk-wave .rd').count()) === 1), 'ВЗЛОМ — та же вертикальная шкала-радио');
 await pT.screenshot({ path: `${shots}/mech-28-hack-radio.png` });
-await pT.locator('#tabs button[data-tab=data]').click();
+await goTab(pT, 'data');
 
 
 await M.finish('шпионаж');

@@ -20,6 +20,16 @@ import { g, makePack } from './net-pack.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.argv[2] || 'playwright');
+// П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
+// «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
+const goTab = async (p, t) => {
+  const g = await p.evaluate((t) => window.SG.menuGroupOf(t), t);
+  await p.locator('#menu button[data-top=' + g + ']').click();
+  const b = p.locator('#tabs button[data-tab=' + t + ']');
+  if (await b.isVisible()) await b.click();
+};
+const hasTab = (p, t) => p.evaluate((t) => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); return !!b && !b.hidden; }, t);
+
 const shots = resolve(process.argv[3] || '/tmp/sg-shots');
 const tmp = '/tmp/sg-story';
 mkdirSync(shots, { recursive: true });
@@ -110,7 +120,8 @@ ok(await waitFor(async () => (await pT.locator('#ticker[hidden]').count()) === 1
 await enter(pB, 'PING');
 await enter(pB, 'PINGDEP');
 ok(await waitFor(async () => { const s = await stat(pT); return s.held === 1 && s.dropped === 1; }), 'уведомление отложено до конца чтения, «зависимость» промолчала');
-ok(await pT.locator('#dlg.on').count() === 0 && (await pT.locator('#view-held').textContent()) === '✉ 1', 'окна поверх файла нет, в шапке файла — значок ✉ 1');
+ok(await pT.locator('#dlg.on').count() === 0 && await pT.evaluate(() => window.sgPlayer.P.storyHeld()) === 1 && (await pT.locator('#view-held').count()) === 0,
+  'окна поверх файла нет; отложено 1, значка «✉ N» в шапке файла нет (Т47-21, П37)');
 await pT.screenshot({ path: `${shots}/story-2-reading.png` });
 // таймер не идёт, пока файл закрыт
 await back(pT);
@@ -250,23 +261,38 @@ await closeDlg(pT);
   // Т50-3: кнопка в окне — к списку непрочитанных; последняя — закрыть
   const btns = await pT.evaluate(() => [...document.querySelectorAll('#dlg .dlg-btns .btn')].map((b) => b.textContent));
   ok(btns.length === 2 && btns[0] === 'К НЕПРОЧИТАННЫМ' && btns[1] === 'ЗАКРЫТЬ', 'Т50-3: в окне-напоминании — «К НЕПРОЧИТАННЫМ» и «ЗАКРЫТЬ»: ' + btns.join(' · '));
-  await pT.evaluate(() => { const b = document.querySelector('#tabs button[data-tab=code]'); if (b && !b.hidden) b.click(); });   // окно поверх другой вкладки — кнопка всё равно ведёт в «Данные»
+  await pT.evaluate(() => { const b = document.querySelector('#tabs button[data-tab=code]'); if (b && !b.hidden) b.click(); });   // окно поверх другой вкладки — кнопка всё равно ведёт к списку
   await pT.evaluate(() => document.querySelector('#dlg .dlg-btns .btn').click());
-  ok(await waitFor(async () => !(await pT.locator('#dlg.on').count()) && (await pT.locator('#tab-data.on').count()) === 1 && await pT.evaluate(() => window.sgPlayer.P.unreadOn())),
-    'Т50-3: кнопка закрыла окно и открыла «Данные» — список непрочитанных');
+  ok(await waitFor(async () => !(await pT.locator('#dlg.on').count()) && (await pT.locator('#tab-tasks.on').count()) === 1 && await pT.evaluate(() => window.sgPlayer.P.unreadOn())),
+    'Т50-3 (П37: Т47-10 б): кнопка закрыла окно и открыла ЗДН — «Новые файлы»');
+  ok(await pT.locator('#menu button[data-top=zdn].on').count() === 1, 'П37: в нижнем меню горит ЗДН');
+  const listNew = () => pT.evaluate(() => { const P = window.sgPlayer.P;
+    const want = window.SG.visibleBlocks(P.game, P.flatState()).filter((b) => b.story && !b.hidden && P.storyIsNew(b)).map((b) => b.title).sort();
+    const got = [...document.querySelectorAll('#tab-tasks .item')].map((e) => e.querySelector('.t').textContent).sort();
+    return { want, got, path: (document.querySelector('#tab-tasks .crumbs .path') || {}).textContent || '', folders: document.querySelectorAll('#tab-tasks .item.folder').length,
+      dots: document.querySelectorAll('#tab-tasks .item.story .dot').length }; });
   {
-    const r = await pT.evaluate(() => { const P = window.sgPlayer.P;
-      const want = window.SG.visibleBlocks(P.game, P.flatState()).filter((b) => b.story && !b.hidden && P.storyIsNew(b)).map((b) => b.title).sort();
-      const got = [...document.querySelectorAll('#tab-data .item')].map((e) => e.querySelector('.t').textContent).sort();
-      return { want, got, path: (document.querySelector('#tab-data .crumbs .path') || {}).textContent || '', folders: document.querySelectorAll('#tab-data .item.folder').length,
-        dots: document.querySelectorAll('#tab-data .item.story .dot').length }; });
-    ok(r.want.length >= 2 && r.got.join('|') === r.want.join('|') && r.folders === 0 && r.dots === r.got.length && r.path === 'НЕПРОЧИТАННЫЕ',
-      'Т50-3: в списке — только непрочитанные сюжетные файлы, без папок, с точкой «новое»: ' + r.got.join(', '));
+    const r = await listNew();
+    ok(r.want.length >= 2 && r.got.join('|') === r.want.join('|') && r.folders === 0 && r.dots === r.got.length && r.path === 'НОВЫЕ ФАЙЛЫ',
+      'Т50-3: в «Новых файлах» — только непрочитанные сюжетные файлы, без папок, с точкой «новое»: ' + r.got.join(', '));
   }
   await pT.screenshot({ path: `${shots}/story-6-unread.png` });
-  await pT.evaluate(() => document.querySelector('#tab-data .crumbs .up').click());
-  ok(await waitFor(async () => !(await pT.evaluate(() => window.sgPlayer.P.unreadOn())) && (await pT.locator('#tab-data .item.folder', { hasText: 'Документы' }).count()) === 1),
-    'Т50-3: «‹» — снова обычные «Данные» (папки)');
+  await pT.evaluate(() => document.querySelector('#tab-tasks .crumbs .up').click());
+  ok(await waitFor(async () => !(await pT.evaluate(() => window.sgPlayer.P.unreadOn())) && (await pT.locator('#tab-tasks .zdn-top .zdn-new').count()) === 1),
+    'Т50-3: «‹» — к началу ЗДН («Новые файлы», «Выполненное», задания)');
+  {
+    // П37 (Т51-2 б, Т54-21 а): треугольник «!» — красный, мигает, пока есть непрочитанные сюжетные; нажатие — «Новые файлы»
+    const n = await pT.evaluate(() => document.querySelector('#tab-tasks .zdn-new .n').textContent);
+    const tri = await pT.evaluate(() => { const e = document.getElementById('bar-alert'); return { hid: e.hidden, k: e.dataset.kind, an: getComputedStyle(e).animationName }; });
+    ok(+n >= 2 && !tri.hid && tri.k === 'red' && tri.an === 'tri-blink', 'П37: «Новые файлы» ' + n + '; треугольник «!» красный, мигает: ' + JSON.stringify(tri));
+    ok(await pT.locator('#tab-tasks .zdn-done .n').textContent() === '0' && /НЕВЫПОЛНЕННЫХ ЗАДАНИЙ НЕТ/.test(await pT.locator('#tab-tasks').textContent()),
+      'П37: «Выполненное» — 0, заданий нет (К6)');
+    await goTab(pT, 'data');
+    await pT.locator('#bar-alert').click();
+    ok(await waitFor(async () => (await pT.locator('#tab-tasks.on').count()) === 1 && await pT.evaluate(() => window.sgPlayer.P.unreadOn())), 'П37: нажатие на красный «!» — «Новые файлы»');
+    await goTab(pT, 'data');
+    ok(await waitFor(async () => !(await pT.evaluate(() => window.sgPlayer.P.unreadOn()))), 'П37: ушёл с ЗДН — список «Новые файлы» снят');
+  }
   await pT.evaluate(() => { window.sgPlayer.P.game.story.remindEveryText = '  '; });
   const t2 = await repeatText();
   ok(/У вас непрочитанный файл/.test(t2), 'Т50-2: поле пустое — повтор текстом первого напоминания: ' + t2);
@@ -293,7 +319,7 @@ console.log('П33: тишина первого чтения, квадратны�
 const hide = (p, on) => p.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); }, on);
 await closeDlg(pT);
 await pT.evaluate(() => { const G = window.sgPlayer.game(); G.story.quietMin = 0.05; G.blocks.find((b) => b.id === 'bdos').readSec = 60; });   // тишина 3 с, «Прочтено» — 60 с
-await pT.locator('#tabs button[data-tab=data]').click();
+await goTab(pT, 'data');
 await openItem(pT, 'Документы');
 await waitFor(async () => (await pT.locator('#tab-data .item.folder', { hasText: 'Досье' }).count()) === 1);
 await openItem(pT, 'Досье');

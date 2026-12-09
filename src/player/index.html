@@ -48,13 +48,27 @@
     <header id="bar">
       <div class="bar-top">
         <div class="who"><span id="bar-name"></span><span id="bar-prof"></span></div>
-        <div class="bar-r"><span id="bar-net" class="net-dot" hidden></span><div class="chap" id="bar-chap"></div></div>
+        <div class="bar-r"><span id="bar-net" class="net-dot" hidden></span><div class="chap" id="bar-chap"></div><button id="bar-alert" class="tri" aria-label="Новое" hidden><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 1.5 23 20.5H1z"/><path class="tri-x" d="M11 7.5h2v7h-2zM11 16.5h2v2h-2z"/></svg></button></div>
       </div>
       <div id="bar-vars" hidden></div>
     </header>
     <div id="ticker" hidden><div class="tk-run"></div></div>
     <div id="banners"></div>
+    <nav id="tabs">
+      <button data-tab="data" class="on">ФАЙЛЫ</button>
+      <button data-tab="code">КОД</button>
+      <button data-tab="scan">СКАНЕР</button>
+      <button data-tab="chat" hidden>СВЯЗЬ</button>
+      <button data-tab="apps" hidden>ПРИБОРЫ</button>
+      <button data-tab="sstv" hidden>СИГНАЛ</button>
+      <button data-tab="photo" hidden>КАМЕРА</button>
+      <button data-tab="notes" hidden>ЗАМЕТКИ</button>
+      <button data-tab="spy" hidden>ПЕРЕХВАТ</button>
+      <button data-tab="hack" hidden>ВЗЛОМ</button>
+      <button data-tab="tasks" hidden>ЗАДАНИЯ</button>
+    </nav>
     <main id="tab-data" class="tab on"></main>
+    <main id="tab-tasks" class="tab"></main>
     <main id="tab-code" class="tab">
       <p class="tab-title">ВВОД КОДА</p>
       <div class="codebox" data-pad="main"></div>
@@ -94,18 +108,7 @@
     <main id="tab-spy" class="tab"></main>
     <main id="tab-hack" class="tab"></main>
     <div id="tab-off" class="tab"></div>
-    <nav id="tabs">
-      <button data-tab="data" class="on">ДАННЫЕ</button>
-      <button data-tab="code">КОД</button>
-      <button data-tab="scan">СКАНЕР</button>
-      <button data-tab="chat" hidden>СВЯЗЬ</button>
-      <button data-tab="apps" hidden>ПРИБОРЫ</button>
-      <button data-tab="sstv" hidden>СИГНАЛ</button>
-      <button data-tab="photo" hidden>КАМЕРА</button>
-      <button data-tab="notes" hidden>ЗАМЕТКИ</button>
-      <button data-tab="spy" hidden>ПЕРЕХВАТ</button>
-      <button data-tab="hack" hidden>ВЗЛОМ</button>
-    </nav>
+    <nav id="menu"></nav>
   </section>
 
   <section id="view" class="overlay">

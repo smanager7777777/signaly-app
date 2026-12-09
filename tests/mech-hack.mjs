@@ -2,7 +2,7 @@
 // Взлом: ловля волны, чтение экрана, защита, ловушка, сбои 0/1 и «не те буквы», ловля волны у «ПЕРЕХВАТА» (06: 141, 148, 150, 153).
 // Настоящий центр (Java) + «телефоны» в Chromium; общая подготовка — tests/mech-common.mjs.
 // node tests/mech-hack.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
-import { mechSetup } from './mech-common.mjs';
+import { mechSetup, goTab, hasTab } from './mech-common.mjs';
 
 const M = await mechSetup('hack');
 const { ok, sleep, shots, enter, title, closeDlg, waitFor, st, pA, pB, pT } = M;
@@ -11,7 +11,7 @@ console.log('Взлом: ловля волны, чтение экрана, за�
 await pT.evaluate(() => { const g = window.sgPlayer.game(); g.hack.list = ['aA', 'aB']; g.wave.real = 2; g.hack.blockMin = 0.08; });
 for (const p of [pA, pB]) await p.evaluate(() => { const g = window.sgPlayer.game(); g.hack.from = 0; g.hack.to = 1; g.hack.bitsGrow = 300; });   // П26: рост быстрее — проверка не зависит от того, какие буквы выпали
 ok(await pT.locator('#tabs button[data-tab=hack]:not([hidden])').count() === 1, 'у тестировщика вкладка «ВЗЛОМ»');
-await pT.locator('#tabs button[data-tab=hack]').click();
+await goTab(pT, 'hack');
 ok(await waitFor(async () => (await pT.locator('#hk-wave .wv-scale').count()) === 1), 'шкала ловли волны');
 const chans = await pT.evaluate(() => document.querySelector('#hk-wave').wave.chans.map((c) => ({ at: c.at, kind: c.kind, id: c.id || '', label: c.label || '' })));
 ok(chans.filter((c) => c.kind !== 'music').length === 6 && chans.filter((c) => c.kind === 'music').length === 1 && chans.filter((c) => c.kind === 'real').length === 2 && chans.filter((c) => c.kind === 'trap').length === 1, 'каналы: 6 и музыка (П26), из них 2 настоящих и ловушка (' + chans.map((c) => c.kind[0] + Math.round(c.at)).join(' ') + ')');
@@ -62,7 +62,7 @@ ok(await waitFor(async () => !(await pA.evaluate(() => window.sgPlayer.P.hackOwn
 // ловушка
 ok(await waitFor(async () => (await pT.locator('#hk-wave .wv-scale').count()) === 1, 9000), 'блок кончился — снова шкала');
 await pT.evaluate(() => { window.sgPlayer.game().wave.trapSec = 1; });
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=hack]').click();
+await goTab(pT, 'data'); await goTab(pT, 'hack');
 const trap = await pT.evaluate(() => document.querySelector('#hk-wave').wave.chans.find((c) => c.kind === 'trap').at);
 await pT.evaluate((x) => document.querySelector('#hk-wave').wave.set(x), trap);
 ok(await waitFor(async () => /ЛОЖНАЯ ВОЛНА/.test(await pT.locator('#tab-hack').textContent()), 4000), 'волна-ловушка — сбой у взломщика');
@@ -88,7 +88,7 @@ await closeDlg(pB);
 ok((await pB.evaluate(() => window.sgPlayer.P.typoLevel())) >= 0.19, 'сбой «не те буквы»: вероятность ' + (await pB.evaluate(() => window.sgPlayer.P.typoLevel())).toFixed(2));
 // ловля волны у «ПЕРЕХВАТА»
 await pT.evaluate(() => { const g = window.sgPlayer.game(); g.spy.mode = 'wave'; g.spy.list = ['aA', 'aB']; g.wave.real = 2; });
-await pT.locator('#tabs button[data-tab=data]').click(); await pT.locator('#tabs button[data-tab=spy]').click();
+await goTab(pT, 'data'); await goTab(pT, 'spy');
 ok(await waitFor(async () => (await pT.locator('#spy-wave .wv-scale').count()) === 1), '«ПЕРЕХВАТ» в режиме «ловля волны» — та же шкала');
 // П26 (06, 150, 153): на шкале — музыка «для шкалы», звук шкалы (шум, музыка, позывные)
 const chM = await pT.evaluate(() => { const w = document.querySelector('#spy-wave').wave; w.power(true); return { m: w.chans.find((c) => c.kind === 'music'), n: w.chans.find((c) => c.kind === 'noise'), r: !!w.radio }; });
