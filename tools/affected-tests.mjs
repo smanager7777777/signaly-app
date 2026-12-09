@@ -31,10 +31,10 @@ export const SETS = {
   'stand-test': { cmd: 'node tests/stand-test.mjs playwright SHOTS', sec: 90, net: true },
   // П36 (Т48-9 а): прежний mech-e2e (~4 мин) — 5 частей по механикам; общая подготовка — tests/mech-common.mjs
   'mech-hack': { cmd: 'node tests/mech-hack.mjs playwright SHOTS', sec: 40, net: true },
-  'mech-codes': { cmd: 'node tests/mech-codes.mjs playwright SHOTS', sec: 40, net: true },
+  'mech-codes': { cmd: 'node tests/mech-codes.mjs playwright SHOTS', sec: 35, net: true },
   'mech-games': { cmd: 'node tests/mech-games.mjs playwright SHOTS', sec: 45, net: true },
-  'mech-camera': { cmd: 'node tests/mech-camera.mjs playwright SHOTS', sec: 95, net: true },
-  'mech-spy': { cmd: 'node tests/mech-spy.mjs playwright SHOTS', sec: 100, net: true },
+  'mech-camera': { cmd: 'node tests/mech-camera.mjs playwright SHOTS', sec: 90, net: true },
+  'mech-spy': { cmd: 'node tests/mech-spy.mjs playwright SHOTS', sec: 110, net: true },
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
 export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes'];
