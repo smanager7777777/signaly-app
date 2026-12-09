@@ -59,6 +59,9 @@ export const RULES = [
   [/^src\/player\/master\.js$/, ['net-e2e', ...MECH]],
   [/^src\/player\/(net|phone|chat)\.js$/, ['e2e', 'net-e2e']],
   [/^src\/player\/(player|feat|look|news|apps|voice)\.js$|^src\/player\/(index\.html|player\.css)$/, ['raw-fields', 'e2e']],
+  // Т55-3 а (П37): на голосе держатся шпионаж и «два выбора голосом», на датчиках — «кнопки и датчики»
+  [/^src\/player\/voice\.js$/, ['mech-spy', 'mech-games']],
+  [/^src\/player\/apps\.js$/, ['mech-codes']],
   [/^src\/stand\//, ['stand-test']],
   [/^src\/terminal\//, ['terminal-test']],
   [/^tests\/raw-fields\.mjs$/, ['raw-fields']],

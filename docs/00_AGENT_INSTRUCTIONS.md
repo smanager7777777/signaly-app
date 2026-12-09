@@ -30,7 +30,7 @@
    | `src/player/btns.js` | mech-codes |
    | `src/player/master.js` | net-e2e, все mech-* |
    | `src/player/net.js`, `phone.js`, `chat.js` | e2e, net-e2e |
-   | остальной плеер (`player.js`, `feat.js`, `look.js`, `news.js`, `apps.js`, `voice.js`, `index.html`, `player.css`) | raw-fields, e2e |
+   | остальной плеер (`player.js`, `feat.js`, `look.js`, `news.js`, `apps.js`, `voice.js`, `index.html`, `player.css`) | raw-fields, e2e; `voice.js` — ещё mech-spy, mech-games; `apps.js` — ещё mech-codes (Т55-3 а) |
    | `src/stand/*` | stand-test |
    | `src/terminal/*`, `tools/build-term.mjs` | terminal-test |
    | `tests/net-pack.mjs` | наборы, которые его импортируют (net-e2e, story-e2e, raw-fields), и все mech-* |
