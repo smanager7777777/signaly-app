@@ -1,7 +1,7 @@
 // СИГНАЛЫ — дешёвые проверки до любого прогона и перед пушем (П33; 14, ошибки Б4, Б17, Б21, В1, В7, В8, В15).
 //   node tools/preflight.mjs           — ветка, node --check изменённых .js/.mjs, Java (если менялась), служебные пометки
 //                                        в строках интерфейса, событие `change` в редакторе, повторы id и классов
-//   node tools/preflight.mjs --push    — ещё: рабочая копия чистая, голова main без [skip ci], нужные наборы прошли
+//   node tools/preflight.mjs --push    — ещё: рабочая копия чистая, будущая голова main без [skip ci], нужные наборы прошли
 //                                        для этого дерева (tools/affected-tests.mjs --run)
 //   node tools/preflight.mjs --all     — пометки и повторы — по всем файлам src/, не только по изменённым
 //   --base <ссылка> (по умолчанию origin/main)
@@ -137,11 +137,10 @@ for (const f of files.filter((f) => /^src\/.*\.css$/.test(f) && exists(f) && !ne
 if (push) {
   const dirty = git('status', '--porcelain');
   if (dirty) err('рабочая копия не чистая — сначала коммит: ' + dirty.split('\n').slice(0, 5).join('; '));
-  for (const b of ['main', branch]) {
-    let msg = '';
-    try { msg = git('log', '-1', '--format=%B', b); } catch (e) { continue; }
-    if (b === 'main' && /\[skip ci\]/.test(msg)) err('голова main с [skip ci] — не будет сборки и релиза (Б21): commit --amend или пустой коммит');
-  }
+  // П36 (Т51-У20): смотреть на голову, которая станет головой main: на main — её, на ветке session-NN — голову ветки
+  // (после merge --ff-only она и будет головой main); старая голова main с [skip ci] до слияния — не ошибка
+  const msg = git('log', '-1', '--format=%B', 'HEAD');
+  if (/\[skip ci\]/.test(msg)) err((branch === 'main' ? 'голова main' : `голова ветки ${branch} (после merge --ff-only — голова main)`) + ' с [skip ci] — не будет сборки и релиза (Б21): commit --amend или пустой коммит');
   if (hasBase) {
     const { sets } = setsFor(files);
     const tree = worktreeTree(), ok = passedFor(tree);

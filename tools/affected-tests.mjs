@@ -29,29 +29,41 @@ export const SETS = {
   'story-e2e': { cmd: 'node tests/story-e2e.mjs playwright SHOTS', sec: 90, net: true },
   'terminal-test': { cmd: 'node tools/build-term.mjs && node tests/terminal-test.mjs playwright', sec: 60, net: true },
   'stand-test': { cmd: 'node tests/stand-test.mjs playwright SHOTS', sec: 90, net: true },
-  'mech-e2e': { cmd: 'node tests/mech-e2e.mjs playwright SHOTS', sec: 300, net: true },
+  // П36 (Т48-9 а): прежний mech-e2e (~4 мин) — 5 частей по механикам; общая подготовка — tests/mech-common.mjs
+  'mech-hack': { cmd: 'node tests/mech-hack.mjs playwright SHOTS', sec: 40, net: true },
+  'mech-codes': { cmd: 'node tests/mech-codes.mjs playwright SHOTS', sec: 40, net: true },
+  'mech-games': { cmd: 'node tests/mech-games.mjs playwright SHOTS', sec: 45, net: true },
+  'mech-camera': { cmd: 'node tests/mech-camera.mjs playwright SHOTS', sec: 95, net: true },
+  'mech-spy': { cmd: 'node tests/mech-spy.mjs playwright SHOTS', sec: 100, net: true },
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
-const BROWSER = ['e2e', 'story-e2e', 'terminal-test', 'stand-test', 'mech-e2e', 'net-e2e', 'raw-fields'];
-const NEEDS_BUILD = ['e2e', 'story-e2e', 'stand-test', 'mech-e2e', 'net-e2e', 'raw-fields'];
+export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes'];
+const BROWSER = ['e2e', 'story-e2e', 'terminal-test', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
+const NEEDS_BUILD = ['e2e', 'story-e2e', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
 
 // Таблица «файл → наборы» (та же — docs/00, п. 5). Первое совпадение не останавливает: наборы складываются.
 export const RULES = [
   [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'net-e2e']],
   [/^android\/.*\.java$/, ['android-check']],
   [/^tests\/java\//, ['javac', 'net-test']],
-  [/^src\/common\/logic\.js$/, ['raw-fields', 'e2e', 'story-e2e', 'mech-e2e']],
+  [/^src\/common\/logic\.js$/, ['raw-fields', 'e2e', 'story-e2e', ...MECH]],
   [/^src\/common\/(sstv|modem)\.js$/, ['sstv-test', 'e2e']],
   [/^src\/editor\//, ['raw-fields', 'e2e']],
   [/^src\/player\/story\.js$/, ['raw-fields', 'story-e2e']],
-  [/^src\/player\/(spy|hack|games|btns)\.js$/, ['mech-e2e']],
-  [/^src\/player\/master\.js$/, ['net-e2e', 'mech-e2e']],
+  // П36: часть механик — по тому, какие модули плеера она проходит (шпионаж — ещё ловля у «ПЕРЕХВАТА» во «взломе» и ползунок в «мини-играх»;
+  // взлом — ещё перегрев взлома в «шпионаже»; мини-игры — ещё камера, кнопки у кода и звук успеха)
+  [/^src\/player\/spy\.js$/, ['mech-spy', 'mech-hack', 'mech-games']],
+  [/^src\/player\/hack\.js$/, ['mech-hack', 'mech-spy']],
+  [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
+  [/^src\/player\/btns\.js$/, ['mech-codes']],
+  [/^src\/player\/master\.js$/, ['net-e2e', ...MECH]],
   [/^src\/player\/(net|phone|chat)\.js$/, ['e2e', 'net-e2e']],
   [/^src\/player\/(player|feat|look|news|apps|voice)\.js$|^src\/player\/(index\.html|player\.css)$/, ['raw-fields', 'e2e']],
   [/^src\/stand\//, ['stand-test']],
   [/^src\/terminal\//, ['terminal-test']],
   [/^tests\/raw-fields\.mjs$/, ['raw-fields']],
-  [/^tests\/net-pack\.mjs$/, ['NET-PACK']],
+  [/^tests\/net-pack\.mjs$/, ['NET-PACK', ...MECH]],   // части механик импортируют его через mech-common
+  [/^tests\/mech-common\.mjs$/, MECH],
   [/^tests\/([\w-]+)\.mjs$/, ['SELF']],
   [/^tools\/build\.mjs$/, BROWSER],
   [/^tools\/build-term\.mjs$/, ['terminal-test']],
@@ -91,15 +103,16 @@ export function setsFor(files) {
   return { sets: ORDER.filter((s) => need.has(s)), why };
 }
 
-/* Дерево рабочей копии (как будет у коммита со всеми изменениями, без docs/, README и заметки тестировщика) — ключ записи прошедших наборов. */
+/* Дерево рабочей копии (как будет у коммита со всеми изменениями, без docs/, README, заметки тестировщика и build.yml) — ключ записи прошедших наборов. */
 export function worktreeTree() {
   const idx = join(mkdtempSync(join(tmpdir(), 'sg-idx-')), 'index');
   const env = { ...process.env, GIT_INDEX_FILE: idx };
   try {
     execFileSync('git', ['read-tree', 'HEAD'], { cwd: root, env });
     execFileSync('git', ['add', '-A'], { cwd: root, env });
-    // документы, заметка тестировщика и сами автопроверки на наборы не влияют — правка их после прогона не требует нового прогона
-    execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', 'docs', 'README.md', 'tests/tester-note.txt', 'tools/preflight.mjs', 'tools/affected-tests.mjs', 'tools/repeat.mjs'], { cwd: root, env });
+    // документы, заметка тестировщика, сборка GitHub (build.yml — П36, Т51-У21) и сами автопроверки на наборы не влияют —
+    // правка их после прогона не требует нового прогона
+    execFileSync('git', ['rm', '-r', '-q', '--cached', '--ignore-unmatch', 'docs', 'README.md', 'tests/tester-note.txt', '.github/workflows/build.yml', 'tools/preflight.mjs', 'tools/affected-tests.mjs', 'tools/repeat.mjs'], { cwd: root, env });
     return execFileSync('git', ['write-tree'], { cwd: root, env, encoding: 'utf8' }).trim();
   } finally { rmSync(dirname(idx), { recursive: true, force: true }); }
 }

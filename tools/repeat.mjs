@@ -1,9 +1,9 @@
 // СИГНАЛЫ — повтор проверки (П33; 14, ошибки 10 и 17).
-//   node tools/repeat.mjs --times 3 -- node tests/mech-e2e.mjs playwright /tmp/shots
+//   node tools/repeat.mjs --times 3 -- node tests/mech-spy.mjs playwright /tmp/shots
 //       N прогонов подряд (новая проверка — 3 из 3 до пуша); итог «N из N», код 1, если хоть один упал.
 //   node tools/repeat.mjs --times 5 --load 2 -- …
 //       то же под нагрузкой: 2 процесса крутят процессор (как медленная машина GitHub).
-//   node tools/repeat.mjs --retry 1 --clean -- node tests/mech-e2e.mjs playwright shots
+//   node tools/repeat.mjs --retry 1 --clean -- node tests/mech-spy.mjs playwright shots
 //       в сборке: упал — порты освобождаются, набор повторяется один раз; прошёл со второго раза —
 //       пометка «НЕСТАБИЛЬНО» (и ::warning:: для GitHub) и код 0; упал дважды — код 1.
 // --clean: перед каждым прогоном pkill центра (ru.signaly.net.SgCenter) и http.server 876x.

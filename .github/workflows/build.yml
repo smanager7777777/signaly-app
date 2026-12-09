@@ -56,7 +56,8 @@ jobs:
           $R node tests/net-e2e.mjs playwright shots
           $R node tests/terminal-test.mjs playwright
           $R node tests/stand-test.mjs playwright shots
-          $R node tests/mech-e2e.mjs playwright shots
+          # П36 (Т48-9 а): механики — 5 частей; упавшая часть повторяется одна, а не все ~4 мин
+          for m in spy hack games camera codes; do $R node tests/mech-$m.mjs playwright shots; done
           $R node tests/story-e2e.mjs playwright shots
 
       - name: Снимки проверки

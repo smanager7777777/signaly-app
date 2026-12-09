@@ -1,4 +1,4 @@
-// СИГНАЛЫ — тестовый пакет сети (вымышленный): общий для net-e2e и mech-e2e (П25); в релиз — test-net-pack.sgpack
+// СИГНАЛЫ — тестовый пакет сети (вымышленный): общий для net-e2e и проверок механик mech-*.mjs (П25; П36 — через mech-common); в релиз — test-net-pack.sgpack
 import { execFileSync } from 'node:child_process';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -282,7 +282,7 @@ execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsr
 execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=0.4', '-b:a', '64k', `${tmp}/win.mp3`]);
 // П26 (06, 153): музыка на шкале — вымышленная мелодия (чередование тонов, 8 с)
 execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc=0.3*sin(2*PI*(440+220*floor(mod(t*2\\,4)))*t):s=22050:d=8", '-b:a', '64k', `${tmp}/radio.mp3`]);
-/* П25: пакет из любого варианта игры (mech-e2e меняет время сеансов) */
+/* П25: пакет из любого варианта игры (mech-common меняет время сеансов) */
 export async function makePack(game) {
   const zip = new JSZip();
   zip.file('game.json', JSON.stringify(game));
