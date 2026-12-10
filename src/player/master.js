@@ -671,7 +671,7 @@
         f.role === 'master' && !f.acc ? (b.sys ? 'СИСТЕМА' : b.as ? b.as.name : 'МАСТЕР') + ' (мастер)' :
         f.role === 'master' && b.as ? b.as.name + ' (мастер)' : accName(f.acc) + (b.anon ? ' (анонимно)' : '');
       var d = new Date((o.at || Date.now()) - Net.offset);
-      var text = o.kind === 'chat' ? (b.photo ? '[снимок] ' : '') + (b.text || '') : o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
+      var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
         o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
         o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :
         o.kind === 'game' ? '[мини-игра] ' + (b.name || '') + ': ' + (b.fork ? 'исход «' + (b.branchName || '') + '»' : (b.res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ') + (b.branches && b.branches.length ? ' («' + b.branches.join('», «') + '»)' : '')) :

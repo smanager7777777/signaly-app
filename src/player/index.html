@@ -140,6 +140,14 @@
     <div class="chat-send" id="chatview-send"><button id="chatview-cam" class="opt" hidden title="снимок">▣</button><textarea id="chatview-input" rows="1" placeholder="СООБЩЕНИЕ" autocomplete="off" inputmode="none"></textarea><button id="chatview-anon" class="opt" hidden title="анонимно">?</button><button id="chatview-delay" class="opt" hidden title="отправить через…">⏱</button><button id="chatview-dict" class="opt" hidden title="держать и говорить">🎤</button><button id="chatview-go">▶</button></div>
   </section>
 
+  <section id="radioview" class="overlay">
+    <header class="view-bar"><button class="back" id="radioview-back">‹ НАЗАД</button><span>РАДИО</span><span class="rdo-freq"></span></header>
+    <div class="rdo-scale"></div>
+    <p class="rdo-line"></p>
+    <div class="rdo-knob"><i></i></div>
+    <div class="rdo-btns"><button id="rdo-minus" class="btn dim">−</button><button id="rdo-power" class="btn">ВКЛ</button><button id="rdo-plus" class="btn dim">+</button></div>
+  </section>
+
   <section id="first" class="overlay"><article id="first-body"></article></section>
   <section id="wait" class="overlay"><canvas id="wait-noise" width="72" height="128"></canvas><button id="wait-go" class="btn">НАЧАТЬ</button><button id="wait-rules" class="btn" hidden>ПРАВИЛА</button></section>
   <section id="setwin" class="overlay"><article id="setwin-body"></article></section>
@@ -185,6 +193,7 @@
 <script src="feat.js"></script>
 <script src="news.js"></script>
 <script src="chat.js"></script>
+<script src="radio.js"></script>
 <script src="apps.js"></script>
 <script src="master.js"></script>
 <script src="voice.js"></script>

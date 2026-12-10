@@ -75,8 +75,10 @@
   function ruVoice() {
     try { var vs = window.speechSynthesis ? speechSynthesis.getVoices() : []; return vs.filter(function (v) { return /^ru/i.test(v.lang); })[0] || null; } catch (e) { return null; }
   }
-  function checkSource() {
+  function checkSource(ch) {
     var g = P.game || {}, files = Array.isArray(g.soundCheck) ? g.soundCheck : [];
+    // П43 (Т63-2 б; П-127): у «Текста» — своя запись автора «образец текста» (game.textSample); нет — числа, как у «Тихого»
+    if (ch === 't' && g.textSample && P.mediaUrl && P.mediaUrl(g.textSample)) return { kind: 'text', digits: [] };
     var ds = [];
     files.forEach(function (f, i) { if (i < 9 && f && P.mediaUrl && P.mediaUrl(f)) ds.push(i + 1); });
     if (ds.length >= 3) return { kind: 'file', digits: ds };
@@ -106,6 +108,13 @@
     var s = sample;
     if (!s) return;
     if (!document.body.contains(s.box) || !s.box.closest('.overlay.on')) { P.soundStop(); return; }   // вышли из экрана звука
+    if (s.src.kind === 'text') {   // образец текста — целиком; следующий раз — когда кончится
+      if (s.a && !s.a.paused && !s.a.ended) return;
+      s.n++;
+      try { s.a = new Audio(P.mediaUrl(P.game.textSample)); if (window.SG_STAND && window.SG_STAND.mute) s.a.muted = true; P.audioOut(s.a, 't'); s.a.play().catch(function () {}); } catch (e) { /* без звука */ }
+      P.lastSound = 'sample-t';
+      return;
+    }
     s.n++;
     if (s.ch === 'n') {
       var x = P.game && P.state ? SG.soundEntry(P.game, 'note', P.state.account, P.state.chapter) : null, u = x && P.mediaUrl ? P.mediaUrl(x.file) : '';
@@ -124,11 +133,11 @@
   function sampleStart(ch, box) {
     if (sample && sample.ch === ch && sample.box === box) return;
     P.soundStop();
-    sample = { ch: ch, box: box, n: 0, src: checkSource(), digit: 0 };
+    sample = { ch: ch, box: box, n: 0, src: checkSource(ch), digit: 0 };
     samplePlay();
     sample.t = setInterval(samplePlay, 1800);
   }
-  P.soundStop = function () { if (sample) { clearInterval(sample.t); sample = null; } };
+  P.soundStop = function () { if (sample) { clearInterval(sample.t); if (sample.a) sample.a.pause(); sample = null; } };
   /* Ползунок: 12 клеток сверху вниз (сверху — громче); нажать или вести пальцем. */
   function slider(box, ch) {
     var c = P.VOL_CH.filter(function (x) { return x[0] === ch; })[0];

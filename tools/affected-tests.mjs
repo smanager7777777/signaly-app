@@ -58,7 +58,7 @@ export const RULES = [
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
   [/^src\/player\/btns\.js$/, ['mech-codes']],
   [/^src\/player\/master\.js$/, ['net-e2e', ...MECH]],
-  [/^src\/player\/(net|phone|chat)\.js$/, ['e2e', 'net-e2e']],
+  [/^src\/player\/(net|phone|chat|radio)\.js$/, ['e2e', 'net-e2e']],   // П43: radio.js — «РАДИО» в СВЗ
   [/^src\/player\/(player|feat|look|news|apps|voice)\.js$|^src\/player\/(index\.html|player\.css)$/, ['raw-fields', 'e2e']],
   // Т55-3 а (П37): на голосе держатся шпионаж и «два выбора голосом», на датчиках — «кнопки и датчики»
   [/^src\/player\/voice\.js$/, ['mech-spy', 'mech-games']],

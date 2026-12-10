@@ -243,6 +243,14 @@ export const g = {
     typo: true, shakes: 3, gap: 5, defendCode: 'ЩИТ', result: 'blockbeep', blockMin: 1, beepN: 3, okActions: [{ type: 'term', name: 'hacks', op: 'add', value: '1' }] },
   // П25 (06, 152): свои звуки — успех мини-игры (всем), сообщение в чате (только у Медика)
   // П39 (Т58-4 б): свои звуки «напоминание о непрочитанном файле» (радио) и «Прочтено» — тестировщик слышит их сразу
+  // П43 (Т63-2 б): образец ползунка «Текст»; К3-г (1) (06, 829; контракт game.radio — Twine «Терминал-06»): радио телефона —
+  // один вид с эфиром (белый шум 88–95 МГц, одна помеха), две передачи (вторая — своё сообщение строки), одна помеха
+  textSample: 'win.mp3',
+  radio: { views: [{ name: 'Эфир', level: 1, type: 'fixed', noise: 'win.mp3', noiseVolume: 60, noiseRanges: '88-95', jamsMin: 1, jamsMax: 1, incoming: 'ВХОДЯЩАЯ ПЕРЕДАЧА' }],
+    tx: [{ id: 'Радио/Мелодия', name: 'Мелодия', file: 'radio.mp3', gain: 100, width: 1, text: '' },
+      { id: 'Радио/Маяк', name: 'Маяк', file: 'ev.mp3', gain: 80, width: 0.5, text: 'СИГНАЛ МАЯКА' },
+      { id: 'Радио/Нет файла', name: 'Нет файла', file: 'нет.mp3', gain: 100, width: 1, text: '' }],
+    jams: [{ id: 'jam:Эфир/Треск', view: 'Эфир', name: 'Треск', file: 'win.mp3', gain: 50, width: 1 }] },
   soundSet: [{ ev: 'win', file: 'win.mp3', chapter: 1, who: [] }, { ev: 'msg', file: 'ev.mp3', chapter: 1, who: [B] },
     { ev: 'remind', file: 'radio.mp3', chapter: 1, who: [] }, { ev: 'read', file: 'win.mp3', chapter: 1, who: [] }],
   alarms: [{ id: 'al1', name: 'Разгерметизация', title: 'РАЗГЕРМЕТИЗАЦИЯ', text: 'Всем в отсек 3.', torch: false },

@@ -2,6 +2,7 @@
 // (три игрока и мастерский). Чаты, уведомления, авария, глава всем, ограниченные коды наперегонки, две подписи,
 // приборы, сбои, сломанная функция, голосование, отсчёт, правило по событию терминала, очередь без связи,
 // передача блока, искажённый текст, настройки 0000, заметки, камера-улика.
+// П43: «РАДИО» в СВЗ (ключ «radio» от терминала, шкала, ручка, громкости как у терминала), образец «Текста», свой чат.
 // node tests/net-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
 import { createRequire } from 'node:module';
 import { execFileSync, spawn } from 'node:child_process';
@@ -169,6 +170,10 @@ console.log('Связь: мастер, анонимно, отложенно, о�
 // мастерский телефон с персонажем пишет от персонажа, а не «от системы» (замечание автора по build-19)
 await enter(pM, '98765432');
 await pM.locator('#dlg .btn', { hasText: 'Сменить аккаунт' }).click();
+// П43: кнопка окна выполняет действие через 30 мс после закрытия (14, ошибка Б10); у телефона мастера аккаунта и так нет —
+// ждать нечего, поэтому пауза: иначе на быстрой машине вход Связистом успевает раньше, и «Сменить аккаунт» его сбрасывает
+await pM.locator('#dlg.on').waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+await sleep(300);
 await enter(pM, '444444');
 await pM.locator('#scr-main.on').waitFor();
 ok(await waitFor(() => pM.evaluate(() => { const a = window.sgPlayer.P.acc(); return !!a && a.id === 'aD'; })), 'мастерский телефон: вошёл Связистом');   // П41: вход подтверждается не сразу (упало раз в полном прогоне)
@@ -181,6 +186,11 @@ await enter(pY, '111111');
 ok(await waitFor(async () => (await title(pY)) === 'ЭТОТ ПЕРСОНАЖ УЖЕ В СЕТИ'), 'второй вход Инженером: «этот персонаж уже в сети»');
 ok(await pY.locator('#scr-login.on').count() === 1 && !(await pY.evaluate(() => window.sgPlayer.state().account)), 'второй телефон вернулся на экран входа');
 await pY.close();
+// П43: телефон мастера выходит из Связиста (дальше он — мастер без персонажа: «Старый пакет: Связист Тест» у поддельного
+// телефона ниже, окно перехода главы не перекрывает пульт). До П43 это получалось само — гонкой с кнопкой «Сменить аккаунт».
+await enter(pM, '98765432');
+await pM.locator('#dlg .btn', { hasText: 'Сменить аккаунт' }).click();
+ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.state.account)), 'телефон мастера вышел из Связиста');
 // пульт: от имени Руководителя и от имени игрока
 await enter(pM, '98765432');
 await pM.locator('#dlg .btn', { hasText: 'Пульт мастера' }).click();
@@ -1002,6 +1012,137 @@ await closeDlg(pT);
 await pM.locator('.ctabs button', { hasText: 'ПЕРЕПИСКА' }).click();
 ok(await waitFor(async () => (await pM.locator('.clog .cl', { hasText: 'ЗАМЕТКА ТЕСТИРОВЩИКА' }).count()) === 1), 'П20: на пульте в «ПЕРЕПИСКЕ» — заметка тестировщика с текстом');
 ok(/Психолог Тест/.test(await pM.locator('.clog .cl', { hasText: 'ЗАМЕТКА ТЕСТИРОВЩИКА' }).textContent()), 'П20: в заметке — персонаж и сборка');
+
+console.log('«РАДИО» в СВЗ (П43, К3-г (1); 06, 829) и свой чат (К3-г (2))');
+// П43: строка «РАДИО» — первой в СВЗ; до ремонта (нет ключа «radio» от терминала) — серая, с помехами, не открывается
+await closeDlg(pA);
+await goTab(pA, 'chat');
+const rStat = (p) => p.evaluate(() => window.sgPlayer.P.radioStat());
+ok(await pA.evaluate(() => { const f = document.querySelector('#tab-chat .item'); return !!f && f.matches('.chan-radio.off') && !!f.querySelector('.rdo-static'); }),
+  'П43 (Т64-4 а): «РАДИО» первой строкой СВЗ — до ремонта серая, вместо надписи — плашка с помехами');
+await pA.locator('#tab-chat .chan-radio').click();
+await sleep(200);
+ok(!(await pA.locator('#radioview.on').count()) && (await rStat(pA)).level === 0, 'П43: до ремонта радио не открывается');
+const rterm = new WebSocket('ws://127.0.0.1:' + PORT);
+await new Promise((r) => { rterm.onopen = r; });
+rterm.send(JSON.stringify({ t: 'hello', role: 'terminal', dev: 'T3', name: 'Терминал' }));
+await sleep(200);
+const radioOn = { level: 1, view: 'Эфир', tx: ['Радио/Мелодия', 'Радио/Маяк', 'Радио/Нет файла'], jams: ['jam:Эфир/Треск'] };
+rterm.send(JSON.stringify({ t: 'set', key: 'radio', value: radioOn }));
+ok(await waitFor(async () => (await pA.locator('#tab-chat .chan-radio:not(.off)').count()) === 1 && (await pA.locator('#tab-chat .chan-radio .lm').textContent()) === '◉ СИГНАЛ МАЯКА'),
+  'П43: терминал прислал «radio» (уровень 1) — строка ожила, сообщение строки — своё у передачи');
+ok(await waitFor(async () => (await pB.evaluate(() => window.sgPlayer.P.radioLevel())) === 1), 'П43: уровень ремонта — у всех телефонов');
+await pA.screenshot({ path: `${shots}/net-11-radio-row.png` });
+await pA.locator('#tab-chat .chan-radio').click();
+await pA.locator('#radioview.on').waitFor();
+let rs = await rStat(pA);
+ok(rs.open && !rs.on && rs.text === 'ВЫКЛЮЧЕНО' && rs.pts.filter((x) => x.kind === 'tx').map((x) => x.id).sort().join(',') === 'Радио/Маяк,Радио/Мелодия' &&
+  rs.pts.filter((x) => x.kind === 'jam').length === 1 && Object.values(rs.vols).every((v) => v === 0) && rs.pts.every((x) => x.c >= 885 && x.c <= 1075),
+  'П43: экран радио — выключено; на шкале весь пул передач (без файла — нет) и одна помеха, точки 88,5…107,5: ' + JSON.stringify(rs.pts));
+ok(rs.pts.every((x, i) => rs.pts.every((y, j) => i === j || Math.abs(x.c - y.c) >= 6)), 'П43: точки не ближе 0,6 МГц друг к другу');
+await pA.screenshot({ path: `${shots}/net-11-radio-off.png` });
+await pA.locator('#rdo-power').click();
+rs = await rStat(pA);
+ok(rs.on && rs.text === '◉ СИГНАЛ МАЯКА' && (await pA.locator('#rdo-power').textContent()) === 'ВЫКЛ', 'П43: «ВКЛ» — радио включено, строка — сообщение передачи');
+const mel = rs.pts.find((x) => x.id === 'Радио/Мелодия');
+await pA.evaluate((c) => window.sgPlayer.P.radioTune(c), mel.c);
+rs = await rStat(pA);
+ok(rs.exact === 'Радио/Мелодия' && rs.vols['Радио/Мелодия'] === 1 && Object.keys(rs.vols).filter((k) => k !== 'Радио/Мелодия').every((k) => rs.vols[k] === 0) && rs.noise === 0,
+  'П43: точно на передаче — слышна только она, белого шума нет: ' + JSON.stringify(rs.vols));
+// громкости вне точки — как у шкалы терминала (airTick движка 37): ближайшая — по слышимости, остальные — с остатком, шум — в диапазоне
+const expect = (pts, f) => { let best = 0, top = null; const near = (p) => Math.max(0, 1 - Math.abs(f - p.c) / p.w);
+  pts.forEach((p) => { const k = near(p); if (k > best) { best = k; top = p; } });
+  const gain = { 'Радио/Мелодия': 1, 'Радио/Маяк': 0.8, 'jam:Эфир/Треск': 0.5 }, v = {};
+  pts.forEach((p) => { const k = near(p); v[p.id] = Math.round(Math.max(0, Math.min(1, gain[p.id] * (p === top ? k : k * (1 - best)))) * 1000) / 1000; });
+  const inR = f <= 950 ? 1 : Math.max(0, 1 - (f - 950) / 3);
+  return { v, noise: Math.round(Math.max(0, 0.6 * inR * (1 - best)) * 1000) / 1000 }; };
+let same = true; const seen = [];
+for (const f of [880, 900, 930, 960, 1000, 1040, 1080, mel.c + 3, mel.c - 4]) {
+  await pA.evaluate((f) => window.sgPlayer.P.radioTune(f), f);
+  const r = await rStat(pA);
+  if (r.exact) continue;
+  const e = expect(r.pts, r.f);
+  const okF = Object.keys(e.v).every((k) => Math.abs(e.v[k] - r.vols[k]) < 0.002) && Math.abs(e.noise - r.noise) < 0.002;
+  seen.push(r.f + (okF ? ':ok' : ':' + JSON.stringify({ e, got: { v: r.vols, n: r.noise } })));
+  same = same && okF;
+}
+ok(same, 'П43: громкости и белый шум вне точек — по правилам шкалы терминала: ' + seen.join(' '));
+// ручка: четверть оборота с лишним по часовой — +0,5 МГц (полный оборот — 2 МГц); «+» и «−» — по 0,1 МГц
+await pA.evaluate(() => window.sgPlayer.P.radioTune(980));
+const kb = await pA.locator('#radioview .rdo-knob i').boundingBox();
+const kx = kb.x + kb.width / 2, ky = kb.y + kb.height / 2, kr = kb.width * 0.35;
+await pA.mouse.move(kx, ky - kr); await pA.mouse.down();
+for (let a = 0; a <= 100; a += 10) await pA.mouse.move(kx + kr * Math.sin(a * Math.PI / 180), ky - kr * Math.cos(a * Math.PI / 180));
+await pA.mouse.up();
+ok((await rStat(pA)).f === 985, 'П43 (Т64-3): ручка повёрнута на 100° по часовой — 98,0 → 98,5 МГц: ' + (await rStat(pA)).f);
+await pA.locator('#rdo-plus').click(); await pA.locator('#rdo-plus').click(); await pA.locator('#rdo-minus').click();
+ok((await rStat(pA)).f === 986 && (await pA.locator('#radioview .rdo-freq').textContent()) === '98.6 МГц', 'П43: «+» дважды и «−» — 98,6 МГц');
+await pA.screenshot({ path: `${shots}/net-11-radio-on.png` });
+// терминал поймал «Мелодию» — из пула ушла: на телефоне точка пропала (829 (3))
+rterm.send(JSON.stringify({ t: 'set', key: 'radio', value: { level: 1, view: 'Эфир', tx: ['Радио/Маяк'], jams: ['jam:Эфир/Треск'] } }));
+ok(await waitFor(async () => { const r = await rStat(pA); return !r.pts.some((x) => x.id === 'Радио/Мелодия') && r.pts.some((x) => x.id === 'Радио/Маяк'); }),
+  'П43 (06, 829 (3)): пойманное на терминале ушло из пула — на шкале телефона его нет');
+rterm.send(JSON.stringify({ t: 'set', key: 'radio', value: radioOn }));
+ok(await waitFor(async () => (await rStat(pA)).pts.some((x) => x.id === 'Радио/Мелодия')), 'П43: передача снова в пуле — встала на шкалу');
+await pA.locator('#radioview-back').click();
+rs = await rStat(pA);
+ok(!rs.open && await pA.evaluate(() => window.sgPlayer.P.mine().radioF) === 986, 'П43 (Т64-У1): закрыл — радио замолкло, частота запомнена');
+await pA.locator('#tab-chat .chan-radio').click();
+await pA.locator('#radioview.on').waitFor();
+rs = await rStat(pA);
+ok(rs.open && rs.f === 986 && !rs.on, 'П43: вошёл снова — та же частота, радио выключено, точки расставлены заново');
+await pA.locator('#radioview-back').click();
+rterm.close();
+
+// П43 (Т63-2 б): образец ползунка «Текст» — запись game.textSample (а не числа)
+await pA.evaluate(() => window.sgPlayer.P.settings());
+await pA.locator('#setwin.on #set-sound').click();
+const tsl = await pA.locator('#setwin.on .vsl[data-ch=t] .vsl-col').boundingBox();
+await pA.mouse.click(tsl.x + tsl.width / 2, tsl.y + tsl.height * 0.3);
+ok(await waitFor(() => pA.evaluate(() => { const s = window.sgPlayer.P.soundNow(); return !!s && s.ch === 't' && s.kind === 'text' && window.sgPlayer.P.lastSound === 'sample-t'; })),
+  'П43 (Т63-2 б): образец «Текста» — запись «образец текста» из пакета');
+const qsl = await pA.locator('#setwin.on .vsl[data-ch=q] .vsl-col').boundingBox();
+await pA.mouse.click(qsl.x + qsl.width / 2, qsl.y + qsl.height * 0.3);
+ok(await pA.evaluate(() => { const s = window.sgPlayer.P.soundNow(); return !!s && s.ch === 'q' && s.kind !== 'text'; }), 'П43: образец «Тихого» — по-прежнему числа');
+await pA.locator('#setwin.on #sndv-done').click();
+await pA.evaluate(() => window.sgPlayer.P.closeSettings());
+
+// К3-г (2): свой чат — Инженер создаёт «Смена» с Медиком и Пилотом
+await goTab(pA, 'chat');
+ok(await pA.locator('#chat-own').count() === 1, 'П43 (К3-г (2)): кнопка «СВОЙ ЧАТ» — в конце списка');
+await pA.locator('#chat-own').click();
+ok((await title(pA)) === 'СВОЙ ЧАТ' && await pA.locator('#dlg.on .grp-who').count() >= 2, 'окно «СВОЙ ЧАТ»: название и выбор участников');
+await pA.locator('#dlg.on .btn', { hasText: 'Создать' }).click();
+ok(/Введите название/.test(await pA.locator('#dlg.on .grp-make p').textContent()), 'без названия — не создаётся');
+await pA.evaluate(() => { const i = document.getElementById('grp-name'); i.value = 'Смена-12345678901234567890'.slice(0, 24); i.dispatchEvent(new Event('input')); });
+await pA.locator('#dlg.on .grp-who[data-acc=' + B + ']').click();
+await pA.locator('#dlg.on .btn', { hasText: 'Создать' }).click();
+ok(/не меньше двух/.test(await pA.locator('#dlg.on .grp-make p').textContent()), 'Т63-8 б: с одним участником — не создаётся (от трёх с создателем)');
+await pA.locator('#dlg.on .grp-who[data-acc=' + C + ']').click();
+await pA.screenshot({ path: `${shots}/net-12-own-chat.png` });
+await pA.locator('#dlg.on .btn', { hasText: 'Создать' }).click();
+ok(await waitFor(async () => /^СОЗДАТЬ «Смена-123456789012345678»\?$/.test(await title(pA))), 'подтверждение: название до 24 знаков — ' + (await title(pA)));
+await pA.locator('#dlg.on .btn', { hasText: 'Создать' }).click();
+await pA.locator('#chatview.on').waitFor();
+const gch = await pA.evaluate(() => window.sgPlayer.P.chatChannels().find((c) => /^grp:/.test(c)));
+ok(!!gch && (await pA.locator('#chatview-title').textContent()) === 'Смена-123456789012345678' && /ЧАТ СОЗДАН: ВЫ, Медик Тест, Пилот Тест/.test(await pA.locator('#chatview-list').textContent()),
+  'чат создан и открыт: «ЧАТ СОЗДАН: ВЫ, Медик Тест, Пилот Тест»');
+for (const [p, who] of [[pB, 'Медик'], [pC, 'Пилот']])
+  ok(await waitFor(() => p.evaluate((ch) => window.sgPlayer.P.chatChannels().includes(ch), gch)), who + ': свой чат Инженера появился в списке');
+await pB.evaluate((ch) => window.sgPlayer.P.sendChat(ch, 'привет смене'), gch);
+ok(await waitFor(() => pC.evaluate((ch) => window.sgPlayer.P.mine().chat.some((x) => x.ch === ch && x.text === 'привет смене'), gch)) &&
+  await waitFor(() => pA.evaluate((ch) => window.sgPlayer.P.mine().chat.some((x) => x.ch === ch && x.text === 'привет смене'), gch)),
+  'сообщение Медика в своём чате — у Пилота и Инженера, в этом чате');
+ok(await pC.evaluate(() => !window.sgPlayer.P.mine().chat.some((x) => /^acc:/.test(x.ch) && x.text === 'привет смене')),
+  'в личной переписке с Медиком его нет');
+await pA.locator('#chatview-back').click();
+ok(await pA.locator('#chat-own').count() === 0 && await pA.locator('#tab-chat .chan-grp').count() === 1, 'Т54-19 а: свой чат создан — кнопки больше нет (второй не создать)');
+ok(await pB.evaluate(() => { window.sgPlayer.P.renderChat(); return !!document.getElementById('chat-own'); }), 'у Медика кнопка «СВОЙ ЧАТ» есть — свой он ещё не создавал');
+await pM.evaluate(() => window.sgPlayer.P.console());
+await pM.locator('#console.on').waitFor();
+await pM.locator('.ctabs button', { hasText: 'ПЕРЕПИСКА' }).click();
+ok(await waitFor(async () => (await pM.locator('.clog .cl', { hasText: '[«Смена-123456789012345678»] привет смене' }).count()) === 1), 'пульт: в «ПЕРЕПИСКЕ» — сообщение с названием своего чата');
+await pM.evaluate(() => window.sgPlayer.P.closeTop());
 
 console.log('Запасной центр (П17, основа 1 (г))');
 // «телефон» с копией (как служба Android): копия набирается сама

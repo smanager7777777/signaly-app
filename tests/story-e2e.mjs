@@ -163,8 +163,14 @@ await back(pT);
 ok(await pT.locator('#tab-data .item.story', { hasText: 'Журнал смены 1' }).locator('.dot').count() === 0, 'прочитан — точки нет');
 
 // вспышка
+// П43 (Т63-5 б): звук видео — на ползунке «Текст» (на время проверки «Текст» = 9 из 12, 0,35; потом — как было)
+const volWas = await pT.evaluate(() => { const m = window.sgPlayer.P.mine(); const w = { vols: m.vols ? Object.assign({}, m.vols) : null, vol: m.vol, ear: m.ear };
+  m.ear = 'b'; window.sgPlayer.P.volSet('t', 9); return w; });
 await openItem(pT, 'Журнал смены 2');
 await pT.locator('#view.on').waitFor();
+const fv = await pT.evaluate(() => { const v = document.querySelector('#view-body .story-flash video'); return v ? v.volume : -1; });
+ok(fv === 0.35, 'П43 (Т63-5 б): звук вспышки — громкость ползунка «Текст» (0,35): ' + fv);
+await pT.evaluate((w) => { const m = window.sgPlayer.P.mine(); if (w.vols) m.vols = w.vols; else delete m.vols; m.vol = w.vol; if (w.ear) m.ear = w.ear; else delete m.ear; }, volWas);
 ok((await stat(pT)).flash && await pT.locator('#view-body .story-flash video').count() === 1 && await pT.locator('#view-body .story-main[hidden]').count() === 1 &&
   await pT.locator('#view-body .story-flash-go:not([hidden])').count() === 0, 'первое открытие — сначала видео, текст скрыт, пропустить нельзя');
 await pT.screenshot({ path: `${shots}/story-3-flash.png` });

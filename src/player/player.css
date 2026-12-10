@@ -783,3 +783,34 @@ button.co-o{cursor:pointer}
 .story-flash{display:flex;flex-direction:column;align-items:center;gap:12px}
 .story-flash video{display:block;width:100%;aspect-ratio:1 / 1;object-fit:contain;background:#000}
 .story-flash-go[hidden]{display:none}
+/* П43 (К3-г (1); 06, 829; Т64-3, Т64-4 а): «РАДИО» в СВЗ — строка и экран радио телефона */
+.item.chan.chan-radio .ic{color:var(--accent)}
+.item.chan.chan-radio.off{filter:grayscale(1);opacity:.55}
+.item.chan.chan-radio.off .cn{color:var(--dim)}
+.rdo-static{display:block;height:12px;width:60%;border-radius:2px;background:repeating-linear-gradient(90deg,#555 0 2px,#999 2px 3px,#333 3px 5px,#777 5px 6px);background-size:23px 100%;animation:rdo-hiss .35s steps(4) infinite}
+@keyframes rdo-hiss{to{background-position:23px 0}}
+#radioview .view-bar .rdo-freq{margin-left:auto;color:var(--accent)}
+.rdo-scale{position:relative;margin:14px 10px 6px;height:84px;border:1px solid var(--dim);background:var(--panel);overflow:hidden}
+.rdo-scale.lit{border-color:var(--text);box-shadow:inset 0 0 18px var(--text-15)}
+.rdo-dial{position:absolute;left:3%;top:6px;width:94%;height:70px;stroke:var(--dim);stroke-width:1.5}
+.rdo-dial text{fill:var(--dim);stroke:none;font:13px var(--font)}
+.rdo-dial text:not([text-anchor]){text-anchor:middle}
+.rdo-scale.lit .rdo-dial{stroke:var(--text)}
+.rdo-scale.lit .rdo-dial text{fill:var(--text)}
+.rdo-needle{position:absolute;top:4px;bottom:4px;width:2px;margin-left:-1px;background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.rdo-scale .rdo-needle{left:50%}
+.rdo-line{margin:4px 12px;min-height:1.4em;text-align:center;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rdo-knob{flex:1;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;min-height:180px}
+.rdo-knob i{display:block;width:min(62vw,46vh);height:min(62vw,46vh);border-radius:50%;border:3px solid var(--dim);background:radial-gradient(circle at 50% 50%,var(--panel) 0 55%,var(--bg) 56% 100%);position:relative;box-shadow:0 0 18px var(--text-15)}
+.rdo-knob i::before{content:"";position:absolute;left:50%;top:6%;width:10px;height:22%;margin-left:-5px;border-radius:5px;background:var(--text)}
+.rdo-btns{display:flex;gap:10px;padding:10px 12px 18px}
+.rdo-btns .btn{flex:1;font-size:22px;padding:14px 0}
+#rdo-power{flex:1.4;font-size:16px}
+#rdo-power.on{background:var(--text);color:#000}
+/* П43 (К3-г (2)): свой чат */
+.item.chan.chan-new .ic,.item.chan.chan-new .cn{color:var(--dim)}
+.grp-make{display:flex;flex-direction:column;gap:8px}
+.grp-make .grp-who{text-align:left}
+.grp-make .grp-who.on{background:var(--text);color:#000;border-color:var(--text)}
+.grp-make p.warn{color:var(--warn)}
+.msg.made{align-self:center;border-style:dashed;font-size:12px;color:var(--dim)}

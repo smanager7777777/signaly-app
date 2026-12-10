@@ -1838,6 +1838,11 @@
     P.game.accounts.forEach(function (a) { if (a.items.some(function (i) { return i.file === name; })) where.push('профиль ' + a.name); });
     P.game.blocks.forEach(function (b) { if (b.items.some(function (i) { return i.file === name; })) where.push(b.title); });
     if (P.game.wave && P.game.wave.music.indexOf(name) >= 0) where.push('шкала');
+    // П43: радио телефона и образец «Текста» (поля — из Twine) — не «неиспользуемые»
+    var r = P.game.radio;
+    if (r && ((r.tx || []).concat(r.jams || []).some(function (t) { return t.file === name; }) || (r.views || []).some(function (v) { return v.noise === name; }))) where.push('радио телефона');
+    if (P.game.textSample === name || (P.game.soundCheck || []).indexOf(name) >= 0) where.push('проверка звука');
+    if (!where.length && SG.usedFiles(P.game)[name]) where.push('пакет');
     return where;
   }
   function pMedia() {

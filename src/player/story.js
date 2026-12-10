@@ -146,6 +146,7 @@
     v.addEventListener('click', function () { v.pause(); v.remove(); });
     body.insertBefore(v, body.firstChild);
     P.audioTrack(v);
+    if (P.audioOut) P.audioOut(v, 't');   // П43 (Т63-5 б): звук видео — ползунок «Текст» и наушник
     v.play().catch(function () { v.muted = true; v.play().catch(function () {}); });
   }
   function tickerSync() { setTimeout(function () { if (P.tickerRefresh) P.tickerRefresh(); }, 0); }   // после pushLayer('view')
@@ -185,6 +186,7 @@
     v.addEventListener('error', function () { go.hidden = false; });
     v.addEventListener('loadedmetadata', function () { setTimeout(function () { go.hidden = false; }, Math.min(35, (v.duration || 30) + 2) * 1000); });
     setTimeout(function () { go.hidden = false; }, 35000);
+    if (P.audioOut) P.audioOut(v, 't');   // П43 (Т63-5 б): звук вспышки — ползунок «Текст»
     v.play().catch(function () { v.muted = true; v.play().catch(function () { go.hidden = false; }); });
     go.addEventListener('click', end);
     w.appendChild(v);

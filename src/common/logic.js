@@ -167,6 +167,11 @@
     // «Общие правила» игры (настройки → «Правила»; у персонажа — a.rulesText, «Личные правила»); game.rules — правила событий, не путать
     g.soundCheck = Array.isArray(g.soundCheck) ? g.soundCheck.slice(0, 9).map(function (f) { return String(f || ''); }) : [];
     g.rulesText = String(g.rulesText || '');
+    // П43 (Т63-2 б; П-127): образец ползунка «Текст» — одна запись media/app (как элемент soundCheck); пусто — числа
+    if (g.textSample) g.textSample = String(g.textSample); else delete g.textSample;
+    // П43 (06, 829; П-128; контракт — Twine «Терминал-06»): радио телефона — виды с эфиром, передачи, помехи (файлы — mp3)
+    g.radio = radioNorm(g.radio);
+    if (!g.radio) delete g.radio;
     g.photo = Object.assign({ tint: '#33ff66', pixel: 3, grain: true, scan: true, stamp: true, stampText: 'КАМЕРА 01', mono: true }, g.photo || {});
     g.texts = Object.assign(clone(DEFAULT_TEXTS), g.texts || {});
     g.chat = Object.assign(clone(DEFAULT_CHAT), g.chat || {});
@@ -2109,6 +2114,26 @@
     });
   }
 
+  function radioNorm(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.views)) return null;
+    function num(x, d, lo, hi) { x = +x; return isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; }
+    var views = r.views.filter(function (v) { return v && typeof v === 'object' && v.name; }).map(function (v, i) {
+      return { name: String(v.name), level: Math.max(1, Math.floor(+v.level || i + 1)), type: String(v.type || 'fixed'), noise: String(v.noise || ''),
+        noiseVolume: num(v.noiseVolume, 60, 0, 100), noiseRanges: v.noiseRanges == null ? '88-108' : String(v.noiseRanges),
+        jamsMin: Math.round(num(v.jamsMin, 4, 0, 50)), jamsMax: Math.round(num(v.jamsMax, 5, 0, 50)), incoming: v.incoming == null ? 'ВХОДЯЩАЯ ПЕРЕДАЧА' : String(v.incoming) };
+    });
+    if (!views.length) return null;
+    function track(t) {
+      var o = { id: String(t.id), name: String(t.name || ''), file: String(t.file || ''), gain: num(t.gain, 100, 0, 100), width: num(t.width, 1, 0.1, 20) };
+      if (t.view != null) o.view = String(t.view);
+      if (t.text != null) o.text = String(t.text);
+      if (t.only) o.only = true;
+      return o;
+    }
+    function list(l) { return (Array.isArray(l) ? l : []).filter(function (t) { return t && typeof t === 'object' && t.id && t.file; }).map(track); }
+    return { views: views, tx: list(r.tx), jams: list(r.jams) };
+  }
+
   function usedFiles(game) {
     var used = {};
     game.accounts.concat(game.blocks).forEach(function (o) {
@@ -2119,6 +2144,11 @@
     storyVoices(game.story).forEach(function (f) { used[f] = true; });   // П34: все записи голосового напоминания (П38: общие не играют, но файлы держим до «Раздать главам»)
     (game.chapters || []).forEach(function (c) { storyVoices(c).forEach(function (f) { used[f] = true; }); });   // П35: и у глав
     (game.notices || []).forEach(function (n) { ['img', 'video', 'mp3'].forEach(function (k) { if (n[k]) used[n[k]] = true; }); });
+    // П43: голос проверки звука, образец «Текста», радио телефона
+    (game.soundCheck || []).forEach(function (f) { if (f) used[f] = true; });
+    if (game.textSample) used[game.textSample] = true;
+    var r = game.radio;
+    if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
     return used;
   }
 

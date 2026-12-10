@@ -1,0 +1,250 @@
+/* СИГНАЛЫ — «РАДИО» первой строкой СВЗ (П43, К3-г (1); 06, 829; П-128): урезанное радио телефона.
+   Ловит то же, что может поймать шкала радио терминала, — без захвата, реверса и SSTV. Пакет — game.radio (собирает Twine:
+   виды с эфиром {name, level, noise, noiseVolume, noiseRanges, jamsMin, jamsMax, incoming}, передачи tx {id, name, file, gain,
+   width, text, only}, помехи jams {id, view, …}; файлы — только mp3). Сеть — ключ состояния центра «radio» (пишет терминал):
+   {level, view, tx: [id…], jams: [id…]}: level 0 или нет ключа — «НЕТ СИГНАЛА», строка серая и не открывается (Т64-4 а);
+   tx — весь пул доступных передач (не экран терминала, Т64-2); jams — помехи, которые могут выпасть на шкале вида.
+   Частот нет — телефон расставляет точки сам при каждом входе (06, 680): закрыл — замолкает, вошёл — новый набор (Т64-У1).
+   Слышимость и белый шум — как у шкалы терминала (движок 37: airNear, airNoiseAt, airTick). Вид (Т64-3): шкала вверху на
+   всю ширину, посередине ручка-крутилка (оборот — 1/10 шкалы, 2 МГц), внизу «−», «ВКЛ/ВЫКЛ», «+» (шаг 0,1 МГц).
+   Звук — ползунок «Текст» и выбранный наушник (Т64-У3). */
+(function () {
+  'use strict';
+  var P = window.SGP, SG = window.SG, Net = window.SGNet, $ = P.$;
+  var LO = 880, HI = 1080, TURN = 20;   // десятые доли МГц: 88,0…108,0; полный оборот ручки — 2 МГц
+
+  function R() { var r = P.game && P.game.radio; return r && Array.isArray(r.views) && r.views.length ? r : null; }
+  /* Что пришло от терминала: уровень ремонта, вид, пул передач и помех (только те, что есть в пакете). */
+  function net() {
+    var r = R(), v = Net.state && Net.state.radio;
+    if (!r || !v || typeof v !== 'object' || !(+v.level >= 1)) return { level: 0, view: null, tx: [], jams: [] };
+    var view = r.views.filter(function (x) { return x.name === v.view; })[0] || r.views[Math.min(r.views.length, Math.floor(+v.level)) - 1] || null;
+    function pick(list, ids) { ids = Array.isArray(ids) ? ids : []; return (list || []).filter(function (t) { return ids.indexOf(t.id) >= 0 && t.file && P.mediaUrl(t.file); }); }
+    return { level: Math.floor(+v.level), view: view, tx: pick(r.tx, v.tx), jams: pick(r.jams, v.jams) };
+  }
+  P.radioLevel = function () { return net().level; };
+
+  /* ---------- строка в СВЗ (chat.js зовёт при каждой перерисовке списка) ---------- */
+  P.radioRow = function () {
+    if (!R()) return null;
+    var lv = net().level;
+    var el = document.createElement('button');
+    el.className = 'item chan chan-radio' + (lv ? '' : ' off');
+    el.setAttribute('data-ch', 'radio');
+    el.innerHTML = '<span class="ic">⌁</span><span class="t"><span class="cn">РАДИО</span><span class="lm"></span></span>';
+    var lm = el.querySelector('.lm');
+    if (lv) lm.textContent = pendingText(net()) || 'ЭФИР';
+    else if (P.state.secLook === 'classic') lm.textContent = 'НЕТ СИГНАЛА';
+    else { lm.className = 'lm rdo-static'; lm.setAttribute('aria-label', 'НЕТ СИГНАЛА'); }   // Т64-4 а: в виде «иконки» — серая плашка с помехами
+    el.addEventListener('click', function () {
+      if (!net().level) { P.sound('err'); return; }
+      openRadio();
+    });
+    return el;
+  };
+  function pendingText(n) {
+    var own = n.tx.filter(function (t) { return !t.only && t.text; })[0];
+    if (!n.tx.some(function (t) { return !t.only; })) return '';
+    return '◉ ' + (own ? own.text : (n.view && n.view.incoming) || 'ВХОДЯЩАЯ ПЕРЕДАЧА');
+  }
+
+  /* ---------- экран радио ---------- */
+  var rd = null;   // {f, on, pts: [{id, kind, t, c, w, base, a, g}], noise: {a, g}, timer, lastJams}
+  var lastJams = [];
+  function st() { return P.mine(); }
+  function ranges(s) {
+    var out = [], re = /(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)/g, m;
+    while ((m = re.exec(String(s == null ? '88-108' : s)))) { var a = +m[1].replace(',', '.'), b = +m[2].replace(',', '.'); if (b > a) out.push([a * 10, b * 10]); }
+    return out;
+  }
+  function spot(taken) {
+    var best = 0;
+    for (var n = 0; n < 200; n++) {
+      var c = 885 + Math.floor(Math.random() * 191);
+      best = c;
+      if (taken.every(function (x) { return Math.abs(x - c) >= 6; })) break;
+    }
+    taken.push(best);
+    return best;
+  }
+  function point(kind, t) { return { id: t.id, kind: kind, t: t, c: spot(rd.taken), w: Math.max(1, (+t.width || 1) * 10), base: Math.max(0, Math.min(100, +t.gain || 100)) / 100 }; }
+  /* Вход: все передачи пула и от jamsMin до jamsMax помех — сначала те, что не выпадали в прошлый раз (06, 680). */
+  function layout(n) {
+    rd.taken = [];
+    rd.pts = n.tx.map(function (t) { return point('tx', t); });
+    var v = n.view || {}, lo = Math.max(0, Math.min(+v.jamsMin || 0, +v.jamsMax || 0)), hi = Math.max(+v.jamsMin || 0, +v.jamsMax || 0);
+    var want = lo + Math.floor(Math.random() * (hi - lo + 1));
+    var fresh = n.jams.filter(function (j) { return lastJams.indexOf(j.id) < 0; }), old = n.jams.filter(function (j) { return lastJams.indexOf(j.id) >= 0; });
+    var picked = [];
+    function take(l) { return l.splice(Math.floor(Math.random() * l.length), 1)[0]; }
+    while (picked.length < want && fresh.length) picked.push(take(fresh));
+    while (picked.length < want && old.length) picked.push(take(old));
+    picked.forEach(function (j) { rd.pts.push(point('jam', j)); });
+    lastJams = picked.map(function (j) { return j.id; });
+  }
+  /* Пул поменялся (терминал поймал передачу или открылась новая): ушедшие замолкают, новые встают на свободное место. */
+  function sync() {
+    var n = net();
+    if (!n.level) { P.closeTop(); return; }
+    rd.view = n.view;
+    rd.pts = rd.pts.filter(function (p) {
+      if (p.kind !== 'tx' || n.tx.some(function (t) { return t.id === p.id; })) return true;
+      mute(p); rd.taken = rd.taken.filter(function (c) { return c !== p.c; });
+      return false;
+    });
+    n.tx.forEach(function (t) { if (!rd.pts.some(function (p) { return p.kind === 'tx' && p.id === t.id; })) rd.pts.push(point('tx', t)); });
+    rd.text = pendingText(n);
+  }
+  var ctx = null;
+  function ac() {
+    if (window.SG_STAND && window.SG_STAND.mute) return null;
+    if (!ctx) { var A = window.AudioContext || window.webkitAudioContext; if (!A) return null; try { ctx = new A(); } catch (e) { return null; } }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function voice(o, file) {
+    if (o.a) return o;
+    var u = P.mediaUrl(file), c = ac();
+    if (!u || !c) return o;
+    try {
+      var a = new Audio(u);
+      a.loop = true; a.preload = 'auto';
+      var g = c.createGain();
+      g.gain.value = 0;
+      c.createMediaElementSource(a).connect(g);
+      g.connect(P.audioDest ? P.audioDest(c, 't') : c.destination);   // Т64-У3: ползунок «Текст» и наушник
+      a.play().catch(function () {});
+      o.a = a; o.g = g;
+    } catch (e) { /* без звука */ }
+    return o;
+  }
+  function mute(o) { if (o && o.a) { try { o.a.pause(); o.g.disconnect(); } catch (e) { /* уже */ } o.a = null; o.g = null; } }
+  function near(p, f) { return Math.max(0, 1 - Math.abs(f - p.c) / p.w); }
+  function noiseAt(view, f) {
+    var k = 0;
+    ranges(view && view.noiseRanges).forEach(function (r) { var out = f < r[0] ? r[0] - f : f > r[1] ? f - r[1] : 0; k = Math.max(k, 1 - out / 3); });
+    return k;
+  }
+  /* Громкости — каждые 0,1 с, как airTick терминала: точно на точке (±0,1 МГц) — только она; иначе ближайшая — по
+     слышимости, остальные — с остатком; белый шум — в своих диапазонах, тише рядом с точкой, на точке — нет. */
+  function mix() {
+    if (!rd) return;
+    var f = rd.f, top = null, best = 0, exact = null;
+    rd.vols = {};
+    rd.pts.forEach(function (p) {
+      var k = near(p, f);
+      if (k > best) { best = k; top = p; }
+      if (Math.abs(f - p.c) <= 1 && (!exact || Math.abs(f - p.c) < Math.abs(f - exact.c))) exact = p;
+    });
+    rd.pts.forEach(function (p) {
+      var k = near(p, f), v = !rd.on ? 0 : exact ? (p === exact ? 1 : 0) : p === top ? k : k * (1 - best);
+      v = Math.max(0, Math.min(1, p.base * v));
+      rd.vols[p.id] = Math.round(v * 1000) / 1000;
+      if (v > 0) voice(p, p.t.file);
+      if (p.g) p.g.gain.value = v;
+    });
+    var view = rd.view || {}, nv = !rd.on || exact || !view.noise ? 0 : Math.max(0, Math.min(1, (+view.noiseVolume || 0) / 100 * noiseAt(view, f) * (1 - best)));
+    rd.noiseVol = Math.round(nv * 1000) / 1000;
+    if (nv > 0 && view.noise) voice(rd.noise, view.noise);
+    if (rd.noise.g) rd.noise.g.gain.value = nv;
+    rd.exact = exact ? exact.id : '';
+  }
+  function tick() {
+    if (!rd) return;
+    if (!$('radioview').classList.contains('on')) { stop(); return; }
+    sync();
+    if (!rd) return;
+    mix();
+    draw();
+  }
+  function stop() {
+    if (!rd) return;
+    clearInterval(rd.timer);
+    rd.pts.forEach(mute);
+    mute(rd.noise);
+    rd = null;
+  }
+
+  /* ---------- вид ---------- */
+  function tune(f10) {
+    rd.f = Math.max(LO, Math.min(HI, Math.round(f10)));
+    st().radioF = rd.f;
+    P.saveSoon();
+    mix();
+    draw();
+  }
+  function x(f) { return (f - LO) / (HI - LO) * 100; }
+  function dial() {
+    var s = '<svg class="rdo-dial" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true">';
+    for (var f = LO; f <= HI; f += 5) {
+      var big = f % 20 === 0, px = x(f) * 4;
+      s += '<line x1="' + px + '" x2="' + px + '" y1="' + (big ? 30 : 40) + '" y2="54"/>';
+      if (big) s += '<text x="' + px + '" y="22"' + (f === LO ? ' text-anchor="start"' : f === HI ? ' text-anchor="end"' : '') + '>' + f / 10 + '</text>';
+    }
+    return s + '</svg><div class="rdo-needle"></div>';
+  }
+  function draw() {
+    if (!rd) return;
+    var box = $('radioview');
+    box.querySelector('.rdo-needle').style.left = (3 + x(rd.f) * 0.94) + '%';   // шкала — 94 % ширины с отступом 3 %
+    box.querySelector('.rdo-freq').textContent = (rd.f / 10).toFixed(1) + ' МГц';
+    box.querySelector('.rdo-scale').classList.toggle('lit', rd.on);
+    var pw = $('rdo-power');
+    pw.textContent = rd.on ? 'ВЫКЛ' : 'ВКЛ';
+    pw.classList.toggle('on', rd.on);
+    var text = !rd.on ? 'ВЫКЛЮЧЕНО' : rd.text || '◉ ПОИСК';
+    var mq = box.querySelector('.rdo-line');
+    if (mq.textContent !== text) mq.textContent = text;
+    var k = box.querySelector('.rdo-knob i');
+    k.style.transform = 'rotate(' + ((rd.f - LO) / TURN * 360) % 360 + 'deg)';
+  }
+  function openRadio() {
+    stop();
+    var n = net(), m = st();
+    rd = { f: m.radioF >= LO && m.radioF <= HI ? m.radioF : 980, on: false, pts: [], taken: [], noise: {}, vols: {}, view: n.view, text: pendingText(n) };
+    layout(n);
+    ac();   // нажатие — разрешение звука
+    P.pushLayer('radioview', stop);
+    mix();
+    draw();
+    rd.timer = setInterval(tick, 100);
+    P.sound('key');
+  }
+  P.openRadio = openRadio;
+
+  /* Ручка: угол пальца вокруг центра; полный оборот — 2 МГц (Т64-3). */
+  (function () {
+    var knob = document.querySelector('#radioview .rdo-knob'), last = null, acc = 0;
+    function ang(e) { var r = knob.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; }
+    knob.addEventListener('pointerdown', function (e) {
+      if (!rd) return;
+      last = ang(e); acc = 0;
+      try { knob.setPointerCapture(e.pointerId); } catch (x) { /* как есть */ }
+      e.preventDefault();
+    });
+    knob.addEventListener('pointermove', function (e) {
+      if (last == null || !rd) return;
+      var a = ang(e), d = a - last;
+      if (d > 180) d -= 360; else if (d < -180) d += 360;
+      last = a; acc += d;
+      var steps = Math.trunc(acc / (360 / TURN));
+      if (steps) { acc -= steps * 360 / TURN; tune(rd.f + steps); }
+    });
+    ['pointerup', 'pointercancel'].forEach(function (k) { knob.addEventListener(k, function () { last = null; }); });
+  })();
+  $('rdo-minus').addEventListener('click', function () { if (rd) { tune(rd.f - 1); P.sound('key'); } });
+  $('rdo-plus').addEventListener('click', function () { if (rd) { tune(rd.f + 1); P.sound('key'); } });
+  $('rdo-power').addEventListener('click', function () { if (!rd) return; rd.on = !rd.on; ac(); mix(); draw(); P.sound('key'); });
+  $('radioview-back').addEventListener('click', function () { P.closeTop(); });
+  document.querySelector('#radioview .rdo-scale').insertAdjacentHTML('afterbegin', dial());
+
+  /* Состояние — для проверок. */
+  P.radioStat = function () {
+    var n = net();
+    return { level: n.level, view: n.view ? n.view.name : '', open: !!rd, on: !!(rd && rd.on), f: rd ? rd.f : 0, exact: rd ? rd.exact : '',
+      pts: rd ? rd.pts.map(function (p) { return { id: p.id, kind: p.kind, c: p.c, w: p.w }; }) : [], vols: rd ? rd.vols : {}, noise: rd ? rd.noiseVol : 0,
+      text: rd ? $('radioview').querySelector('.rdo-line').textContent : '' };
+  };
+  P.radioTune = function (f10) { if (rd) tune(f10); };
+  Net.on('state', function (k) { if ((k === 'radio' || k === '*') && P.acc() && P.renderChat) P.renderChat(); });
+})();

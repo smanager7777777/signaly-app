@@ -17,9 +17,21 @@
     return { acc: f.acc, name: f.name };
   }
   function own(o) { var f = o.from || {}, w = ident(o); return !!me() && (w.acc === me() || (!w.acc && f.acc === me() && f.role !== 'master') || (w.anon && w.real === me())); }
+  /* П43 (К3-г (2); Т54-19 а, Т54-20 а, Т63-7 а, Т63-8 б): свой чат — один на игрока, создаётся один раз: название (до 24 знаков)
+     и участники (от трёх с создателем, любые со «Связью») — при создании, потом не меняются; при смене главы остаётся.
+     Канал «grp:<id>»; каждое сообщение несёт body.grp = {id, name, m: [id аккаунтов]}, адресаты — участники, кроме себя:
+     телефон узнаёт чат по любому сообщению (первое — «создан», made). Старые телефоны видят его как личную переписку. */
+  function grpOf(b) {
+    var g = b && b.grp;
+    if (!g || typeof g !== 'object' || !g.id || !Array.isArray(g.m)) return null;
+    return { id: String(g.id).slice(0, 40), name: String(g.name || '').slice(0, 24), m: g.m.map(String).slice(0, 30), by: String(g.by || '') };
+  }
+  function groups() { var m = P.mine(); if (!m.groups || typeof m.groups !== 'object') m.groups = {}; return m.groups; }
   function chanOf(o) {
     var w = ident(o);
     if (w.sys) return 'sys';
+    var gr = grpOf(o.body);
+    if (gr && me() && gr.m.indexOf(me()) >= 0) return 'grp:' + gr.id;
     if ((o.to || []).indexOf('all') >= 0) return 'all';
     if (!own(o)) return w.anon ? 'anon' : w.acc ? 'acc:' + w.acc : 'all';
     var t = (o.to || []).filter(function (x) { return /^acc:/.test(x); })[0];
@@ -32,11 +44,12 @@
     if (o.id && m.chat.some(function (x) { return x.id === o.id; })) {
       m.chat.forEach(function (x) { if (x.id === o.id) { x.seq = o.seq || x.seq; x.wait = false; x.later = 0; } });
     } else {
-      var w = ident(o);
+      var w = ident(o), gr = grpOf(b);
+      if (gr && gr.m.indexOf(me()) >= 0 && !groups()[gr.id]) groups()[gr.id] = { name: gr.name, m: gr.m, by: gr.by, at: o.at ? o.at - Net.offset : Date.now() };
       m.chat.push({ id: o.id, seq: o.seq || 0, at: o.at ? o.at - Net.offset : Date.now(), ch: chanOf(o), own: own(o),
         from: { acc: w.acc || null, name: w.anon ? '' : w.name || '', anon: !!w.anon, role: (o.from || {}).role },
         text: o.kind === 'notify' ? [b.title, b.text].filter(Boolean).join('\n') : b.text || '', photo: b.photo || '', voice: !!b.voice, color: SG.hexOk(b.color), wait: !!o.wait, later: o.later || 0,
-        enc: o.kind === 'chat' && !b.sys && decodeSec() > 0 });   // глава с «расшифровкой» (П-56)
+        enc: o.kind === 'chat' && !b.sys && !b.made && decodeSec() > 0, made: !!(gr && b.made) });   // глава с «расшифровкой» (П-56)
       if (m.chat.length > 400) m.chat.splice(0, m.chat.length - 400);
     }
     P.saveSoon();
@@ -85,6 +98,8 @@
     var m = P.mine(), list = ['sys', 'all'];
     if (C().masterContact || m.chat.some(function (x) { return x.ch === 'acc:' + BOSS; })) list.push('acc:' + BOSS);
     contacts().forEach(function (a) { list.push('acc:' + a.id); });
+    var gs = groups();
+    Object.keys(gs).sort(function (a, b) { return (gs[a].at || 0) - (gs[b].at || 0); }).forEach(function (id) { if (gs[id].m.indexOf(me()) >= 0) list.push('grp:' + id); });
     m.chat.forEach(function (x) { if (list.indexOf(x.ch) < 0 && x.ch !== 'acc:' + me()) list.push(x.ch); });
     if (P.state.chatOrder === 'last') {
       var lastAt = {};
@@ -94,12 +109,63 @@
     }
     return list;
   }
+  function nameOf(id) { if (id === me()) return 'ВЫ'; var a = SG.byId(P.game.accounts, id); return a ? a.name : '?'; }
+  function madeText(x) {
+    var gr = groups()[x.ch.slice(4)];
+    return 'ЧАТ СОЗДАН' + (gr ? ': ' + gr.m.map(nameOf).join(', ') : '');
+  }
+  /* Кнопка «СВОЙ ЧАТ» — пока игрок своего не создал, есть сеть и хотя бы два контакта со «Связью». */
+  function canMake() {
+    var gs = groups(), mine = Object.keys(gs).some(function (id) { return gs[id].by === me(); });
+    return !mine && !!Net.url && contacts().length >= 2;
+  }
+  function makeChat() {
+    if (!canMake()) return;
+    var box = document.createElement('div'), pick = {};
+    box.className = 'grp-make';
+    var hint = document.createElement('p');
+    hint.textContent = 'Название и участники потом не меняются. Участников — не меньше двух, кроме вас.';
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.maxLength = 24; inp.className = 'cin'; inp.id = 'grp-name'; inp.placeholder = 'НАЗВАНИЕ (до 24 знаков)';
+    box.appendChild(hint);
+    box.appendChild(inp);
+    if (P.kbdMode() !== 'sys') P.attachKbd(inp, inp, { open: false });
+    contacts().forEach(function (a) {
+      var b = document.createElement('button');
+      b.className = 'btn dim grp-who';
+      b.setAttribute('data-acc', a.id);
+      b.textContent = a.name + (a.profession ? ' · ' + a.profession : '');
+      b.addEventListener('click', function () { pick[a.id] = !pick[a.id]; b.classList.toggle('on', !!pick[a.id]); P.sound('key'); });
+      box.appendChild(b);
+    });
+    P.dialog({ title: 'СВОЙ ЧАТ', html: box, buttons: [
+      { label: 'Создать', keep: true, fn: function () {
+        var name = inp.value.trim().slice(0, 24), who = Object.keys(pick).filter(function (k) { return pick[k]; });
+        if (!name || who.length < 2) { hint.textContent = !name ? 'Введите название.' : 'Выберите не меньше двух участников.'; hint.className = 'warn'; P.sound('err'); return; }
+        P.closeTop();
+        setTimeout(function () { confirmMake(name, who); }, 30);
+      } },
+      { label: 'Отмена', cls: 'dim' }] });
+  }
+  function confirmMake(name, who) {
+    P.dialog({ title: 'СОЗДАТЬ «' + name + '»?', text: 'Участники: ' + [me()].concat(who).map(nameOf).join(', ') + '.\nПотом ни название, ни участников изменить нельзя.', buttons: [
+      { label: 'Создать', fn: function () {
+        if (!canMake()) return;
+        var id = SG.uid('g'), gm = [me()].concat(who);
+        groups()[id] = { name: name, m: gm, by: me(), at: Date.now() };
+        P.save();
+        if (sendChat('grp:' + id, '', '', { made: true })) openChan('grp:' + id);
+        else render();
+      } },
+      { label: 'Отмена', cls: 'dim' }] });
+  }
   P.chatChannels = function () { return P.acc() ? channels() : []; };
   function chanName(ch) {
     if (ch === 'all') return 'ОБЩИЙ КАНАЛ';
     if (ch === 'sys') return 'СИСТЕМА';
     if (ch === 'anon') return (C().anon || 'НЕИЗВЕСТНЫЙ').toUpperCase();
     if (ch === 'acc:' + BOSS) return C().master + (C().masterProf ? ' · ' + C().masterProf : '');
+    if (/^grp:/.test(ch)) { var gr = groups()[ch.slice(4)]; return gr ? gr.name || 'СВОЙ ЧАТ' : 'СВОЙ ЧАТ'; }
     var a = SG.byId(P.game.accounts, ch.slice(4));
     if (a) return a.name + (a.profession ? ' · ' + a.profession : '');
     var last = P.mine().chat.filter(function (x) { return x.ch === ch && x.from.name; }).slice(-1)[0];
@@ -114,6 +180,8 @@
     if (!box || !P.acc()) return;
     var m = P.mine();
     box.innerHTML = '<p class="tab-title">СВЯЗЬ</p>';
+    var rr = P.radioRow ? P.radioRow() : null;   // П43 (К3-г (1); Т44-2 в): «РАДИО» — первой строкой
+    if (rr) box.appendChild(rr);
     if (!Net.url) {
       var w = document.createElement('p');
       w.className = 'hint center-t';
@@ -126,13 +194,22 @@
       var n = unread(ch);
       var el = document.createElement('button');
       el.className = 'item chan';
-      el.innerHTML = '<span class="ic">' + (ch === 'sys' ? '◆' : ch === 'all' ? '≋' : ch === 'anon' ? '?' : '◉') + '</span><span class="t"><span class="cn"></span><span class="lm"></span></span>' +
+      el.innerHTML = '<span class="ic">' + (ch === 'sys' ? '◆' : ch === 'all' ? '≋' : ch === 'anon' ? '?' : /^grp:/.test(ch) ? '⊕' : '◉') + '</span><span class="t"><span class="cn"></span><span class="lm"></span></span>' +
         (n ? '<span class="new">' + n + '</span>' : '');
       el.querySelector('.cn').textContent = chanName(ch);
-      el.querySelector('.lm').textContent = last ? (last.photo ? '[снимок]' : last.enc && !last.dec ? bits(last.text, 0, last.id) : SG.jam(last.text, P.jamLevel(), last.seq || last.at)).slice(0, 60) : '';
+      if (/^grp:/.test(ch)) el.classList.add('chan-grp');
+      el.querySelector('.lm').textContent = last && last.made ? madeText(last) : last ? (last.photo ? '[снимок]' : last.enc && !last.dec ? bits(last.text, 0, last.id) : SG.jam(last.text, P.jamLevel(), last.seq || last.at)).slice(0, 60) : '';
       el.addEventListener('click', function () { openChan(ch); });
       box.appendChild(el);
     });
+    if (canMake()) {
+      var nb = document.createElement('button');
+      nb.id = 'chat-own';
+      nb.className = 'item chan chan-new';
+      nb.innerHTML = '<span class="ic">+</span><span class="t"><span class="cn">СВОЙ ЧАТ</span><span class="lm">один на игрока · создаётся один раз</span></span>';
+      nb.addEventListener('click', makeChat);
+      box.appendChild(nb);
+    }
     var tab = document.querySelector('#tabs button[data-tab=chat]');
     var total = chs.reduce(function (s, ch) { return s + unread(ch); }, 0);
     tab.dataset.n = total || '';
@@ -235,6 +312,7 @@
     m.chat.filter(function (x) { return x.ch === open; }).forEach(function (x) {
       var d = document.createElement('div');
       var mineX = isOwn(x);
+      if (x.made) { d.className = 'msg sys made'; d.innerHTML = '<div class="mt"></div>'; d.querySelector('.mt').textContent = madeText(x); list.appendChild(d); return; }
       d.className = 'msg' + (mineX ? ' own' : '') + (x.ch === 'sys' ? ' sys' : '');
       var who = mineX ? 'ВЫ' + (x.from.anon ? ' (АНОНИМНО)' : '') : x.from.anon ? (C().anon || 'НЕИЗВЕСТНЫЙ').toUpperCase() :
         (x.from.name || (x.from.role === 'master' ? C().master : '?'));
@@ -321,6 +399,13 @@
     if (!Net.url) { P.dialog({ title: P.game.texts.offline, warn: true, text: 'Телефон не подключён к сети.' }); return false; }
     var to = ch === 'all' ? ['all'] : [ch];
     var body = { text: text || '' };
+    if (/^grp:/.test(ch)) {
+      var gr = groups()[ch.slice(4)];
+      if (!gr) return false;
+      to = gr.m.filter(function (id) { return id !== me(); }).map(function (id) { return 'acc:' + id; });
+      body.grp = { id: ch.slice(4), name: gr.name, m: gr.m, by: gr.by };
+      if (o.made) body.made = true;
+    }
     if (photo) body.photo = photo;
     if (o.anon) body.anon = true;
     if (o.voice) body.voice = true;   // П40 (06, 179, 248): набрано голосом — у читающих сворачивается до «голос»

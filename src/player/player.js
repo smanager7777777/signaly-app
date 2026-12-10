@@ -585,7 +585,7 @@
         v.src = urls[it.file];
         v.setAttribute('playsinline', '');
         v.preload = 'metadata';
-        if (it.autoplay) { v.autoplay = true; v.addEventListener('canplay', function () { v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); }, { once: true }); }
+        if (it.autoplay) { v.autoplay = true; v.addEventListener('canplay', function () { if (P.audioOut) P.audioOut(v, 't'); v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); }, { once: true }); }
         v.addEventListener('dblclick', function () { if (v.requestFullscreen) v.requestFullscreen().catch(function () {}); });
         var fs = document.createElement('button');
         fs.className = 'btn dim small';
@@ -621,7 +621,7 @@
       btn.textContent = v.paused ? '▶' : '❚❚';
     }
     function toggle() {
-      if (v.paused) { audios.forEach(function (o) { if (o !== v) o.pause(); }); v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); } else v.pause();
+      if (v.paused) { audios.forEach(function (o) { if (o !== v) o.pause(); }); if (P.audioOut) P.audioOut(v, 't'); v.play().catch(function () { v.muted = true; v.play().catch(function () {}); }); } else v.pause();
     }
     ['timeupdate', 'loadedmetadata', 'play', 'pause', 'ended'].forEach(function (e) { v.addEventListener(e, upd); });
     btn.addEventListener('click', toggle);
