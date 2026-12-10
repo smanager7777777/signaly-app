@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, mkdtempSync, rmSy
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
@@ -129,6 +130,16 @@ function markPassed(tree, set) {
   writeFileSync(stampFile(), JSON.stringify({ tree, passed, at: new Date().toISOString() }, null, 1));
 }
 
+/* Ф-27 а (П39): встроенного браузера Playwright нет, а системный Chrome есть — наборы идут через обёртку tools/pw-chrome.cjs
+   (--no-sandbox, пустой ответ на favicon). SG_PW — свой путь вместо «playwright». */
+export const PW = process.env.SG_PW || (() => {
+  try {
+    const exe = createRequire(import.meta.url)('playwright').chromium.executablePath();
+    if (existsSync(exe) || !existsSync(process.env.SG_CHROME || '/usr/bin/google-chrome')) return 'playwright';
+  } catch (e) { /* playwright не установлен — пусть набор сам скажет */ return 'playwright'; }
+  return join(root, 'tools', 'pw-chrome.cjs');
+})();
+
 function cleanPorts() { spawnSync('sh', ['-c', "pkill -f ru.signaly.net.SgCenter; pkill -f 'http.server 876'; sleep 1"]); }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -153,7 +164,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       process.exit(3);
     }
     if (SETS[s].net) cleanPorts();
-    const cmd = SETS[s].cmd.replace('SHOTS', shots), log = '/tmp/sg-' + s + '.log';
+    const cmd = SETS[s].cmd.replace('SHOTS', shots).replace(' playwright', ' ' + PW), log = '/tmp/sg-' + s + '.log';
     const t0 = Date.now();
     const r = spawnSync('sh', ['-c', cmd + ' > ' + log + ' 2>&1'], { cwd: root });
     const sec = Math.round((Date.now() - t0) / 1000);
