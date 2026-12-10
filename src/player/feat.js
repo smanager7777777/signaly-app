@@ -26,7 +26,7 @@
     o.start(t); o.stop(t + dur + 0.02);
   }
   P.sounds = function () { var g = P.game; return !!(g && g.sounds && !(P.state && P.state.mute)); };
-  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err' }, own = null;   // scan без своего — тихо (дальше и так звук ответа)
+  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok' }, own = null;   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
   P.sound = function (kind) {
     // П32 (06, 185): первое чтение сюжетного файла — прочие звуки вибрацией
     if (kind !== 'key' && P.storyQuiet && P.storyQuiet()) { if (navigator.vibrate) navigator.vibrate(60); return; }
@@ -64,7 +64,8 @@
   /* ---------- уведомления (Е) ---------- */
   P.notice = function (title, text, o) {
     if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
-    P.sound('note');
+    var snd = o && typeof o.sound === 'string' ? o.sound : 'note';   // П38 (Т49-6 б): своё событие звука окна ('remind'); '' — без звука
+    if (snd) P.sound(snd);
     var jam = P.jamLevel();
     var seed = o && o.seq ? o.seq : Date.now();
     P.dialog({ title: SG.jam(P.fillVars(title) || 'СООБЩЕНИЕ', jam, seed + 't'), cls: 'notice', text: SG.jam(P.fillVars(text || ''), jam, seed),

@@ -72,7 +72,9 @@
      на все непрочитанные; записи голосового — remind2Mp3 (первая) и remind2More (ещё), порядок remind2Pick: 'seq' — по очереди
      (одна очередь на телефон), 'random' — случайно.
      П35 (Т50-2 в): remindEveryText — текст повторного окна (пусто — remind1Text). Т50-5 б: у главы свои записи голосового
-     (chapter.remind2Mp3 + remind2More, порядок remind2Pick: '' — как у игры); своих нет — общие (storyVoicesAt). */
+     (chapter.remind2Mp3 + remind2More, порядок remind2Pick: '' — как у игры).
+     П38 (Т51-5 — П-114): своих у главы нет — второе напоминание без голоса; общие записи игры (story.remind2Mp3, remind2More)
+     приложение не играет и в «Проверке» не проверяет — их раздаёт главам кнопка Twine «Раздать главам» (twine2/10). */
   var DEFAULT_STORY = { remind1: 10, remind1Text: 'У вас непрочитанный файл', remind2: 20, remind2Text: 'Откройте непрочитанный файл',
     remind2Mp3: '', remind2More: [], remind2Pick: 'seq', remindEvery: 15, remindEveryText: '',
     remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10 };   // П33 (06, 592): тишина ≤ quietMin мин на файл
@@ -86,13 +88,13 @@
     });
     return out;
   }
-  /* П35 (Т50-5 б): записи голосового напоминания для главы — свои у главы (если есть), иначе общие игры; порядок — у главы
-     (remind2Pick 'seq' / 'random'; '' — как у игры). Очередь «по очереди» — одна на телефон через всю игру (Т50-4 а). */
+  /* П35 (Т50-5 б): записи голосового напоминания для главы; порядок — у главы (remind2Pick 'seq' / 'random'; '' — как у игры).
+     Очередь «по очереди» — одна на телефон через всю игру (Т50-4 а). П38 (Т51-5): своих у главы нет — список пуст (без голоса),
+     общие записи игры не подтягиваются. */
   function storyVoicesAt(game, chapter) {
     var s = (game && game.story) || DEFAULT_STORY, gp = s.remind2Pick === 'random' ? 'random' : 'seq';
     var c = game && Array.isArray(game.chapters) ? game.chapters[(+chapter || 1) - 1] : null, own = storyVoices(c);
-    if (own.length) return { list: own, pick: c.remind2Pick === 'random' || c.remind2Pick === 'seq' ? c.remind2Pick : gp, chapter: true };
-    return { list: storyVoices(s), pick: gp, chapter: false };
+    return { list: own, pick: own.length && (c.remind2Pick === 'random' || c.remind2Pick === 'seq') ? c.remind2Pick : gp, chapter: own.length > 0 };
   }
   /* П35 (Т50-2 в): текст повторного окна-напоминания — свой или, если пусто, текст первого. */
   function storyEveryText(s) {
@@ -801,9 +803,11 @@
      вариант; stages — этапов; random — пары случайно (иначе по порядку); stageSec / totalSec — время на этап / на всю игру (0 — без
      ограничения); maxErr — ошибок до провала; buttonsAfter — через N с на этапе можно нажать вариант (0 — только голос);
      repeat: any / once / pause (pauseMin); okActions / errActions / failActions; okText / failText}] */
-  /* П25 (06, 152): события своих звуков; если звук не задан — встроенный (у msg — как note, scan — без звука, win — ok, lose — err). */
+  /* П25 (06, 152): события своих звуков; если звук не задан — встроенный (у msg — как note, scan — без звука, win — ok, lose — err).
+     П38 (Т49-6 б — П-114): ещё remind — окно-напоминание о непрочитанном сюжетном файле (не задан — как note) и read — «Прочтено»
+     (не задан — как ok). */
   var SOUND_EVENTS = [['note', 'уведомление'], ['msg', 'сообщение в чате'], ['ok', 'код принят'], ['err', 'код отклонён / ошибка'], ['scan', 'QR отсканирован'],
-    ['glitch', 'сбой'], ['win', 'мини-игра: успех'], ['lose', 'мини-игра: провал']];
+    ['glitch', 'сбой'], ['win', 'мини-игра: успех'], ['lose', 'мини-игра: провал'], ['remind', 'напоминание о непрочитанном файле'], ['read', 'Прочтено']];
   /* Свой звук для события: персонажа (с наибольшей главой ≤ текущей) важнее общего. */
   function soundFor(game, ev, acc, chapter) {
     var best = null, score = -1;
@@ -1836,8 +1840,9 @@
       if ((b.audio || b.flash || (b.readActions || []).length) && !b.story) warn('Блок «' + name + '»: запись, вспышка и «после прочтения» работают только у сюжетного файла');
       (b.readActions || []).forEach(function (a) { if (a.type === 'open') (a.blocks || []).forEach(function (id) { if (!byId(game.blocks, id)) err('Файл «' + name + '», после «Прочтено»: открывает удалённый блок'); }); });
     });
-    // П34 (06, 645): все записи голосового напоминания
-    storyVoices(game.story).forEach(function (f, i) { if (files && !files[f]) err('Сюжетные файлы, голосовое напоминание' + (i ? ' (запись ' + (i + 1) + ')' : '') + ': нет файла ' + f); });
+    // П38 (Т51-5): общие записи голосового напоминания приложение не играет — только напомнить раздать их главам (Twine)
+    var gv = storyVoices(game.story).length;
+    if (gv) warn('Сюжетные файлы: общие записи голосового напоминания (' + gv + ') приложение не играет — голос только из записей главы; раздайте их главам в Twine («Раздать главам»)');
     // П35 (Т50-5 б): и записи у глав
     game.chapters.forEach(function (c, n) {
       storyVoices(c).forEach(function (f, i) { if (files && !files[f]) err('Глава «' + (c.name || n + 1) + '», голосовое напоминание' + (i ? ' (запись ' + (i + 1) + ')' : '') + ': нет файла ' + f); });
@@ -2051,7 +2056,7 @@
     });
     // П32: запись и вспышка сюжетного файла, голосовое напоминание; события (картинка, видео, звук)
     game.blocks.forEach(function (b) { if (b.audio) used[b.audio] = true; if (b.flash) used[b.flash] = true; });
-    storyVoices(game.story).forEach(function (f) { used[f] = true; });   // П34: все записи голосового напоминания
+    storyVoices(game.story).forEach(function (f) { used[f] = true; });   // П34: все записи голосового напоминания (П38: общие не играют, но файлы держим до «Раздать главам»)
     (game.chapters || []).forEach(function (c) { storyVoices(c).forEach(function (f) { used[f] = true; }); });   // П35: и у глав
     (game.notices || []).forEach(function (n) { ['img', 'video', 'mp3'].forEach(function (k) { if (n[k]) used[n[k]] = true; }); });
     return used;

@@ -16,7 +16,9 @@
    телефон (storyVoiceN), 'random' — случайно, не та же два раза подряд.
    П35 (Т50-2 в, Т50-3 в, Т50-5 б): у повторного окна свой текст (remindEveryText; пусто — remind1Text); в каждом окне-напоминании —
    кнопка к списку непрочитанных файлов (П37: ЗДН, «Новые файлы» — P.showUnread); записи голоса — свои у главы
-   (SG.storyVoicesAt), нет своих — общие игры; очередь «по очереди» — одна на телефон через всю игру (Т50-4 а).
+   (SG.storyVoicesAt); очередь «по очереди» — одна на телефон через всю игру (Т50-4 а).
+   П38 (Т51-5, Т49-6 б — П-114): у главы нет своих записей — второе напоминание без голоса (общие записи игры не играют);
+   свои звуки событий: окно-напоминание — «remind» (второе с голосом — без звука события: голос и есть звук), «Прочтено» — «read».
    Просмотренные вспышки — в «Данных», папка game.story.videoFolder. */
 (function () {
   'use strict';
@@ -150,7 +152,7 @@
     P.doActions([{ type: 'term', name: SG.STORY_VARS.read, op: 'add', value: '1' }]);
     if ((b.readActions || []).length) pend().push({ id: b.id, at: now + sec(b.readDelay, 15) * 1000 });
     P.save();
-    P.sound('ok');
+    P.sound('read');   // П38 (Т49-6 б): свой звук «Прочтено» (не задан — как «код принят»)
     if (cur && cur.b === b && cur.btn) {
       var w = cur.btn.parentNode;
       w.innerHTML = '<span class="story-done">✓ ' + SG.esc(S().readLabel || 'ПРОЧТЕНО') + '</span>';
@@ -215,27 +217,28 @@
     // окно ещё открыто (прежнее напоминание или другое) — повтор ждёт, в очередь не копится
     if (!d1 && !d2 && late && every > 0 && now - x.storyRemWin >= every && !$('dlg').classList.contains('on')) again = true;
     if (d2) {
-      voice();
+      var said = voice();
       P.lastRemind = 2;
-      P.later(function () { P.notice(s.remindTitle, s.remind2Text, notOpts()); });
+      P.later(function () { P.notice(s.remindTitle, s.remind2Text, notOpts(said ? '' : 'remind')); });
     } else if (d1 || again) {
       P.lastRemind = again ? 3 : 1;
       if (again) x.storyRemN = (+x.storyRemN || 0) + 1;
       var tx = again ? SG.storyEveryText(s) : s.remind1Text;   // П35 (Т50-2 в)
-      P.later(function () { P.notice(s.remindTitle, tx, notOpts()); });
+      P.later(function () { P.notice(s.remindTitle, tx, notOpts('remind')); });
     }
     if (d1 || d2 || again) { x.storyRemWin = now; ch = true; }
     return ch;
   }
-  /* П35 (Т50-3 в): в окне-напоминании — кнопка к списку непрочитанных файлов; последняя кнопка — закрыть. */
-  function notOpts() {
-    return { buttons: [{ label: 'К НЕПРОЧИТАННЫМ', fn: function () { if (P.showUnread) P.showUnread(); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] };
+  /* П35 (Т50-3 в): в окне-напоминании — кнопка к списку непрочитанных файлов; последняя кнопка — закрыть.
+     П38 (Т49-6 б): sound — звук окна ('remind'; '' — без звука, только вибрация). */
+  function notOpts(sound) {
+    return { sound: sound, buttons: [{ label: 'К НЕПРОЧИТАННЫМ', fn: function () { if (P.showUnread) P.showUnread(); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] };
   }
   /* П34 (06, 645; Т49-9 а): голосовое напоминание — одна запись из нескольких: по очереди (одна очередь на телефон) или случайно.
-     П35 (Т50-5 б): записи — свои у главы, нет своих — общие игры (SG.storyVoicesAt). */
+     П35 (Т50-5 б): записи — свои у главы (SG.storyVoicesAt); П38 (Т51-5): своих нет — без голоса. true — запись запущена. */
   function voice() {
     var vs = SG.storyVoicesAt(P.game, P.state && P.state.chapter), list = vs.list, x = m(), f, i;
-    if (!list.length) return;
+    if (!list.length) return false;
     if (vs.pick === 'random' && list.length > 1) {
       do { i = Math.floor(Math.random() * list.length); } while (list[i] === x.storyVoiceLast);
       f = list[i];
@@ -248,6 +251,7 @@
     x.storyVoices = (+x.storyVoices || 0) + 1;
     var u = P.mediaUrl(f);
     if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.play().catch(function () {}); } catch (e) { /* без звука */ } }
+    return true;
   }
   setInterval(tick, 1000);
   // П33 (06, 592, 631): экран заблокирован (страница скрыта) — запись на паузу, отложенные уведомления — сразу

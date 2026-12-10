@@ -7,7 +7,9 @@
 // открыто другое окно — ждёт), записи голосового — по очереди (одна очередь на телефон) и случайно, «М» без поля mOf — обычный файл.
 // П35 (Т50-2 в, Т50-3 в, Т50-5 б): свой текст повторного окна (пусто — текст первого), кнопка окна-напоминания — к списку
 // непрочитанных («Данные»: только непрочитанные сюжетные файлы, «‹» — обычный список), записи голоса — свои у главы (порядок — свой
-// или игры), нет своих — общие, очередь одна; «Проверка» и «неиспользуемые файлы» — записи глав.
+// или игры), очередь одна; «Проверка» и «неиспользуемые файлы» — записи глав.
+// П38 (Т51-5, Т49-6 б): у главы нет своих записей — второе напоминание без голоса (общие записи игры не играют; «Проверка» о них
+// только предупреждает); свои звуки событий «remind» (окно-напоминание; второе с голосом — без звука события) и «read» («Прочтено»).
 // node tests/story-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -43,7 +45,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const game = JSON.parse(JSON.stringify(g));
 for (const b of game.blocks) if (b.story) { b.readSec = 3; if (b.readDelay) b.readDelay = 1; }
 game.blocks.find((b) => b.id === 'bdos').audio = 'ev.mp3';   // П33 (06, 631): запись у непрочитанного файла
-game.story = Object.assign({}, g.story, { remind1: 0, remind2: 0 });   // П34: записи голосового (ev.mp3, win.mp3) и повтор — из тестового пакета
+game.story = Object.assign({}, g.story, { remind1: 0, remind2: 0 });   // П34: повтор — из тестового пакета; общие записи (ev.mp3, win.mp3) — П38: не играют
+// П38 (Т51-5): записи голосового — у главы 1 (те же ev.mp3, win.mp3; порядок — как у игры); свои звуки «напоминание» и «Прочтено»
+game.chapters[0] = Object.assign({}, g.chapters[0], { remind2Mp3: 'ev.mp3', remind2More: ['win.mp3'], remind2Pick: '' });
+game.soundSet = g.soundSet.concat([{ ev: 'remind', file: 'radio.mp3', chapter: 1, who: [] }, { ev: 'read', file: 'win.mp3', chapter: 1, who: [] }]);
 game.ticker.adsEvery = 0.05;
 game.codes.push({ id: 'kPing', code: 'PING', actions: [{ type: 'notify', title: 'ПРОВЕРКА ТИШИНЫ', text: 'Пришло во время чтения.', to: ['aT'] }] },
   { id: 'kDep', code: 'PINGDEP', actions: [{ type: 'notify', title: 'ЗАВИСИМОСТЬ', text: 'Это молчит при первом чтении.', to: ['aT'], dep: true }] });
@@ -138,8 +143,11 @@ await openItem(pT, 'Журнал смены 1');
 await pT.locator('#view.on').waitFor();
 ok(await waitFor(async () => (await pT.locator('#view-body .story-read-btn:not(:disabled)').count()) === 1, 6000), 'время дочитано — «Прочтено» открыта');
 ok((await vars(pT))['storyOpened@aT'] === 1, 'второе открытие «открыто» не прибавляет');
+// П38 (Т49-6 б): звуки — запись «событие:что прозвучало» (P.lastSound: свой файл или событие встроенного звука)
+await pT.evaluate(() => { const P = window.sgPlayer.P, s0 = P.sound; window.__snd = []; P.sound = function (k) { const r = s0.apply(this, arguments); window.__snd.push(k + ':' + P.lastSound); return r; }; });
 await pT.evaluate(() => document.querySelector('#view-body .story-read-btn').click());
 ok(await waitFor(async () => (await vars(pT))['storyRead@aT'] === 1), '«Прочтено» — storyRead у персонажа 1 (центр)');
+{ const sn = await pT.evaluate(() => window.__snd.slice()); ok(sn[0] === 'read:win.mp3', 'П38 (Т49-6 б): «Прочтено» — свой звук события «Прочтено» (win.mp3): ' + sn.join(', ')); }
 ok(await pT.locator('#view-body .story-done').count() === 1 && !(await stat(pT)).quiet, 'кнопка сменилась на «✓ ПРОЧТЕНО», тишина снята');
 // через 1 с — действия после «Прочтено»: следующий файл (и его «М») и уведомление
 ok(await waitFor(async () => (await pT.locator('#dlg.on #dlg-list .item').count()) === 2), 'после «Прочтено» — следующий файл вместе с файлом «М»');
@@ -203,13 +211,16 @@ ok(await pB.locator('#tab-data .item', { hasText: 'Журнал смены' }).c
 }
 
 // напоминания: «Памятка» не открыта
-await pT.evaluate(() => { const P = window.sgPlayer.P, n0 = P.notice; window.__nt = []; P.notice = function (t, x) { window.__nt.push([Date.now() % 100000, x]); return n0.apply(this, arguments); }; });
+await pT.evaluate(() => { window.__snd = []; const P = window.sgPlayer.P, n0 = P.notice; window.__nt = []; P.notice = function (t, x) { window.__nt.push([Date.now() % 100000, x]); return n0.apply(this, arguments); }; });
 await pT.evaluate(() => { const P = window.sgPlayer.P, m = P.mine(); P.game.story.remind1 = 0.05; P.game.story.remind2 = 0.1; Object.keys(m.storyAt).forEach((k) => { if (m.seen.indexOf(k) < 0) { m.storyAt[k] = Date.now(); delete m.storyRem[k]; } });
   // П33: и файлы, которым время прихода ещё не записано (иначе их напоминания — на 1 с позже, отдельным окном: под нагрузкой проверка ловила его как «повтор»)
   window.SG.visibleBlocks(P.game, P.flatState()).forEach((b) => { if (b.story && m.seen.indexOf(b.id) < 0) { m.storyAt[b.id] = Date.now(); delete m.storyRem[b.id]; } }); });
 ok(await waitFor(async () => (await title(pT)) === 'НАПОМИНАНИЕ' && /непрочитанный файл/.test(await text(pT)), 8000), 'не открыт N мин — «У вас непрочитанный файл»');
+ok((await pT.evaluate(() => window.__snd)).includes('remind:radio.mp3'), 'П38 (Т49-6 б): окно-напоминание — свой звук события «напоминание» (radio.mp3)');
 await closeDlg(pT);
+await pT.evaluate(() => { window.__snd = []; });
 ok(await waitFor(async () => (await pT.evaluate(() => window.sgPlayer.P.lastRemind)) === 2 && (await title(pT)) === 'НАПОМИНАНИЕ', 8000), 'дольше — второе (голосовое) напоминание');
+{ const sn = await pT.evaluate(() => window.__snd.slice()); ok(!sn.some((x) => /^remind:/.test(x)), 'П38: второе — с голосом, звука события «напоминание» нет (голос и есть звук): ' + (sn.join(', ') || 'тихо')); }
 await closeDlg(pT);
 await sleep(1500);
 { const on = await pT.locator('#dlg.on').count(); ok(!on, 'напоминания не повторяются' + (on ? ' — окно «' + (await title(pT)) + '»: ' + (await text(pT)) + ' ' + JSON.stringify((await stat(pT)).rem) + ' ' + JSON.stringify(await pT.evaluate(() => window.__nt)) : '')); }
@@ -243,7 +254,8 @@ await closeDlg(pT);
     return done ? (await stat(pT)).voiceLast : '(нет голоса)'; };
   const q = [await voiceAfter(['bdos']), await voiceAfter(['bst2m']), await voiceAfter(['bdos', 'bst2m'])];
   ok(q.join(',') === 'win.mp3,ev.mp3,win.mp3' && (await stat(pT)).voices === 4, 'по очереди, одна очередь на телефон (два файла сразу — один голос): ' + q.join(', '));
-  await pT.evaluate(() => { const s = window.sgPlayer.P.game.story; s.remind2Pick = 'random'; s.remind2More = ['win.mp3', 'radio.mp3']; });
+  // П38 (Т51-5): записи — у главы 1, порядок главы '' — как у игры
+  await pT.evaluate(() => { const P = window.sgPlayer.P; P.game.story.remind2Pick = 'random'; P.game.chapters[0].remind2More = ['win.mp3', 'radio.mp3']; });
   const r = [], vn = (await stat(pT)).voiceN;
   for (let i = 0; i < 5; i++) r.push(await voiceAfter(['bdos']));
   ok(r.every((f) => ['ev.mp3', 'win.mp3', 'radio.mp3'].includes(f)) && r.every((f, i) => !i || f !== r[i - 1]) && (await stat(pT)).voiceN === vn,
@@ -251,7 +263,7 @@ await closeDlg(pT);
 
   // П35 (Т50-2 в): у повтора свой текст; пусто — текст первого напоминания
   console.log('П35: текст повтора, кнопка к непрочитанным, записи голоса у главы (Т50-2, Т50-3, Т50-5)');
-  await pT.evaluate(() => { const s = window.sgPlayer.P.game.story; s.remind2Pick = 'seq'; s.remind2More = ['win.mp3']; });
+  await pT.evaluate(() => { const P = window.sgPlayer.P; P.game.story.remind2Pick = 'seq'; P.game.chapters[0].remind2More = ['win.mp3']; });
   const repeatText = async () => { const n = (await stat(pT)).remN; await pT.evaluate(() => { window.sgPlayer.P.game.story.remindEvery = 0.05; });
     const got = await waitFor(async () => (await stat(pT)).remN > n && (await title(pT)) === 'НАПОМИНАНИЕ', 8000);
     await pT.evaluate(() => { window.sgPlayer.P.game.story.remindEvery = 0; });
@@ -297,7 +309,7 @@ await closeDlg(pT);
   const t2 = await repeatText();
   ok(/У вас непрочитанный файл/.test(t2), 'Т50-2: поле пустое — повтор текстом первого напоминания: ' + t2);
   await closeDlg(pT);
-  // Т50-5 б: записи у главы — свои (по очереди дальше той же очереди), порядок главы; нет своих — общие
+  // Т50-5 б: записи у главы — свои (по очереди дальше той же очереди), порядок главы; П38 (Т51-5): нет своих — без голоса
   const ch = await pT.evaluate(() => window.sgPlayer.state().chapter || 1);
   await pT.evaluate((ch) => { const c = window.sgPlayer.P.game.chapters[ch - 1]; c.remind2Mp3 = 'radio.mp3'; c.remind2More = ['ev.mp3']; c.remind2Pick = ''; }, ch);
   const vn1 = (await stat(pT)).voiceN, own = ['radio.mp3', 'ev.mp3'];
@@ -309,8 +321,23 @@ await closeDlg(pT);
   ok(c2.every((f) => own.includes(f)) && c2.every((f, i) => !i || f !== c2[i - 1]) && (await stat(pT)).voiceN === vn1 + 2,
     'Т50-5: порядок главы «случайно» (у игры — по очереди): ' + c2.join(', '));
   await pT.evaluate((ch) => { const c = window.sgPlayer.P.game.chapters[ch - 1]; c.remind2Mp3 = ''; c.remind2More = []; c.remind2Pick = ''; }, ch);
-  const vn2 = (await stat(pT)).voiceN, gl = ['ev.mp3', 'win.mp3'], c3 = await voiceAfter(['bdos']);
-  ok(c3 === gl[vn2 % 2], 'Т50-5: своих у главы нет — общие записи игры, очередь та же: ' + c3);
+  {
+    // П38 (Т51-5): общие записи игры есть (ev.mp3, win.mp3), своих у главы нет — второе напоминание без голоса, со звуком события
+    const s0 = await stat(pT), gv = await pT.evaluate(() => window.SG.storyVoices(window.sgPlayer.P.game.story).length);
+    await pT.evaluate(() => { window.__snd = []; });
+    await again2(['bdos']);
+    const win = await waitFor(async () => (await pT.evaluate(() => window.sgPlayer.P.lastRemind)) === 2 && (await title(pT)) === 'НАПОМИНАНИЕ', 6000);
+    const s1 = await stat(pT), sn = await pT.evaluate(() => window.__snd.slice());
+    ok(gv === 2 && win && s1.voices === s0.voices && s1.voiceN === s0.voiceN && s1.voiceLast === s0.voiceLast,
+      'Т51-5: своих у главы нет — второе напоминание без голоса (общих записей игры ' + gv + ' — не играют), очередь стоит');
+    ok(sn.includes('remind:radio.mp3'), 'П38 (Т49-6 б): второе без голоса — звук события «напоминание»: ' + sn.join(', '));
+    await closeDlg(pT);
+    // встроенные звуки новых событий, если своих нет: «напоминание» — как уведомление, «Прочтено» — как «код принят»
+    const fb = await pT.evaluate(() => { const P = window.sgPlayer.P, keep = P.game.soundSet; P.game.soundSet = [];
+      const r = []; P.sound('remind'); r.push(P.lastSound); P.sound('read'); r.push(P.lastSound); P.game.soundSet = keep;
+      return r.join(',') + '|' + window.SG.SOUND_EVENTS.filter((e) => e[0] === 'remind' || e[0] === 'read').map((e) => e[1]).join(' / '); });
+    ok(fb === 'remind,read|напоминание о непрочитанном файле / Прочтено', 'П38: своих нет — встроенные звуки (события в списке редактора): ' + fb);
+  }
   await pT.evaluate(() => { const s = window.sgPlayer.P.game.story; s.remind1 = 0; s.remind2 = 0; });
 }
 
@@ -385,11 +412,12 @@ await back(pT);
 // проверка пакета
 {
   const pr = await pT.evaluate(() => { const G = JSON.parse(JSON.stringify(window.sgPlayer.game())); G.blocks.find((b) => b.id === 'bst1').audio = 'нет.mp3'; G.blocks.find((b) => b.id === 'bst2m').mOf = 'zzz';
-    G.story.remind2More = ['win.mp3', 'нет2.mp3']; return window.SG.problems(G, { 'ev.mp3': 1, 'ev.mp4': 1, 'win.mp3': 1 }).map((p) => p.text).join('\n'); });
+    G.story.remind2More = ['win.mp3', 'нет2.mp3']; G.chapters[0].remind2Mp3 = ''; G.chapters[0].remind2More = [];
+    return window.SG.problems(G, { 'ev.mp3': 1, 'ev.mp4': 1, 'win.mp3': 1 }).map((p) => p.text).join('\n'); });
   ok(/запись: нет файла нет\.mp3/.test(pr) && /пары для «М» нет/.test(pr), '«Проверка»: нет файла записи, пара «М» удалена');
-  ok(/голосовое напоминание \(запись 3\): нет файла нет2\.mp3/.test(pr) && !/нет файла win\.mp3/.test(pr), 'П34: «Проверка» — файлы всех записей голосового напоминания');
+  ok(/общие записи голосового напоминания \(3\) приложение не играет/.test(pr) && !/нет файла нет2\.mp3/.test(pr), 'П38 (Т51-5): «Проверка» — общие записи не проверяет, только напоминает раздать их главам');
   // П35 (Т50-5 б): записи у глав — в «Проверке» и в используемых файлах; значения по умолчанию у главы и текста повтора
-  const pc = await pT.evaluate(() => { const G = JSON.parse(JSON.stringify(window.sgPlayer.game())); G.chapters[0].remind2More = ['нет3.mp3'];
+  const pc = await pT.evaluate(() => { const G = JSON.parse(JSON.stringify(window.sgPlayer.game())); G.chapters[0].remind2Mp3 = ''; G.chapters[0].remind2More = ['нет3.mp3'];
     const pr = window.SG.problems(G, { 'ev.mp3': 1, 'ev.mp4': 1, 'win.mp3': 1, 'radio.mp3': 1 }).map((p) => p.text).join('\n');
     const u = window.SG.usedFiles(G);
     const n = window.SG.normalize({ chapters: [{ name: 'А', remind2Mp3: ' a.mp3 ', remind2More: ['a.mp3', 'b.mp3', '', 7], remind2Pick: 'x' }, { name: 'Б' }],
@@ -399,7 +427,7 @@ await back(pT);
       at: [at1.list.join('+'), at1.pick, at1.chapter, at2.list.join('+'), at2.pick, at2.chapter, raw.list.join('+'), raw.pick].join(','),
       txt: [window.SG.normalize({}).story.remindEveryText === '', window.SG.storyEveryText({ remind1Text: 'Р1', remindEveryText: '  ' }), window.SG.storyEveryText({ remind1Text: 'Р1', remindEveryText: 'Своё' })].join(',') }; });
   ok(/Глава «Глава 1», голосовое напоминание: нет файла нет3\.mp3/.test(pc.pr) && !/нет файла radio\.mp3/.test(pc.pr) && pc.used, 'Т50-5: «Проверка» и «неиспользуемые файлы» — записи у глав');
-  ok(pc.c === 'a.mp3,b.mp3,,0' && pc.at === 'a.mp3+b.mp3,random,true,g.mp3,random,false,r.mp3,seq', 'Т50-5: поля главы — без пустых и повторов, порядок «как у игры»; сырые главы не роняют: ' + pc.c + ' / ' + pc.at);
+  ok(pc.c === 'a.mp3,b.mp3,,0' && pc.at === 'a.mp3+b.mp3,random,true,,random,false,,seq', 'Т50-5: поля главы — без пустых и повторов, порядок «как у игры»; сырые главы не роняют; П38: своих нет — пусто, общие не подтягиваются: ' + pc.c + ' / ' + pc.at);
   ok(pc.txt === 'true,Р1,Своё', 'Т50-2: текст повтора — по умолчанию пусто, пустой — текст первого: ' + pc.txt);
   // П34 (06, 644, 645): значения по умолчанию
   const n = await pT.evaluate(() => { const g = window.SG.normalize({ blocks: [{ id: 'x', title: 'X', story: true }],
