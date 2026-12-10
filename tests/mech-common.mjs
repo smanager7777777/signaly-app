@@ -14,10 +14,10 @@ import { g, makePack } from './net-pack.mjs';
 // П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
 // «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
 export const goTab = async (p, t) => {
-  const g = await p.evaluate((t) => window.SG.menuGroupOf(t), t);
+  const g = await p.evaluate((t) => (window.sgPlayer.P.groupOf || window.SG.menuGroupOf)(t), t);
   await p.locator('#menu button[data-top=' + g + ']').click();
-  const b = p.locator('#tabs button[data-tab=' + t + ']');
-  if (await b.isVisible()) await b.click();
+  const b = p.locator('#tab-menu.on .sec[data-sec=' + t + ']');   // П39: у вкладки с несколькими разделами — экран-меню
+  if (await b.count()) await b.click();
 };
 export const hasTab = (p, t) => p.evaluate((t) => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); return !!b && !b.hidden; }, t);
 

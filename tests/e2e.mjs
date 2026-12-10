@@ -13,10 +13,10 @@ const { chromium } = require(process.argv[2] || 'playwright');
 // П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
 // «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
 const goTab = async (p, t) => {
-  const g = await p.evaluate((t) => window.SG.menuGroupOf(t), t);
+  const g = await p.evaluate((t) => (window.sgPlayer.P.groupOf || window.SG.menuGroupOf)(t), t);
   await p.locator('#menu button[data-top=' + g + ']').click();
-  const b = p.locator('#tabs button[data-tab=' + t + ']');
-  if (await b.isVisible()) await b.click();
+  const b = p.locator('#tab-menu.on .sec[data-sec=' + t + ']');   // П39: у вкладки с несколькими разделами — экран-меню
+  if (await b.count()) await b.click();
 };
 const waitFor = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 100)); } return !!(await fn()); };
 const hasTab = (p, t) => p.evaluate((t) => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); return !!b && !b.hidden; }, t);
@@ -713,17 +713,46 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   const vis = m.filter((x) => !x.hid);
   ok(vis.length >= 4 && vis.every((x) => x.svg && x.mi !== 'none' && x.ml === 'none') && m[0].on, 'П37: видны ' + vis.map((x) => x.g).join(' ') + ' — иконки (без букв), горит ДОК');
   ok(Math.max(...vis.map((x) => x.w)) - Math.min(...vis.map((x) => x.w)) <= 1, 'П37: вкладки одной ширины: ' + vis.map((x) => x.w).join(' '));
-  const st = await app.evaluate(() => ({ hid: document.getElementById('tabs').hidden, sec: [...document.querySelectorAll('#tabs button:not([hidden]):not(.other)')].map((b) => b.dataset.tab) }));
-  ok(st.sec[0] === 'data' && st.hid === (st.sec.length < 2), 'П37: разделы ДОК — ' + st.sec.join(' ') + (st.hid ? ' (один — полосы нет)' : ''));
+  // П39 (К3-б; П-120, П-121): разделы вкладки — экран-меню; над разделом — строка пути #secbar
+  const st = await app.evaluate(() => ({ tabs: document.getElementById('tabs').hidden, bar: document.getElementById('secbar').hidden,
+    path: document.querySelector('#secbar .path') ? document.querySelector('#secbar .path').textContent : '',
+    sec: [...document.querySelectorAll('#tabs button:not([hidden])')].filter((b) => window.sgPlayer.P.groupOf(b.dataset.tab) === 'dok').map((b) => b.dataset.tab) }));
+  ok(st.tabs && st.sec.join(' ') === 'data notes' && !st.bar && st.path === 'ДОК / ФАЙЛЫ', 'П39: полосы разделов нет, над ФАЙЛАМИ — путь «' + st.path + '» (разделы ДОК — ' + st.sec.join(' ') + ')');
   const tri = await app.evaluate(() => document.getElementById('bar-alert').dataset.kind);
   ok(tri === 'green', 'П37 (Т51-2 б): несюжетный блок «НОВОЕ» — треугольник «!» зелёный: ' + tri);
+  // Т56-3 б: открытая вкладка — квадратик залит цветом приложения, иконка чёрная
+  const on = await app.evaluate(() => { const b = document.querySelector('#menu button.on'), mi = b.querySelector('.mi');
+    return { g: b.dataset.top, bg: getComputedStyle(mi).backgroundColor, accent: getComputedStyle(b).color, fill: getComputedStyle(mi.querySelector('svg')).fill, off: getComputedStyle(document.querySelector('#menu button:not(.on):not([hidden]) .mi')).backgroundColor }; });
+  ok(on.g === 'dok' && on.bg === on.accent && on.fill === 'rgb(0, 0, 0)' && on.off === 'rgb(0, 0, 0)', 'П39 (Т56-3 б): открытая вкладка — квадратик залит, иконка чёрная: ' + JSON.stringify(on));
+  // ДОК — экран-меню: сетка шириной 3, иконка и название, новое — точкой
+  await app.locator('#menu button[data-top=dok]').click();
+  const mn = await app.evaluate(() => { const box = document.getElementById('tab-menu'), grid = box.querySelector('.sec-grid');
+    return { on: box.classList.contains('on'), title: box.querySelector('.sec-title').textContent, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+      secs: [...box.querySelectorAll('.sec')].map((b) => b.dataset.sec + ':' + b.querySelector('.ml').textContent + ':' + !!b.querySelector('.mi svg path') + ':' + !!b.querySelector('.sec-dot')),
+      bar: document.getElementById('secbar').hidden, data: document.getElementById('tab-data').classList.contains('on') }; });
+  ok(mn.on && !mn.data && mn.bar && mn.title === 'ДОК' && mn.cols === 3 && mn.secs.join(' ') === 'data:ФАЙЛЫ:true:true notes:ЗАМЕТКИ:true:false',
+    'П39 (П-120, Т57-3 в): ДОК — экран-меню, сетка 3, иконки, новое — точкой: ' + JSON.stringify(mn));
+  await app.screenshot({ path: `${shots}/app-2e-secmenu.png` });
+  await app.locator('#tab-menu .sec[data-sec=notes]').click();
+  ok(await app.locator('#tab-notes.on').count() === 1 && (await app.locator('#secbar .path').textContent()) === 'ДОК / ЗАМЕТКИ', 'П39: раздел из меню, путь «ДОК / ЗАМЕТКИ»');
+  await app.locator('#secbar .up').click();
+  ok(await app.locator('#tab-menu.on').count() === 1, 'П39: «‹» — к экрану-меню вкладки');
+  await app.locator('#tab-menu .sec[data-sec=notes]').click();
+  await app.locator('#secbar .path button', { hasText: 'ДОК' }).click();
+  ok(await app.locator('#tab-menu.on').count() === 1, 'П39: имя вкладки в пути — к экрану-меню');
+  // вкладка с одним разделом — сразу раздел (Т57-1 в)
+  await app.locator('#menu button[data-top=kod]').click();
+  ok(await app.locator('#tab-code.on').count() === 1 && await app.evaluate(() => document.getElementById('secbar').hidden), 'П39 (Т57-1 в): КОД — сразу раздел, без меню и пути');
   await goTab(app, 'scan');
   ok(await app.locator('#tab-scan.on').count() === 1 && await app.locator('#menu button[data-top=inv].on').count() === 1, 'П37: СКАНЕР — раздел ИНВ');
   await app.locator('#bar-alert').click();
   ok(await waitFor(async () => (await app.locator('#tab-data.on').count()) === 1 && (await app.locator('#menu button[data-top=dok].on').count()) === 1), 'П37: нажатие на зелёный «!» — «Файлы» (ДОК)');
+  const gf = await app.evaluate(() => { const b = window.sgPlayer.P.lastNewPlain(); return { want: b ? window.SG.folderPath(b.section).join('/') : '-', got: window.sgPlayer.folder().join('/'), path: document.querySelector('#secbar .path').textContent }; });
+  ok(gf.want !== '-' && gf.want !== '' && gf.got === gf.want && gf.path === 'ДОК / ФАЙЛЫ / ' + gf.want.split('/').join(' / '), 'П39 (Т56-1 б): зелёный «!» — в папку последнего нового блока: ' + JSON.stringify(gf));
+  await app.locator('#secbar .path button', { hasText: 'ФАЙЛЫ' }).click();
   await goTab(app, 'tasks');
-  ok(await app.locator('#tab-tasks .zdn-top .zdn-new').count() === 1 && await app.locator('#tab-tasks .zdn-top .zdn-done').count() === 1 && await app.evaluate(() => document.getElementById('tabs').hidden),
-    'П37: ЗДН — «Новые файлы» и «Выполненное», полосы разделов нет');
+  ok(await app.locator('#tab-tasks .zdn-top .zdn-new').count() === 1 && await app.locator('#tab-tasks .zdn-top .zdn-done').count() === 1 && await app.evaluate(() => document.getElementById('secbar').hidden),
+    'П37: ЗДН — «Новые файлы» и «Выполненное», строки пути нет');
   await app.locator('#tab-tasks .zdn-done').click();
   ok(/ВЫПОЛНЕННЫХ ЗАДАНИЙ НЕТ/.test(await app.locator('#tab-tasks').textContent()) && (await app.locator('#tab-tasks .crumbs .path').textContent()) === 'ВЫПОЛНЕННОЕ', 'П37: «Выполненное» — пусто (задания — К6)');
   await app.locator('#menu button[data-top=zdn]').click();
@@ -742,6 +771,44 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   await type('0000', 'main');
   await app.locator('#dlg.on .btn', { hasText: 'Меню: КЛАССИКА' }).click();
   await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  // П39 (Т57-2 б): вид разделов — своя настройка; «классика» — строками, папки ФАЙЛОВ — тем же путём (Т57-4 а)
+  await goTab(app, 'code');
+  await type('0000', 'main');
+  await app.locator('#dlg.on .btn', { hasText: 'Разделы: ИКОНКИ' }).click();
+  ok(await waitFor(async () => (await app.locator('#dlg.on .btn', { hasText: 'Разделы: КЛАССИКА' }).count()) === 1), 'П39: в настройках — «Разделы: ИКОНКИ / КЛАССИКА»');
+  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.locator('#menu button[data-top=dok]').click();
+  const cm = await app.evaluate(() => ({ rows: [...document.querySelectorAll('#tab-menu .sec-list .sec.item.folder')].map((b) => b.dataset.sec + ':' + b.querySelector('.t').textContent),
+    grid: document.querySelectorAll('#tab-menu .sec-grid').length, menuClassic: document.getElementById('menu').classList.contains('classic') }));
+  ok(cm.rows.join(' ') === 'data:ФАЙЛЫ notes:ЗАМЕТКИ' && !cm.grid && !cm.menuClassic, 'П39: «классика» разделов — строками, нижнее меню — по-прежнему иконки: ' + JSON.stringify(cm));
+  await app.screenshot({ path: `${shots}/app-2f-secmenu-classic.png` });
+  await app.locator('#tab-menu .sec[data-sec=data]').click();
+  await app.locator('.item.folder', { hasText: 'Схемы' }).click();
+  ok((await app.locator('#secbar .path').textContent()) === 'ДОК / ФАЙЛЫ / Схемы' && await app.locator('#tab-data .crumbs').count() === 0, 'П39 (Т57-4 а): папка — следующим уровнем пути «ДОК / ФАЙЛЫ / Схемы»');
+  await app.locator('#secbar .up').click();
+  ok((await app.locator('#secbar .path').textContent()) === 'ДОК / ФАЙЛЫ', 'П39: «‹» из папки — к ФАЙЛАМ');
+  await app.locator('#secbar .up').click();
+  ok(await app.locator('#tab-menu.on .sec-list').count() === 1, 'П39: «‹» из ФАЙЛОВ — к меню ДОК');
+  // Т56-5 а: СКАНЕР вынести вкладкой справа от КОД
+  await goTab(app, 'code');
+  await type('0000', 'main');
+  await app.locator('#dlg.on .btn', { hasText: 'Разделы: КЛАССИКА' }).click();
+  await app.locator('#dlg.on .btn', { hasText: 'СКАНЕР в меню: НЕТ' }).click();
+  ok(await waitFor(async () => (await app.locator('#dlg.on .btn', { hasText: 'СКАНЕР в меню: ДА' }).count()) === 1), 'П39 (Т56-5 а): в настройках — «СКАНЕР в меню»');
+  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  const om = await app.evaluate(() => ({ top: [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => b.dataset.top),
+    svg: !!document.querySelector('#menu button[data-top=scan] .mi svg path'), inv: window.sgPlayer.P.groupOf('scan') }));
+  ok(om.top.slice(-2).join(' ') === 'kod scan' && om.svg && om.inv === 'scan', 'П39 (Т56-5 а): СКАНЕР — вкладкой справа от КОД: ' + JSON.stringify(om));
+  await app.screenshot({ path: `${shots}/app-2g-out-scan.png` });
+  // нажатие и уход — в одном шаге: на сканере тестовая камера показывает QR, и окно кода закрыло бы меню (ошибка 10)
+  ok(await app.evaluate(() => { document.querySelector('#menu button[data-top=scan]').click();
+    const r = document.getElementById('tab-scan').classList.contains('on') && document.querySelector('#menu button[data-top=scan]').classList.contains('on');
+    window.sgPlayer.P.setTab('code'); return r; }), 'П39: вынесенная вкладка открывает раздел сразу');
+  await goTab(app, 'code');
+  await type('0000', 'main');
+  await app.locator('#dlg.on .btn', { hasText: 'СКАНЕР в меню: ДА' }).click();
+  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  ok(await app.locator('#menu button[data-top=scan]').count() === 0 && await app.evaluate(() => window.sgPlayer.P.groupOf('scan')) === 'inv', 'П39: вернули — СКАНЕР снова раздел ИНВ');
   // свои иконки из пакета: только квадрат из 0 и 1 (5…16), остальное — по умолчанию
   const ic = await app.evaluate(() => { const g = window.SG.normalize({ menuIcons: { dok: ['10101', '01010', '10101', '01010', '10101'], zdn: ['12', '21'], kod: 'x' } });
     return { keys: Object.keys(g.menuIcons).join(','), dok: window.SG.menuIcon(g, 'dok').length, zdn: window.SG.menuIcon(g, 'zdn').join('') === window.SG.MENU_ICONS.zdn.join('') }; });
@@ -750,7 +817,7 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
 }
 await app.locator('.item.folder', { hasText: 'Схемы' }).click();
 await app.locator('.item.folder', { hasText: 'Отсек 1' }).click();
-ok((await app.locator('.crumbs .path').textContent()) === 'ФАЙЛЫ / Схемы / Отсек 1', 'путь папки сверху');
+ok((await app.locator('.crumbs .path').textContent()) === 'ДОК / ФАЙЛЫ / Схемы / Отсек 1', 'путь папки сверху (П39 — в строке пути вкладки)');
 ok(await app.locator('.item', { hasText: 'План отсека' }).count() === 1, 'открытый блок виден во вложенной папке');
 await app.screenshot({ path: `${shots}/app-2b-folder.png` });
 
@@ -762,10 +829,10 @@ await app.goBack();
 ok(await app.locator('#view.on').count() === 0, 'кнопка «назад» закрывает блок');
 ok(await app.locator('.item.folder', { hasText: 'Схемы' }).count() === 0 && await app.locator('.item', { hasText: 'План отсека' }).count() === 1, 'после блока — та же папка');
 await app.locator('.crumbs .up').click();
-ok((await app.locator('.crumbs .path').textContent()) === 'ФАЙЛЫ / Схемы', '«‹» поднимает на уровень выше');
+ok((await app.locator('.crumbs .path').textContent()) === 'ДОК / ФАЙЛЫ / Схемы', '«‹» поднимает на уровень выше');
 ok(await app.locator('.item.folder', { hasText: 'Отсек 1' }).locator('.new').count() === 0, 'прочитанное снимает «НОВОЕ» с папки');
 await app.locator('.crumbs .path button', { hasText: 'ФАЙЛЫ' }).click();
-ok(await app.locator('.crumbs').count() === 0, 'щелчок по «ДАННЫЕ» — на верхний уровень');
+ok((await app.locator('.crumbs .path').textContent()) === 'ДОК / ФАЙЛЫ' && await app.locator('.item.folder', { hasText: 'Схемы' }).count() === 1, 'щелчок по «ФАЙЛЫ» — на верхний уровень');
 
 await goTab(app, 'code');
 await type('7777', 'main');

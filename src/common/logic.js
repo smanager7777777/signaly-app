@@ -601,7 +601,20 @@
     for (var i = 0; i < n; i++) if (typeof rows[i] !== 'string' || rows[i].length !== n || /[^01]/.test(rows[i])) return null;
     return rows.slice();
   }
-  function menuIcon(game, g) { return iconRows(((game && game.menuIcons) || {})[g]) || MENU_ICONS[g] || null; }
+  /* П39 (К3-б; П-121, Т57-5 а): иконки разделов на экране-меню вкладки — тоже 9×9, свои у каждого раздела, тот же
+     game.menuIcons (ключ — раздел: data, notes…; конструктор — Twine). */
+  var SEC_ICONS = {
+    data: ['111110000', '100011000', '100011100', '101000100', '100000100', '101110100', '100000100', '101110100', '111111100'],
+    notes: ['000000110', '000001111', '000011110', '000111100', '001111000', '011110000', '011100000', '110000000', '111111111'],
+    tasks: MENU_ICONS.zdn, chat: MENU_ICONS.svz, code: MENU_ICONS.kod,
+    scan: ['111000111', '100000001', '100000001', '000000000', '011111110', '000000000', '100000001', '100000001', '111000111'],
+    apps: ['001111100', '010000010', '100010001', '100010001', '100100001', '101000101', '100000001', '010000010', '001111100'],
+    photo: ['000000000', '001110000', '111111111', '100000001', '100111001', '101000101', '100111001', '100000001', '111111111'],
+    spy: ['100000001', '010000010', '001000100', '000111000', '000111000', '000010000', '000010000', '000111000', '001111100'],
+    hack: ['001111100', '010000010', '010000010', '111111111', '110000011', '110010011', '110010011', '110000011', '111111111'],
+    sstv: ['000010000', '001000100', '010010010', '100111001', '000111000', '000010000', '000010000', '000111000', '001111100']
+  };
+  function menuIcon(game, g) { return iconRows(((game && game.menuIcons) || {})[g]) || MENU_ICONS[g] || SEC_ICONS[g] || null; }
   /* П16 (Т6-8 Б): нажатие на часть шапки — auto (по месту: имя — досье, глава — окно главы, показатель — сведения о нём),
      info (общая сводка), text (своё окно), block (блок данных), none (ничего). */
   var TAP_KINDS = [['auto', 'по месту (досье / глава / сведения о показателе)'], ['info', 'общая сводка'], ['text', 'своё окно (заголовок и текст)'], ['block', 'блок данных'], ['none', 'ничего']];
@@ -667,6 +680,7 @@
     var mi = g.menuIcons && typeof g.menuIcons === 'object' && !Array.isArray(g.menuIcons) ? g.menuIcons : {};
     g.menuIcons = {};
     MENU_GROUPS.forEach(function (x) { var r = iconRows(mi[x[0]]); if (r) g.menuIcons[x[0]] = r; });
+    Object.keys(SEC_ICONS).forEach(function (k) { var r = iconRows(mi[k]); if (r) g.menuIcons[k] = r; });   // П39: иконки разделов
   }
   /* ---------- П25 (06, 140, 146): шпионаж текстом — программа «ПЕРЕХВАТ» ----------
      game.spy: name — название вкладки; mode — как выбирается жертва: code (по «коду прослушки»), list (из списка), random (случайно),
@@ -2206,7 +2220,7 @@
     MENU_GROUPS: MENU_GROUPS,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
-    menuIcon: menuIcon,
+    menuIcon: menuIcon, SEC_ICONS: SEC_ICONS,
     normHeader: normHeader,
     menuTabs: menuTabs,
     headerFor: headerFor,

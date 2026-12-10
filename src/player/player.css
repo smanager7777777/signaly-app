@@ -95,6 +95,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #menu::-webkit-scrollbar{display:none}
 #menu button{flex:1 0 0;min-width:64px;display:flex;align-items:center;justify-content:center;padding:9px 4px;font-size:14px;letter-spacing:.1em;color:var(--dim);border-top:2px solid transparent;position:relative}
 #menu button.on{color:var(--accent);border-top-color:var(--text)}
+/* П39 (Т56-3 б): открытая вкладка — квадратик иконки залит цветом приложения, иконка чёрная (в «классике» — линия сверху) */
+#menu:not(.classic) button.on{border-top-color:transparent}
+#menu:not(.classic) button.on .mi{background:var(--accent);border-color:var(--accent)}
+#menu:not(.classic) button.on .mi svg{fill:#000}
 #menu button[hidden]{display:none}
 #menu button.broken{color:var(--warn)}
 #menu .mi{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid currentColor;background:#000}
@@ -103,6 +107,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #menu.classic button{padding:16px 4px}
 #menu button[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:3px;right:4px;font-size:10px;background:var(--accent);color:var(--bg);padding:0 4px}
 #tabs{display:flex;border-bottom:1px solid var(--dim);background:var(--panel)}
+/* П39 (К3-б; П-120, П-121): экран-меню разделов вкладки и строка пути над разделом */
+#secbar{margin:0;padding:8px 14px;background:var(--panel);flex-shrink:0}
+#secbar[hidden]{display:none}
+#tab-menu .sec-title{color:var(--dim);letter-spacing:.3em;font-size:12px;text-align:center;margin:6px 0 16px}
+#tab-menu .sec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 10px}
+#tab-menu .sec-grid .sec{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 2px;color:var(--accent);min-width:0}
+#tab-menu .sec-grid .mi{position:relative;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border:1px solid currentColor;background:#000}
+#tab-menu .sec-grid .mi svg{display:block;width:45px;height:45px;fill:currentColor;shape-rendering:crispEdges}
+#tab-menu .sec-grid .ml{font-size:12px;letter-spacing:.1em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tab-menu .sec.broken{color:var(--warn)}
+#tab-menu .sec-grid .sec-dot{position:absolute;top:-5px;right:-5px;width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px 2px var(--accent)}
+#tab-menu .sec-list .sec-dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px 2px var(--accent)}
 #tabs[hidden]{display:none}
 #tabs button{flex:1;padding:16px 4px;font-size:14px;letter-spacing:.1em;color:var(--dim);border-bottom:2px solid transparent}
 #tabs button.on{color:var(--accent);border-bottom-color:var(--text)}

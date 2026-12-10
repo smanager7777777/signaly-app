@@ -58,7 +58,19 @@
     // П37 (Т44-2 в — П-115): оформление нижнего меню — иконки (по умолчанию, Т54-18 а) или «классика» (три буквы)
     var look = { label: 'Меню: ' + (st.menuLook === 'classic' ? 'КЛАССИКА' : 'ИКОНКИ'), keep: true, fn: function () {
       st.menuLook = st.menuLook === 'classic' ? 'icons' : 'classic'; P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
-    P.dialog({ title: 'НАСТРОЙКИ', text: (P.game.sounds ? '' : 'Звуки интерфейса отключены в пакете игры.') + (kb ? '\n\nКлавиатура меняется для новых окон и полей.' : ''), buttons: [btn(), kb, look].concat(P.settingsMore ? P.settingsMore() : [], [{ label: 'Закрыть', cls: 'dim' }]) });   // П25: «Проверка линии»
+    // П39 (Т57-2 б): вид экрана-меню разделов — своя настройка, не та, что у нижнего меню
+    var sec = { label: 'Разделы: ' + (st.secLook === 'classic' ? 'КЛАССИКА' : 'ИКОНКИ'), keep: true, fn: function () {
+      st.secLook = st.secLook === 'classic' ? 'icons' : 'classic'; P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
+    // П39 (Т56-5 а): СКАНЕР, ПРИБОРЫ, КАМЕРА — вынести отдельной вкладкой справа от КОД (только доступные игроку)
+    var outs = ['scan', 'apps', 'photo'].map(function (t) {
+      var b = document.querySelector('#tabs button[data-tab=' + t + ']');
+      if (!b || b.hidden) return null;
+      var o = Array.isArray(st.outTabs) ? st.outTabs : [];
+      return { label: b.textContent + ' в меню: ' + (o.indexOf(t) >= 0 ? 'ДА' : 'НЕТ'), keep: true, fn: function () {
+        st.outTabs = o.indexOf(t) >= 0 ? o.filter(function (x) { return x !== t; }) : o.concat([t]);
+        P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
+    });
+    P.dialog({ title: 'НАСТРОЙКИ', text: (P.game.sounds ? '' : 'Звуки интерфейса отключены в пакете игры.') + (kb ? '\n\nКлавиатура меняется для новых окон и полей.' : ''), buttons: [btn(), kb, look, sec].concat(outs, P.settingsMore ? P.settingsMore() : [], [{ label: 'Закрыть', cls: 'dim' }]) });   // П25: «Проверка линии»
   };
 
   /* ---------- уведомления (Е) ---------- */

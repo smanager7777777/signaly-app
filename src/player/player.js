@@ -361,7 +361,8 @@
     var isNew = isNewB;
     // папка, в которой стоит игрок; если её больше нет (блоки закрыли) — поднимаемся выше
     while (folder.length && !SG.folderLevel(list, folder).length) folder.pop();
-    if (folder.length) {
+    if (P.tabName === 'data') secbarSync();   // П39: путь папок — в строке #secbar у вкладки с экраном-меню
+    if (folder.length && !secbarOn()) {
       var crumbs = document.createElement('div');
       crumbs.className = 'crumbs';
       var up = document.createElement('button');
@@ -513,6 +514,18 @@
     if (dataList().some(function (b) { return !b.story && isNewB(b); })) return 'green';
     return 'grey';
   }
+  /* П39 (Т56-1 б): зелёный «!» — в папку, где лежит последний новый несюжетный блок: последний открытый кодом
+     (порядок mine().unlocked), иначе последний в списке ФАЙЛОВ. */
+  function lastNewPlain() {
+    var u = mine().unlocked || [], best = null, bk = -1;
+    dataList().forEach(function (b, i) {
+      if (b.story || !isNewB(b)) return;
+      var k = u.indexOf(b.id) >= 0 ? 100000 + u.indexOf(b.id) : i;
+      if (k >= bk) { bk = k; best = b; }
+    });
+    return best;
+  }
+  P.lastNewPlain = lastNewPlain;
   function alertSync() {
     var el = $('bar-alert'), k = alertKind();
     el.hidden = !k;
@@ -526,7 +539,7 @@
     P.sound('key');
     if (k === 'red') P.showUnread();
     else if (k === 'yellow') { zdnSub = ''; setTab('tasks'); }
-    else if (k === 'green') { folder = []; setTab('data'); renderData(); $('tab-data').scrollTop = 0; }
+    else if (k === 'green') { var nb = lastNewPlain(); folder = nb ? SG.folderPath(nb.section) : []; setTab('data'); renderData(); $('tab-data').scrollTop = 0; }
   });
 
 
@@ -694,8 +707,8 @@
     // чтобы игрок случайно не вышел из игры
     native.addListener('backButton', function () {
       if (stack.length) closeTop();
-      else if ($('tab-data').classList.contains('on')) folderUp();
       else if ($('tab-tasks').classList.contains('on')) tasksUp();
+      else secUp();   // П39: папка ФАЙЛОВ — выше, раздел вкладки с меню — к экрану-меню
     });
   }
 
@@ -1558,16 +1571,39 @@
   }
 
   /* ---------- вкладки ---------- */
-  var TABS = ['data', 'tasks', 'code', 'scan', 'chat', 'apps', 'sstv', 'photo', 'notes', 'spy', 'hack', 'off'];
-  /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню #menu — 5 вкладок (SG.MENU_GROUPS), прежние вкладки — разделы в полосе #tabs.
-     У кнопки раздела атрибут hidden — «раздел недоступен» (как раньше у вкладки); раздел другой вкладки — класс other.
-     Вкладка видна, если у неё есть хоть один доступный раздел; нажатие — последний открытый в ней раздел.
-     Оформление — иконки (по умолчанию, Т54-18 а) или «классика» (три буквы) — в настройках игрока (state.menuLook). */
-  var lastIn = {};
-  function menuGroup() { return SG.menuGroupOf(P.tabName || 'data'); }
-  function secBtns(g) {
-    return Array.prototype.filter.call(document.querySelectorAll('#tabs button'), function (b) { return SG.menuGroupOf(b.dataset.tab) === g; });
+  var TABS = ['data', 'tasks', 'code', 'scan', 'chat', 'apps', 'sstv', 'photo', 'notes', 'spy', 'hack', 'off', 'menu'];
+  /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню #menu — 5 вкладок (SG.MENU_GROUPS); прежние вкладки — разделы.
+     П39 (К3-б; П-120, П-121): разделы вкладки — отдельный экран-меню #tab-menu вместо полосы: «иконки» — сетка шириной 3
+     (иконка 9×9 и короткое название, новое — точка в углу, Т57-3 в) или «классика» — строками, как папки (Т57-4 а);
+     вид — своя настройка игрока state.secLook (Т57-2 б), не та, что у нижнего меню (state.menuLook). Вкладка с одним
+     доступным разделом открывает его сразу (Т57-1 в). #tabs — только список разделов (скрыт): у кнопки раздела hidden —
+     «раздел недоступен», data-n — счётчик. Над разделом — строка пути #secbar «‹ ДОК / ФАЙЛЫ / Схемы» (папки ФАЙЛОВ —
+     тем же путём, Т57-4 а): «‹» — на уровень выше, имя вкладки — к экрану-меню.
+     Т56-5 а: СКАНЕР, ПРИБОРЫ, КАМЕРА игрок может вынести вкладкой справа от КОД (state.outTabs — в настройках игрока). */
+  var OUTABLE = ['scan', 'apps', 'photo'];
+  var curGroup = 'dok', onMenu = false;
+  function outTabs() {
+    var o = state && Array.isArray(state.outTabs) ? state.outTabs : [];
+    return o.filter(function (t, i) { return OUTABLE.indexOf(t) >= 0 && o.indexOf(t) === i; });
   }
+  function secLabel(t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b ? b.textContent : t; }
+  function groups() {
+    var out = outTabs();
+    return SG.MENU_GROUPS.map(function (g) { return [g[0], g[1], g[2].filter(function (t) { return out.indexOf(t) < 0; })]; })
+      .concat(out.map(function (t) { return [t, secLabel(t), [t]]; }));
+  }
+  function groupOf(tab) {
+    var g = groups().filter(function (x) { return x[2].indexOf(tab) >= 0; })[0];
+    return g ? g[0] : 'dok';
+  }
+  function groupLabel(g) { var x = groups().filter(function (y) { return y[0] === g; })[0]; return x ? x[1] : ''; }
+  P.groupOf = groupOf;
+  function menuGroup() { return curGroup; }
+  function secBtns(g) {
+    return Array.prototype.filter.call(document.querySelectorAll('#tabs button'), function (b) { return groupOf(b.dataset.tab) === g; });
+  }
+  function visSecs(g) { return secBtns(g).filter(function (b) { return !b.hidden; }); }
+  function hasMenu(g) { return visSecs(g).length > 1; }
   function iconSvg(rows) {
     var n = rows.length, d = '';
     rows.forEach(function (r, y) { for (var x = 0; x < n; x++) if (r.charAt(x) === '1') d += 'M' + x + ' ' + y + 'h1v1h-1z'; });
@@ -1576,49 +1612,137 @@
   function buildMenu() {
     var nav = $('menu');
     nav.innerHTML = '';
-    SG.MENU_GROUPS.forEach(function (g) {
+    groups().forEach(function (g) {
       var b = document.createElement('button');
       b.setAttribute('data-top', g[0]);
       b.setAttribute('aria-label', g[1]);
       var rows = game ? SG.menuIcon(game, g[0]) : SG.MENU_ICONS[g[0]];
-      b.innerHTML = '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml">' + g[1] + '</span>';
+      b.innerHTML = '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml">' + SG.esc(g[1]) + '</span>';
       b.addEventListener('click', function () {
         P.sound('key');
-        var list = secBtns(g[0]).filter(function (x) { return !x.hidden; });
-        var want = lastIn[g[0]];
-        var t = list.filter(function (x) { return x.dataset.tab === want; })[0] || list[0];
-        if (!t) return;
+        var list = visSecs(g[0]);
+        if (!list.length) return;
         if (g[0] === 'zdn') zdnSub = '';   // ЗДН ещё раз — к началу (как прежде «Данные» — к обычному списку)
-        setTab(t.dataset.tab);
+        if (list.length > 1) { showMenu(g[0]); return; }
+        setTab(list[0].dataset.tab);
         if (g[0] === 'zdn') renderTasks();
       });
       nav.appendChild(b);
     });
   }
-  var menuOf = null;   // пакет, по которому собраны иконки
+  var menuKey = '';   // по какому пакету и каким вынесенным вкладкам собрано меню
+  function secNew(t) {
+    if (t === 'data') return acc() ? dataList().some(isNewB) : false;
+    var b = document.querySelector('#tabs button[data-tab=' + t + ']');
+    return !!(b && +b.dataset.n);
+  }
+  function renderSecMenu() {
+    var box = $('tab-menu'), g = curGroup, classic = !!(state && state.secLook === 'classic');
+    box.innerHTML = '';
+    box.classList.toggle('classic', classic);
+    var title = document.createElement('div');
+    title.className = 'sec-title';
+    title.textContent = groupLabel(g);
+    box.appendChild(title);
+    var wrap = document.createElement('div');
+    wrap.className = classic ? 'sec-list' : 'sec-grid';
+    visSecs(g).forEach(function (b) {
+      var t = b.dataset.tab, el = document.createElement('button');
+      var rows = SG.menuIcon(game, t), dot = secNew(t) ? '<span class="sec-dot"></span>' : '';
+      el.setAttribute('data-sec', t);
+      el.className = 'sec' + (classic ? ' item folder' : '') + (b.classList.contains('broken') ? ' broken' : '');
+      el.innerHTML = classic ? '<span class="ic">▸</span><span class="t">' + SG.esc(b.textContent) + '</span>' + dot
+        : '<span class="mi">' + (rows ? iconSvg(rows) : '') + dot + '</span><span class="ml">' + SG.esc(b.textContent) + '</span>';
+      el.addEventListener('click', function () {
+        P.sound('key');
+        if (t === 'data') folder = [];
+        setTab(t);
+        if (t === 'data') { renderData(); $('tab-data').scrollTop = 0; }
+      });
+      wrap.appendChild(el);
+    });
+    box.appendChild(wrap);
+  }
+  function showMenu(g) {
+    if (P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
+    curGroup = g;
+    onMenu = true;
+    zdnSub = '';
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.remove('on'); });
+    TABS.forEach(function (t) { $('tab-' + t).classList.toggle('on', t === 'menu'); });
+    stopScan();
+    stopRadio();
+    renderSecMenu();
+    $('tab-menu').scrollTop = 0;
+    menuSync();
+    hook('tab', 'menu');
+    P.tab = 'menu';
+  }
+  P.showMenu = showMenu;
+  /* Строка пути над разделом (только у вкладки с экраном-меню; у ФАЙЛОВ без меню — прежняя строка папок в списке). */
+  function secbarOn() { return !onMenu && hasMenu(curGroup); }
+  function secbarSync() {
+    var bar = $('secbar'), on = secbarOn();
+    bar.hidden = !on;
+    if (!on) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '';
+    var up = document.createElement('button');
+    up.className = 'up';
+    up.textContent = '‹';
+    up.setAttribute('aria-label', 'Назад');
+    up.addEventListener('click', function () { P.sound('key'); secUp(); });
+    bar.appendChild(up);
+    var path = document.createElement('div');
+    path.className = 'path';
+    var tab = P.tabName, parts = [groupLabel(curGroup), secLabel(tab)].concat(tab === 'data' ? folder : []);
+    parts.forEach(function (name, i) {
+      var s = document.createElement('button');
+      s.textContent = name;
+      if (i === parts.length - 1) s.className = 'cur';
+      else if (i === 0) s.addEventListener('click', function () { P.sound('key'); showMenu(curGroup); });
+      else s.addEventListener('click', function () { folder = folder.slice(0, i - 1); renderData(); });
+      path.appendChild(s);
+      if (i < parts.length - 1) path.appendChild(document.createTextNode(' / '));
+    });
+    bar.appendChild(path);
+  }
+  /* «‹» и «назад» телефона: папка ФАЙЛОВ — выше; раздел вкладки с меню — к экрану-меню. */
+  function secUp() {
+    if (onMenu) return false;
+    if (P.tabName === 'data' && folder.length) return folderUp();
+    if (hasMenu(curGroup)) { showMenu(curGroup); return true; }
+    return false;
+  }
   function menuSync() {
-    if (menuOf !== game || !$('menu').children.length) { menuOf = game; buildMenu(); }
-    var g = menuGroup();
+    var key = (game ? game.title + ':' + (game.menuIcons ? JSON.stringify(game.menuIcons).length : 0) : '') + '|' + outTabs().join(',');
+    if (menuOf !== game || menuKey !== key || !$('menu').children.length) { menuOf = game; menuKey = key; buildMenu(); }
+    // вынесли раздел вкладкой или вернули (Т56-5 а) — вкладка раздела другая
+    if (!onMenu && P.tabName) curGroup = groupOf(P.tabName);
+    else if (onMenu && !groups().some(function (x) { return x[0] === curGroup; })) { onMenu = false; setTab(firstTab()); return; }
+    var g = curGroup;
     var nav = $('menu');
     nav.classList.toggle('classic', !!(state && state.menuLook === 'classic'));
-    SG.MENU_GROUPS.forEach(function (x) {
+    groups().forEach(function (x) {
       var tb = nav.querySelector('button[data-top=' + x[0] + ']');
       if (!tb) return;
-      var list = secBtns(x[0]).filter(function (b) { return !b.hidden; });
+      var list = visSecs(x[0]);
       tb.hidden = !list.length;
       tb.classList.toggle('on', x[0] === g);
       tb.classList.toggle('broken', list.length > 0 && list.every(function (b) { return b.classList.contains('broken'); }));
       var n = list.reduce(function (s, b) { return s + (+b.dataset.n || 0); }, 0);
       tb.dataset.n = n || '';
     });
-    var vis = 0;
-    document.querySelectorAll('#tabs button').forEach(function (b) {
-      var mine = SG.menuGroupOf(b.dataset.tab) === g;
-      b.classList.toggle('other', !mine);
-      if (mine && !b.hidden) vis++;
-    });
-    $('tabs').hidden = vis < 2;
+    $('tabs').hidden = true;
+    secbarSync();
+    if (onMenu) {
+      var vis = visSecs(g);
+      if (vis.length > 1) renderSecMenu();
+      else if (vis.length === 1) setTab(vis[0].dataset.tab);   // разделов осталось один — сразу он
+      else setTab(firstTab());
+      return;
+    }
   }
+  var menuOf = null;   // пакет, по которому собраны иконки
   P.menuSync = menuSync;
   P.menuGroup = menuGroup;
   /* П17 (Т8-5 А): скрытая программа — функция персонажа с пометкой «скрытая»: вкладки не видно, код открывает её
@@ -1645,7 +1769,8 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
     TABS.forEach(function (t) { $('tab-' + t).classList.toggle('on', t === show); });
     P.tabName = name;
-    lastIn[SG.menuGroupOf(name)] = name;
+    curGroup = groupOf(name);
+    onMenu = false;
     menuSync();
     if (show === 'tasks') renderTasks();
     if (show !== 'scan') stopScan();
