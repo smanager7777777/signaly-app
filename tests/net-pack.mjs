@@ -14,6 +14,7 @@ export const A = 'aA', B = 'aB', C = 'aC';
 export const g = {
   chat: { master: 'Руководитель', anon: 'НЕИЗВЕСТНЫЙ', noPaste: true, delayMax: 60, bossColor: '#ffffff', anonColor: '#000000' },
   format: 1, title: 'СЕТЬ-ТЕСТ', version: 3, firstRun: false, masterCode: '98765432', settingsCode: '0000', sounds: true,
+  rulesText: 'Пример общих правил: держите телефон при себе, вопросы — мастеру.',   // П40: «Правила» в настройках
   chapters: [{ id: 'c1', name: 'Глава 1', code: '' }, { id: 'c2', name: 'Глава 2', code: '55555', jam: 0, force: 'green', decode: 3, remind2Mp3: 'radio.mp3' }],
   accounts: [
     { id: A, name: 'Инженер Тест', profession: 'Инженер', num: '1', login: '111111', spyCode: '7101', spyCodes: [{ code: '7201', video: true }], modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice'], voiceMode: 'always',
@@ -27,7 +28,8 @@ export const g = {
     { id: 'aF', name: 'Механик Тест', profession: 'Механик', login: '777777', modules: ['chat', 'notes'] },
     { id: 'aG', name: 'Биолог Тест', profession: 'Биолог', login: '888888', modules: ['chat', 'notes'] },
     // П17: тестировщик — в «Заметках» список проверки (новое в сборке, затем всё приложение); текст — tests/tester-note.txt
-    { id: 'aT', name: 'Психолог Тест', profession: 'Психолог', num: '7', login: '555555', tester: true, modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice', 'spy', 'hack'], voiceMode: 'button', secret: ['photo'],
+    { id: 'aT', name: 'Психолог Тест', profession: 'Психолог', num: '7', login: '555555', tester: true, modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice', 'spy', 'hack', 'dictate'], voiceMode: 'button', secret: ['photo'],
+      rulesText: 'Пример личных правил персонажа: спокойный, внимательный, отвечает коротко.',
       spyKinds: { text: 1, sound: 0, video: 0 }, spyCam: 'both',   // П28 (Т40-11 А): сначала только текст; 7301 — + звук, 7302 — + видео
       // П19: досье тестировщика (нажатие на имя в шапке)
       items: [{ type: 'text', text: '**Досье (проба).** Психолог экипажа и тестировщик приложения: список проверки — в «Заметках».' }],

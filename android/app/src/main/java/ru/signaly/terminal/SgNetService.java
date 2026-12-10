@@ -19,6 +19,7 @@ import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.RouteInfo;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
@@ -563,6 +564,7 @@ public class SgNetService extends Service {
 
   static void alarmOn(boolean snd, boolean vib, boolean torch, String title, String text, boolean full) {
     alarmOff();
+    loudOff();
     if (snd) startSiren();
     if (vib) {
       Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
@@ -634,8 +636,68 @@ public class SgNetService extends Service {
       frames * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE);
     tr.write(pcm, 0, frames);
     tr.setLoopPoints(0, frames, -1);
+    toSpeaker(am, tr);
     tr.play();
     siren = tr;
+  }
+
+  /** П40 (06, 540 (2)): громкие сигналы — из динамика телефона, а не в наушники (если Android позволяет выбрать устройство). */
+  static void toSpeaker(AudioManager am, AudioTrack tr) {
+    if (am == null) return;
+    try {
+      for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+        if (d.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { tr.setPreferredDevice(d); return; }
+      }
+    } catch (RuntimeException ignored) { /* как получится */ }
+  }
+
+  static AudioTrack loudTr;
+  static int loudSaved = -1;
+  static final Runnable loudEnd = SgNetService::loudOff;
+  /** П40 (06, 540 (2)): короткий громкий сигнал (провал взлома) — на максимуме громкости тревог, из динамика. */
+  static void loud(String kind) {
+    if (app == null) return;
+    if (siren != null) return;   // идёт авария — и так громко
+    int rate = 22050;
+    int frames = rate * 45 / 100;
+    short[] pcm = new short[frames];
+    double ph = 0;
+    for (int k = 0; k < frames; k++) {
+      double x = (double) k / frames;
+      double f = 360 - 120 * x;                        // вниз, как «ошибка», но громко
+      ph += 2 * Math.PI * f / rate;
+      double s = (ph / Math.PI % 2) - 1;                // пила
+      double env = x < 0.05 ? x / 0.05 : x > 0.85 ? (1 - x) / 0.15 : 1;
+      pcm[k] = (short) (s * env * 28000);
+    }
+    AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+    if (am != null && loudSaved < 0) {
+      try {
+        loudSaved = am.getStreamVolume(AudioManager.STREAM_ALARM);
+        am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+      } catch (SecurityException e) { loudSaved = -1; }
+    }
+    if (loudTr != null) { try { loudTr.stop(); } catch (IllegalStateException ignored) { /* уже */ } loudTr.release(); loudTr = null; }
+    try {
+      AudioTrack tr = new AudioTrack(
+        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+        new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+        frames * 2, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE);
+      tr.write(pcm, 0, frames);
+      toSpeaker(am, tr);
+      tr.play();
+      loudTr = tr;
+    } catch (RuntimeException ignored) { /* без звука */ }
+    main.removeCallbacks(loudEnd);
+    main.postDelayed(loudEnd, 1500);   // серия сигналов идёт раз в 0,5 с — громкость вернуть после последнего
+  }
+  static void loudOff() {
+    if (loudTr != null) { try { loudTr.stop(); } catch (IllegalStateException ignored) { /* уже */ } loudTr.release(); loudTr = null; }
+    if (loudSaved >= 0 && app != null) {
+      AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+      try { if (am != null && siren == null) am.setStreamVolume(AudioManager.STREAM_ALARM, loudSaved, 0); } catch (SecurityException ignored) { /* «не беспокоить» */ }
+      loudSaved = -1;
+    }
   }
 
   /** П16: действие «Вспышка» — фонарик мигает count раз (если не идёт авария со своим миганием). */

@@ -665,6 +665,7 @@
     btn.addEventListener('click', function () {
       if (a.paused) {
         audios.forEach(function (o) { if (o !== a) o.pause(); });
+        if (P.audioOut) P.audioOut(a);   // П40: наушник и громкость
         a.play();
       } else a.pause();
     });
@@ -1264,7 +1265,7 @@
       buttons: [
         { label: 'Пульт мастера (сеть)', fn: function () { P.console(); } },
         { label: 'Сменить аккаунт', fn: function () { state.account = null; save(); helloNet(); route(); } },
-        a ? { label: 'Повторить первый вход (разрешения, цвет)', cls: 'dim', fn: function () { P.firstRun(true); } } : null,
+        a ? { label: 'Повторить первый вход (ожидание, разрешения, звук, цвет)', cls: 'dim', fn: function () { P.firstRun(true); } } : null,
         { label: 'Голос: проверка и замер', cls: 'dim', fn: function () { P.voiceDiag(); } },
         { label: 'Сбросить прогресс этого телефона', cls: 'warn', fn: function () {
           dialog({ title: 'СБРОСИТЬ ВСЁ?', warn: true, text: 'Аккаунт, глава и все открытые данные на этом телефоне будут стёрты.',
@@ -1593,6 +1594,9 @@
   }
   P.openProg = openProg;
   P.tempTab = function () { return tempTab; };
+  /* П40 (Т59-7 б): пока идёт сеанс программы, временная вкладка остаётся; кончился — пропадает (если не открыта). */
+  function progBusy(t) { return t === 'spy' ? !!(P.spyBusy && P.spyBusy()) : t === 'hack' ? !!(P.hackBusy && P.hackBusy()) : false; }
+  setInterval(function () { if (tempTab && P.tabName !== tempTab && !progBusy(tempTab)) { tempTab = null; menuSync(); } }, 1500);
   function outTabs() {
     var o = state && Array.isArray(state.outTabs) ? state.outTabs : [];
     return o.filter(function (t, i) { return OUTABLE.indexOf(t) >= 0 && o.indexOf(t) === i; });
@@ -1676,7 +1680,7 @@
   }
   function showMenu(g) {
     if (P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
-    if (tempTab && g !== tempTab) tempTab = null;
+    if (tempTab && g !== tempTab && !progBusy(tempTab)) tempTab = null;
     curGroup = g;
     onMenu = true;
     zdnSub = '';
@@ -1782,7 +1786,7 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
     TABS.forEach(function (t) { $('tab-' + t).classList.toggle('on', t === show); });
     P.tabName = name;
-    tempTab = SG.MENU_PROGS.indexOf(name) >= 0 ? name : null;   // П39: временная вкладка — пока открыта
+    tempTab = SG.MENU_PROGS.indexOf(name) >= 0 ? name : tempTab && progBusy(tempTab) ? tempTab : null;   // П39: временная вкладка — пока открыта (П40: или пока идёт сеанс)
     curGroup = groupOf(name);
     onMenu = false;
     menuSync();
@@ -1861,7 +1865,8 @@
     enter: enter, voiceCode: voiceCode, doActions: doActions, toMe: toMe, onMsg: onMsg, onState: onState, helloNet: helloNet, startNet: startNet, setChapter: setChapter,
     hasModule: hasModule, modState: modState, scanCb: function () { return scan.cb; }, makePad: makePad, scanOverlay: scanOverlay, startCam: startCam, stopCam: stopCam,
     mediaUrl: function (name) { return urls[name] || ''; },   // П20: картинка и mp3 события
-    renderItems: renderItems, openBlock: openBlock, itemButton: itemButton, audioPlayer: audioPlayer, fresh: fresh, master: master, sstvCode: null
+    renderItems: renderItems, openBlock: openBlock, itemButton: itemButton, audioPlayer: audioPlayer, fmtTime: fmtTime,
+    audioTrack: function (a) { audios.push(a); }, audioSolo: function (a) { audios.forEach(function (o) { if (o !== a) o.pause(); }); }, fresh: fresh, master: master, sstvCode: null
   });
   // для проверок
   // П24: стенд — загрузить пакет без окна выбора файла

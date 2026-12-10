@@ -35,7 +35,7 @@
       var w = ident(o);
       m.chat.push({ id: o.id, seq: o.seq || 0, at: o.at ? o.at - Net.offset : Date.now(), ch: chanOf(o), own: own(o),
         from: { acc: w.acc || null, name: w.anon ? '' : w.name || '', anon: !!w.anon, role: (o.from || {}).role },
-        text: o.kind === 'notify' ? [b.title, b.text].filter(Boolean).join('\n') : b.text || '', photo: b.photo || '', color: SG.hexOk(b.color), wait: !!o.wait, later: o.later || 0,
+        text: o.kind === 'notify' ? [b.title, b.text].filter(Boolean).join('\n') : b.text || '', photo: b.photo || '', voice: !!b.voice, color: SG.hexOk(b.color), wait: !!o.wait, later: o.later || 0,
         enc: o.kind === 'chat' && !b.sys && decodeSec() > 0 });   // глава с «расшифровкой» (П-56)
       if (m.chat.length > 400) m.chat.splice(0, m.chat.length - 400);
     }
@@ -149,7 +149,17 @@
     dl.classList.toggle('on', !!opt.delay);
     dl.classList.toggle('broken', sd !== 'on');
     dl.textContent = opt.delay ? '⏱' + opt.delay : '⏱';
+    var dc = $('chatview-dict'), sv = P.modState('dictate');   // П40 (06, 248)
+    dc.hidden = sv === 'hidden' || open === 'sys' || open === 'anon';
+    dc.classList.toggle('broken', sv !== 'on');
   }
+  if (P.dictateBtn) P.dictateBtn($('chatview-dict'), function (t) {
+    if (!open || open === 'sys' || open === 'anon') return;
+    if (opt.anon && P.modState('anon') !== 'on') opt.anon = false;
+    if (opt.delay && P.modState('delay') !== 'on') opt.delay = 0;
+    var o = { anon: opt.anon, delay: opt.delay, voice: true };
+    if (sendChat(open, t, '', o)) { opt = { anon: false, delay: 0 }; optBar(); }
+  });
   function modDenied(id) {
     var st = P.modState(id);
     if (st === 'on') return false;
@@ -226,6 +236,13 @@
       var real = SG.jam(x.text, jam, x.seq || x.at);
       d.querySelector('.mt').textContent = real;
       if (x.enc && !x.dec && real) decoding(x, d.querySelector('.mt'), real);
+      // П40 (06, 179): фильтр «голос» — набранное голосом свёрнуто до слова «голос», раскрывается нажатием (в настройках — выключить)
+      if (x.voice && !P.state.voiceShow && !opened[x.id || x.at]) {
+        var mt = d.querySelector('.mt');
+        mt.textContent = 'голос ›';
+        mt.classList.add('vfold');
+        mt.addEventListener('click', function () { opened[x.id || x.at] = 1; mt.classList.remove('vfold'); mt.textContent = real; });
+      } else if (x.voice) d.classList.add('voiced');
       // цвет в чужих чатах (П-51): закреплённый у отправителя; Руководитель и анонимные — цветом из «Связи»; иначе — цвет читающего
       var col = !mineX && msgColor(x);
       if (col) {
@@ -247,6 +264,7 @@
     m.chatSeen[open] = Date.now();
     P.saveSoon();
   }
+  var opened = {};
   function msgColor(x) {
     var c = C();
     if (x.from.anon) return SG.paletteColor(P.game, c.anonColor) || '';
@@ -296,6 +314,7 @@
     var body = { text: text || '' };
     if (photo) body.photo = photo;
     if (o.anon) body.anon = true;
+    if (o.voice) body.voice = true;   // П40 (06, 179, 248): набрано голосом — у читающих сворачивается до «голос»
     var col = P.sendHex();
     if (col && !o.anon) body.color = col;   // анонимное — без цвета: по нему узнали бы отправителя
     var a = P.acc();
@@ -576,6 +595,18 @@
     ta.addEventListener('input', function () { n.text = ta.value; n.at = Date.now(); P.saveSoon(); });
     var wrap = document.createElement('div');
     wrap.appendChild(ta);
+    // П40 (06, 248 [вывод]): голосовой ввод и в заметках — отпустил кнопку, надиктованное дописывается в конец
+    var sv = P.modState('dictate');
+    if (sv !== 'hidden' && P.dictateBtn) {
+      var db = document.createElement('button');
+      db.className = 'btn dim dict-note' + (sv !== 'on' ? ' broken' : '');
+      db.textContent = '🎤 ДЕРЖАТЬ И ГОВОРИТЬ';
+      P.dictateBtn(db, function (t) {
+        ta.value = ta.value + (ta.value && !/\s$/.test(ta.value) ? '\n' : '') + t;
+        n.text = ta.value; n.at = Date.now(); P.save();
+      });
+      wrap.appendChild(db);
+    }
     P.attachKbd(ta, ta, { auto: true, open: true, newline: true });
     P.dialog({ title: 'ЗАМЕТКА', html: wrap, buttons: [
       { label: 'Готово', fn: renderNotes },

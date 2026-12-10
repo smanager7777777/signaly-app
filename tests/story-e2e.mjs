@@ -47,6 +47,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const game = JSON.parse(JSON.stringify(g));
 for (const b of game.blocks) if (b.story) { b.readSec = 3; if (b.readDelay) b.readDelay = 1; }
 game.blocks.find((b) => b.id === 'bdos').audio = 'ev.mp3';   // П33 (06, 631): запись у непрочитанного файла
+game.blocks.find((b) => b.id === 'bst2').audio = 'ev.mp3';   // П40 (Т47-36): запись и видео — справа ▶ повтора видео
 game.story = Object.assign({}, g.story, { remind1: 0, remind2: 0 });   // П34: повтор — из тестового пакета; общие записи (ev.mp3, win.mp3) — П38: не играют
 // П38 (Т51-5): записи голосового — у главы 1 (те же ev.mp3, win.mp3; порядок — как у игры); свои звуки «напоминание» и «Прочтено»
 game.chapters[0] = Object.assign({}, g.chapters[0], { remind2Mp3: 'ev.mp3', remind2More: ['win.mp3'], remind2Pick: '' });
@@ -117,7 +118,7 @@ ok(await waitFor(async () => (await pT.locator('#ticker:not([hidden])').count())
 // первое открытие: запись, кнопка закрыта таймером, «открыто» +1
 await openItem(pT, 'Журнал смены 1');
 await pT.locator('#view.on').waitFor();
-ok(await pT.locator('#view-body .story-audio .a-title').textContent() === 'ПРОСЛУШАТЬ ЗАПИСЬ', 'в файле — кнопка записи того же текста');
+ok(await pT.locator('#view-body .story-audio .srec-btn').textContent() === '▶ ПРОСЛУШАТЬ ЗАПИСЬ', 'в файле — кнопка записи того же текста (на всю ширину, Т47-36)');
 ok(await pT.locator('#view-body .story-read-btn:disabled').count() === 1 && /ПРОЧТЕНО · 0:0\d/.test(await pT.locator('#view-body .story-read-btn').textContent()), '«Прочтено» закрыта таймером');
 ok(await waitFor(async () => (await vars(pT))['storyOpened@aT'] === 1), 'первое открытие — storyOpened у персонажа 1 (центр)');
 ok((await stat(pT)).quiet, 'первое чтение — тихий режим');
@@ -179,6 +180,17 @@ await back(pT);
 await openItem(pT, 'Журнал смены 2');
 await pT.locator('#view.on').waitFor();
 ok(!(await stat(pT)).flash && await pT.locator('#view-body .story-flash').count() === 0, 'второе открытие — без видео');
+// П40 (Т47-36): у файла с видео — справа маленькая ▶: повтор видео, запись на паузе
+ok(await pT.locator('#view-body .srec .srec-vid:not([hidden])').count() === 1, 'Т47-36: у записи файла с видео — ▶ видео справа');
+const rv = await pT.evaluate(async () => { const w = document.querySelector('#view-body .story-audio'); w.audio.loop = true; w.querySelector('.srec-btn').click();
+  for (let i = 0; i < 40 && w.audio.paused; i++) await new Promise((r) => setTimeout(r, 100));
+  const was = !w.audio.paused; const bar = w.querySelector('.srec-bar'), r = bar.getBoundingClientRect(), x = r.left + r.width / 2;
+  bar.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, bubbles: true })); bar.dispatchEvent(new PointerEvent('pointerup', { clientX: x, bubbles: true }));
+  const tap = w.audio.paused && !w.querySelector('.srec-btn').hidden;
+  w.querySelector('.srec-btn').click(); for (let i = 0; i < 40 && w.audio.paused; i++) await new Promise((r2) => setTimeout(r2, 100));
+  w.querySelector('.srec-vid').click();
+  return { was, tap, paused: w.audio.paused, video: !!document.querySelector('#view-body .srec-video'), btn: !w.querySelector('.srec-btn').hidden }; });
+ok(rv.was && rv.tap && rv.paused && rv.video && rv.btn, 'Т47-36: нажатие на шкалу — пауза; ▶ видео — видео над текстом, запись на паузе, кнопка записи — прежний вид: ' + JSON.stringify(rv));
 await back(pT);
 await pT.evaluate(() => window.sgPlayer.folderUp());
 ok(await waitFor(async () => (await pT.locator('#tab-data .item.folder', { hasText: 'Видео' }).count()) === 1), 'ролик — в папке «Видео»');
@@ -377,12 +389,14 @@ await pT.evaluate(() => window.sgPlayer.P.dialog({ title: 'ОКНО ПОВЕРХ
 ok(await waitFor(async () => (await title(pT)) === 'ОКНО ПОВЕРХ'), 'окно поверх файла');
 const t0 = await tq(); await sleep(1500);
 ok((await tq()) === t0, 'под окном без записи таймер стоит (' + t0.toFixed(1) + ' с)');
-const played = await pT.evaluate(() => { const w = document.querySelector('#view-body .story-audio'); w.audio.loop = true; w.querySelector('.a-play').click(); return true; });   // запись в проверке — 1 с: по кругу
+const played = await pT.evaluate(() => { const w = document.querySelector('#view-body .story-audio'); w.audio.loop = true; w.querySelector('.srec-btn').click(); return true; });   // запись в проверке — 1 с: по кругу
 ok(played && await waitFor(async () => (await stat(pT)).playing, 5000), 'запись файла играет');
+ok(await pT.locator('#view-body .srec .srec-bar:not([hidden])').count() === 1 && await pT.locator('#view-body .srec .srec-btn[hidden]').count() === 1, 'Т47-36: нажал — кнопка стала шкалой');
 const t1b = await tq(); await sleep(2000);
 ok((await tq()) >= t1b + 1.5, '631: пока играет запись — таймер идёт и под окном (' + t1b.toFixed(1) + ' → ' + (await tq()).toFixed(1) + ' с)');
 await hide(pT, true);
 ok(await waitFor(async () => !(await stat(pT)).playing), '631: экран заблокирован — запись на паузе');
+ok(await pT.locator('#view-body .srec .srec-btn:not([hidden])').count() === 1 && await pT.locator('#view-body .srec .srec-bar[hidden]').count() === 1, 'Т47-36: пауза — прежний вид кнопки');
 const t2b = await tq(); await sleep(1500);
 ok((await tq()) === t2b, 'заблокирован — таймер стоит');
 await hide(pT, false);

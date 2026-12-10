@@ -505,7 +505,7 @@
         try {
           var b = this.ctx.createBuffer(1, f.length, 8000);
           b.getChannelData(0).set(f);
-          var s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination);
+          var s = this.ctx.createBufferSource(); s.buffer = b; s.connect(P.audioDest ? P.audioDest(this.ctx) : this.ctx.destination);   // П40: наушник и громкость
           var t = Math.max(this.next, this.ctx.currentTime + 0.05);
           s.start(t); this.next = t + b.duration;
         } catch (e) { /* нет звука на этом устройстве */ }
@@ -629,6 +629,7 @@
   P.spyCamSwitch = camSwitch;
   P.spySndStat = function () { return { got: au.got, played: au.played, level: au.level, queued: au.q.length, sent: P.spaSent || 0 }; };
   P.spySessions = mySessions;
+  P.spyBusy = function () { return !!sess; };   // П40 (Т59-7 б): идёт свой сеанс — вкладка ПЕРЕХВАТ остаётся
 
   /* Буквы → 0 и 1 (06, 141, 146): общий исполнитель для шпионажа, взлома и сбоя «0/1».
      P.bitsSet(источник, доля везде, доля только в чатах[, мигание]) — берётся наибольшая; раз в секунду (и сразу) — по тексту экрана.

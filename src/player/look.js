@@ -334,7 +334,7 @@
     note.className = 'hint';
     note.textContent = miss.length ? 'Без разрешений «' + miss.map(function (p) { return p.name; }).join('», «') + '» дальше нельзя.' :
       PERMS.some(function (p) { return !p.need && res[p.id] === false; }) ? 'Желательные разрешения можно дать и позже, но в игре что-то может не сработать.' : 'Всё готово.';
-    go.addEventListener('click', kbdStep);
+    go.addEventListener('click', earStep);
     box.appendChild(note);
     box.appendChild(go);
   }
@@ -346,6 +346,41 @@
         drawPerms();
       });
   }
+  /* П40 (06, 540, 617): наушник — левый, правый или оба (выбор обязателен), затем проверка звука; потом — в настройках. */
+  function earStep() {
+    clearInterval(poll);
+    var box = $('first-body');
+    box.innerHTML = '<p class="tab-title">НАУШНИКИ</p><p class="hint">Подключите наушники. В каком ухе будет наушник? Объявления и уведомления ' +
+      'будут звучать только в нём. Потом можно поменять в настройках (код у мастера).</p>';
+    var row = document.createElement('div');
+    row.className = 'ears';
+    var go = document.createElement('button');
+    go.className = 'btn';
+    go.id = 'first-ear-go';
+    go.textContent = 'ДАЛЕЕ';
+    go.disabled = !P.mine().ear;
+    P.EARS.forEach(function (e) {
+      var b = document.createElement('button');
+      b.className = 'btn' + (P.mine().ear === e[0] ? ' on' : '');
+      b.dataset.ear = e[0];
+      b.textContent = e[1];
+      b.addEventListener('click', function () {
+        P.mine().ear = e[0]; P.save();
+        row.querySelectorAll('.btn').forEach(function (x) { x.classList.toggle('on', x === b); });
+        go.disabled = false;
+        P.sound('note');
+      });
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    var note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = 'Нажмите — прозвучит сигнал в выбранном наушнике.';
+    box.appendChild(note);
+    go.addEventListener('click', function () { P.soundCheckUI($('first-body'), function () { kbdStep(); }); });
+    box.appendChild(go);
+  }
+  P.EARS = [['l', 'ЛЕВЫЙ'], ['r', 'ПРАВЫЙ'], ['b', 'ОБА']];
   /* Клавиатура приложения или телефона (П-54) — выбор игрока; потом меняется кодом настроек. */
   function kbdStep() {
     clearInterval(poll);
@@ -407,9 +442,33 @@
     P.sound('ok');
     P.renderBar();
   }
-  P.firstRun = function (force) {
+  /* П40 (06, 541 (2)): экран ожидания — до «первого входа»: серые помехи и «НАЧАТЬ» (нажимают по слову Руководителя). */
+  var noiseT = 0;
+  function noise() {
+    var cv = $('wait-noise'), x = cv.getContext && cv.getContext('2d');
+    if (!x) return;
+    var im = x.createImageData(cv.width, cv.height), d = im.data;
+    for (var i = 0; i < d.length; i += 4) { var v = 40 + Math.random() * 110 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    x.putImageData(im, 0, 0);
+  }
+  function waitOn() {
+    $('wait').classList.add('on');
+    clearInterval(noiseT);
+    noise();
+    noiseT = setInterval(function () { if (!document.hidden) noise(); }, 70);
+  }
+  P.waitOn = function () { return $('wait').classList.contains('on'); };
+  $('wait-go').addEventListener('click', function () {
+    clearInterval(noiseT);
+    $('wait').classList.remove('on');
+    P.sound('key');
+    P.firstRun(true, true);
+  });
+  P.firstRun = function (force, started) {
     if (!force && !firstNeeded()) return;
+    if (P.waitOn()) return;
     if (force && P.acc()) delete P.mine().first;
+    if (!started) { waitOn(); return; }   // и «Повторить первый вход» мастера — сначала экран ожидания (541 (1)–(2))
     res = {};
     $('first').classList.add('on');
     drawPerms();
@@ -418,5 +477,6 @@
     poll = setInterval(refresh, 1500);   // вернулись из окна Android — обновить галочки
   };
   P.on('login', function () { P.firstRun(); });
-  P.on('route', function () { if (firstNeeded() && !$('first').classList.contains('on')) P.firstRun(); });
+  P.on('route', function () { if (!P.acc() && P.waitOn()) { clearInterval(noiseT); $('wait').classList.remove('on'); } });
+  P.on('route', function () { if (firstNeeded() && !$('first').classList.contains('on') && !P.waitOn()) P.firstRun(); });
 })();

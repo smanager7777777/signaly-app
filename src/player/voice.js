@@ -31,6 +31,7 @@
     // П25 (06, 147): мини-игра «два выбора голосом» — два варианта этапа в грамматике; цифры на время игры не нужны
     if (P.mgActive && P.mgActive()) { c.phrases = P.mgPhrases().concat(c.phrases); c.digits = false; c.preload = true; }
     else if (P.game && P.game.games && P.game.games.length) c.preload = true;
+    if (P.modState('dictate') === 'on') c.preload = true;   // П40: голосовой ввод — модель загружена заранее
     return c;
   }
   function realMode() {
@@ -53,7 +54,7 @@
     mode = modeNow();
     if (mode !== 'button') on = false;
     if (plugin) {
-      var c = realMode() === 'off' ? { phrases: [], digits: false, spyable: !!(P.game && SG.spyInGame(P.game)), preload: !!(P.game && P.game.games && P.game.games.length) } : cfg();   // П25: «Перехват» — микрофон и без голоса
+      var c = realMode() === 'off' ? { phrases: [], digits: false, spyable: !!(P.game && SG.spyInGame(P.game)), preload: !!(P.game && P.game.games && P.game.games.length) || P.modState('dictate') === 'on' } : cfg();   // П25: «Перехват» — микрофон и без голоса
       var key = JSON.stringify([realMode(), c, P.game ? P.game.voice.sens : 1]);
       if (key !== sent) {
         sent = key;
@@ -180,6 +181,7 @@
 
   Net.on('voice', function (o) {
     if (o.t === 'voice-status') { st = o; paint(); return; }
+    if (o.dictation != null) return;   // П40: голосовой ввод — feat.js (P.dictateBtn)
     var s = P.state;
     if (!P.game || !s || !P.acc()) return;
     if (o.at && o.at <= (s.voiceAt || 0)) return;     // уже обработано (страница перезагрузилась, журнал службы тот же)

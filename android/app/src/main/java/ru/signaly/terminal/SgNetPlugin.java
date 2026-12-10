@@ -184,6 +184,13 @@ public class SgNetPlugin extends Plugin {
     call.resolve();
   }
 
+  /** П40 (06, 540 (2)): громкий короткий сигнал из динамика телефона (провал взлома). */
+  @PluginMethod public void loud(PluginCall call) {
+    final String kind = call.getString("kind", "loud");
+    SgNetService.main.post(() -> SgNetService.loud(kind));
+    call.resolve();
+  }
+
   /** Местная авария (без сети: код введён, пока нет связи). */
   @PluginMethod public void alarm(PluginCall call) {
     boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
@@ -240,6 +247,16 @@ public class SgNetPlugin extends Plugin {
   }
 
   @PluginMethod public void voiceStatus(PluginCall call) { call.resolve(voiceState()); }
+
+  /** П40 (06, 248): «нажми и говори» — on: слушать свободно, пока не отпустят; текст придёт событием {t:'voice', dictation}. */
+  @PluginMethod public void voiceDictate(PluginCall call) {
+    boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+    if (on && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      ActivityCompat.requestPermissions(getActivity(), new String[] { Manifest.permission.RECORD_AUDIO }, 7153);
+    }
+    SgVoice.dictate(on);
+    call.resolve(voiceState());
+  }
 
   /** Замер батареи: раз в 5 минут заряд, режим, экран. */
   @PluginMethod public void voiceMeter(PluginCall call) {

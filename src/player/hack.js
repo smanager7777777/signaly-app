@@ -164,7 +164,7 @@
     var C = window.AudioContext || window.webkitAudioContext;
     if (!C) return null;
     var ctx = new C(), out = ctx.createGain(), nG = ctx.createGain(), pG = ctx.createGain(), osc = ctx.createOscillator();
-    out.gain.value = 0.8; out.connect(ctx.destination);
+    out.gain.value = 0.8; out.connect(P.audioDest ? P.audioDest(ctx) : ctx.destination);   // П40: наушник и громкость
     if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     var ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true; ns.connect(nG); nG.connect(out); nG.gain.value = 0.15;
     osc.type = 'square'; osc.frequency.value = 880; osc.connect(pG); pG.connect(out); pG.gain.value = 0;
@@ -256,7 +256,8 @@
   function loud() {
     P.hackBeeps = (P.hackBeeps || 0) + 1;
     if (P.phoneFx) P.phoneFx('beep', { sound: 'err', vibrate: true });
-    var n = 0, t = setInterval(function () { P.sound('err'); if (navigator.vibrate) navigator.vibrate(300); if (++n >= 6) clearInterval(t); }, 500);
+    // П40 (06, 540 (2)): громко и мимо наушников — в APK из динамика телефона
+    var n = 0, t = setInterval(function () { P.sound('loud'); if (navigator.vibrate) navigator.vibrate(300); if (++n >= 6) clearInterval(t); }, 500);
   }
 
   function paint() {
@@ -404,6 +405,7 @@
     var l = view.querySelector('.hk-line');
     if (l) { l.style.top = top + 'px'; l.style.height = hpx + 'px'; }
   }
+  P.hackBusy = function () { return !!sess; };   // П40 (Т59-7 б): идёт сеанс — вкладка ВЗЛОМ остаётся
   P.hackView = function () {
     if (!sess || !sess.frame || !lay.classList.contains('on')) return null;
     var r = view.getBoundingClientRect();

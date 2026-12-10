@@ -111,6 +111,18 @@ final class SgVoice {
 
   static void button(boolean on) { button = on; update(); }
 
+  /** П40 (06, 248): «нажми и говори» — пока кнопка нажата, свободное распознавание; отпустил — текст в приложение
+   *  ({t:'voice', dictation}), оно сразу отправляет его в чат или заметку. Фразы кодов в это время не слушаются. */
+  static volatile boolean dictating;
+  static void dictate(boolean on) {
+    dictating = on;
+    if (on && model == null) loadModel();
+    update();
+  }
+  static String textOf(String json) {
+    try { String t = SgJson.s(SgJson.m(SgJson.parse(json)), "text"); return t == null ? "" : t.trim(); } catch (RuntimeException e) { return ""; }
+  }
+
   /** П25: состояние центра spy:<я>:… (или всё состояние при welcome). */
   static synchronized void spy(String me, String key, Map<String, Object> v, Map<String, Object> all) {
     if (core == null) return;
@@ -129,7 +141,9 @@ final class SgVoice {
   }
 
   static boolean wanted() {
-    if (!micGranted() || core == null || core.empty()) return false;
+    if (!micGranted() || core == null) return false;
+    if (dictating && SgNetService.foreground) return true;   // П40: «нажми и говори»
+    if (core.empty()) return false;
     if (core.spyOn()) return true;   // П25: этот телефон слушают — микрофон работает при любом режиме голоса
     if ("button".equals(mode)) return button && SgNetService.foreground;
     if ("screen".equals(mode)) return screenOk;
@@ -221,8 +235,10 @@ final class SgVoice {
   static void loop() {
     AudioRecord rec = null;
     Recognizer r = null;
-    boolean btn = "button".equals(mode) && !spied();
-    boolean free0 = spied();
+    final boolean dict = dictating;   // П40: «нажми и говори» — свободное распознавание до отпускания
+    StringBuilder said = new StringBuilder();
+    boolean btn = !dict && "button".equals(mode) && !spied();
+    boolean free0 = spied() || dict;
     int tickN = 0;
     try {
       int min = AudioRecord.getMinBufferSize(SgVad.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -235,10 +251,10 @@ final class SgVoice {
       listenFrom = System.currentTimeMillis();
       status();
       short[] f = new short[SgVad.FRAME];
-      while (run) {
+      while (run && dict == dictating) {
         if (r == null || grammarDirty) {
           if (r != null) r.close();
-          String gr = core.grammar();   // П16: null — свободное распознавание (проба голоса)
+          String gr = dict ? null : core.grammar();   // П16: null — свободное распознавание (проба голоса)
           r = gr == null ? new Recognizer(model, SgVad.RATE) : new Recognizer(model, SgVad.RATE, gr);
           r.setWords(true);
           grammarDirty = false;
@@ -253,9 +269,14 @@ final class SgVoice {
         core.spyAudio(f, n);   // П26 (06, 153): шпионаж звуком — шпионам 8 кГц
         // П25: раз в ~2 с — не кончился ли сеанс прослушки (тогда — снова грамматика или стоп)
         if (++tickN % 100 == 0) {
-          boolean fr = spied();
+          boolean fr = spied() || dict;
           if (fr != free0) { free0 = fr; grammarDirty = true; if (!fr && !wanted()) { SgNetService.main.post(SgVoice::update); } }
-          if (fr) core.spyPartial(r.getPartialResult());
+          if (spied()) core.spyPartial(r.getPartialResult());
+        }
+        if (dict) {
+          speechMs += 20;
+          if (r.acceptWaveForm(f, n)) said.append(' ').append(textOf(r.getResult()));
+          continue;
         }
         if (btn) {
           speechMs += 20;
@@ -272,7 +293,12 @@ final class SgVoice {
           core.heard(r.getFinalResult(), true);
         }
       }
-      if (r != null) core.heard(r.getFinalResult(), !btn);   // кнопку отпустили — договорённое до конца
+      if (dict) {
+        if (r != null) said.append(' ').append(textOf(r.getFinalResult()));
+        String t = said.toString().trim().replaceAll("\\s+", " ");
+        SgNetService.received(SgJson.str(SgJson.map("t", "voice", "dictation", t, "at", System.currentTimeMillis())));
+      } else if (r != null) core.heard(r.getFinalResult(), !btn);   // кнопку отпустили — договорённое до конца
+      if (dict != dictating) run = false;   // П40: режим сменился — цикл заново (update после остановки)
       errText = "";
     } catch (Throwable e) {
       errText = "микрофон занят или недоступен: " + e.getMessage();

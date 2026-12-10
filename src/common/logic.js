@@ -155,14 +155,18 @@
     g.masterComment = g.masterComment || '';
     g.settingsComment = g.settingsComment || '';
     g.settingsCode = typeof g.settingsCode === 'string' ? g.settingsCode : '0000';
-    // П39 (К3-б; 06, 243, 617): общий код настроек (0000) — только в прологе; в главах — свой у каждого (a.settingsCode).
-    // settingsCodeTo — до какой главы включительно действует общий код (0 — всегда, как в старых пакетах).
+    // П39 (06, 243, 617): settingsCodeTo и a.settingsCode — «общий код до главы N» и свои коды; с П40 (06, 791) не действуют
+    // (код настроек один у всех, во всех главах), поля сохраняются, чтобы пакет открывался как был; «Проверка» подсказывает.
     g.settingsCodeTo = Math.max(0, Math.floor(+g.settingsCodeTo || 0));
     g.sounds = g.sounds !== false;
     g.palette = Array.isArray(g.palette) && g.palette.length ? g.palette : clone(DEFAULT_PALETTE);
     g.palette.forEach(function (p, i) { p.id = p.id || uid('k'); p.name = p.name || 'Цвет ' + (i + 1); p.color = hexOk(p.color) || '#33ff66'; });
     g.keyboard = g.keyboard === 'sys' ? 'sys' : 'own';   // own — своя (игрок может выбрать системную), sys — только системная
     g.firstRun = g.firstRun !== false;
+    // П40 (06, 540, 544): голос проверки звука — файлы «Медиа» для чисел 1…9 (пусто — синтез речи телефона или сигналы);
+    // «Общие правила» игры (настройки → «Правила»; у персонажа — a.rulesText, «Личные правила»); game.rules — правила событий, не путать
+    g.soundCheck = Array.isArray(g.soundCheck) ? g.soundCheck.slice(0, 9).map(function (f) { return String(f || ''); }) : [];
+    g.rulesText = String(g.rulesText || '');
     g.photo = Object.assign({ tint: '#33ff66', pixel: 3, grain: true, scan: true, stamp: true, stampText: 'КАМЕРА 01', mono: true }, g.photo || {});
     g.texts = Object.assign(clone(DEFAULT_TEXTS), g.texts || {});
     g.chat = Object.assign(clone(DEFAULT_CHAT), g.chat || {});
@@ -213,6 +217,7 @@
       // П39 (06, 243, 617): свой код входа в настройки (1111…8888 — задаёт автор; пусто — только общий код)
       a.settingsCode = String(a.settingsCode == null ? '' : a.settingsCode).trim();
       a.settingsComment = String(a.settingsComment || '');
+      a.rulesText = String(a.rulesText || '');   // П40 (06, 544): «Личные правила» — психопортрет персонажа, выжимка из файлов загруза
       // П25 (06, 146): шпионаж текстом — «код прослушки» этого персонажа (его добывают в игре) и подмена (кого слышно на самом деле: id / 'random')
       a.spyCode = String(a.spyCode == null ? '' : a.spyCode).trim();
       a.spyFake = String(a.spyFake || '');
@@ -1199,9 +1204,8 @@
     }
     if (!app) {
       if (game.masterCode && norm(game.masterCode) === c) return { kind: 'master' };
+      // П40 (06, 791): код настроек один у всех (0000), в прологе и всех главах; свои коды и settingsCodeTo (П39) не действуют
       if (game.settingsCode && norm(game.settingsCode) === c && state.account && settingsCodeOn(game, state)) return { kind: 'settings' };
-      var sme = state.account ? byId(game.accounts, state.account) : null;   // П39: свой код настроек
-      if (sme && sme.settingsCode && norm(sme.settingsCode) === c) return { kind: 'settings' };
     }
     if (!state.account) {
       for (var i = 0; i < game.accounts.length; i++) {
@@ -1249,8 +1253,8 @@
     return { kind: 'wrong' };
   }
 
-  /* П39 (06, 617): общий код настроек действует до главы settingsCodeTo включительно (0 — всегда). */
-  function settingsCodeOn(game, state) { return !game.settingsCodeTo || (state.chapter || 1) <= game.settingsCodeTo; }
+  /* П39 (06, 617) → П40 (06, 791): общий код настроек действует всегда; settingsCodeTo из пакета не читается. */
+  function settingsCodeOn() { return true; }
   /* П39 (06, 178, 243): «Функции» в настройках — доступные персонажу пароли и голосовые команды: коды с названием
      funcTitle, которые ему уже доступны (глава, «кому» или особый ответ, «когда»). [{title, code, voice}] */
   function funcsFor(game, state) {
@@ -1738,13 +1742,8 @@
       if (game.spy.breakCode) out.push({ key: 'yb', kind: 'spy', code: game.spy.breakCode, label: 'прервать прослушку', group: 'Шпионаж', obj: game.spy, codeKey: 'breakCode', comment: 'breakComment', where: null });
     }
     out[0].codeKey = 'masterCode';
-    out.splice(1, 0, { key: 's', kind: 'settings', code: game.settingsCode, label: 'настройки игрока' + (game.settingsCodeTo ? ' (общий, до главы ' + game.settingsCodeTo + ')' : ''), group: 'Мастер', obj: game,
+    out.splice(1, 0, { key: 's', kind: 'settings', code: game.settingsCode, label: 'настройки игрока', group: 'Мастер', obj: game,
       codeKey: 'settingsCode', comment: 'settingsComment', where: null });
-    // П39 (06, 243): свои коды настроек персонажей (заданные; вписывать — форма Twine)
-    game.accounts.forEach(function (a) {
-      if (a.settingsCode) out.push({ key: 'n' + a.id, kind: 'settings', code: a.settingsCode, label: 'настройки: ' + (a.name || '?'), group: 'Коды настроек', obj: a,
-        codeKey: 'settingsCode', comment: 'settingsComment', where: null });
-    });
     return out;
   }
 
@@ -1766,7 +1765,9 @@
     else if (norm(game.masterCode).length < 6) warn('Мастерский код короче 6 знаков: игроки могут подобрать его случайно');
     claim(game.masterCode, 'мастерский код');
     claim(game.settingsCode, 'код настроек игрока');
-    game.accounts.forEach(function (a) { claim(a.settingsCode, 'код настроек «' + (a.name || '?') + '»'); });   // П39
+    // П40 (06, 791): свои коды настроек и «до главы N» (П39) не действуют — подсказка, если остались в пакете
+    if (game.settingsCodeTo || game.accounts.some(function (a) { return norm(a.settingsCode); }))
+      warn('Свои коды настроек персонажей и «общий код до главы N» больше не действуют: код настроек один у всех, во всех главах («Код настроек игрока»).');
     game.chapters.forEach(function (c, i) {
       if (i > 0 && !norm(c.code)) warn('У главы «' + c.name + '» нет кода перехода');
       claim(c.code, 'переход в «' + c.name + '»');
@@ -2217,6 +2218,8 @@
     { id: 'notes', name: 'Заметки', tab: 'ЗАМЕТКИ', hint: 'вкладка «ЗАМЕТКИ»: свои записи игрока на телефоне' },
     { id: 'spy', name: 'Перехват (шпионаж)', tab: 'ПЕРЕХВАТ', hint: 'П25: вкладка программы шпиона — речь другого телефона приходит текстом; настройка — «Сеть и события» → «Шпионаж»' },
     { id: 'hack', name: 'Взлом (чтение экрана)', tab: 'ВЗЛОМ', hint: 'П25: вкладка программы взлома — ловля волны, экран жертвы размыт, читается полосой; настройка — «Сеть и события» → «Взлом»' },
+    // П40 (06, 179, 248): голосовой ввод — речь в текст, «нажми и говори»; это не голосовые сообщения
+    { id: 'dictate', name: 'Голосовой ввод', hint: 'кнопка 🎤 в «СВЯЗИ» и «ЗАМЕТКАХ»: нажал и держишь — говоришь, отпустил — надиктованное текстом сразу уходит в чат (с пометкой «голос») или в заметку; до отправки текст не виден. В браузере — проба: сказанное набирают' },
     { id: 'voice', name: 'Голос', hint: 'микрофон слушает ключевые фразы (у кодов) и цифры; режим — в карточке «Голос»; 🎙 в шапке' }
   ];
   var RETIRED = {};

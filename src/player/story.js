@@ -66,8 +66,7 @@
     box.className = 'story-main';
     var au = null;
     if (b.audio && url(b.audio)) {
-      au = P.audioPlayer(url(b.audio), 'ПРОСЛУШАТЬ ЗАПИСЬ');
-      au.classList.add('story-audio');
+      au = recButton(b, url(b.audio), body);
       box.appendChild(au);
     }
     box.appendChild(rich);
@@ -92,6 +91,63 @@
     last = Date.now();
     tickerSync();
   };
+  /* П40 (Т47-36, свой ответ — П-115): кнопка записи — на всю ширину; нажал — становится шкалой (тянуть — перемотка, нажать —
+     пауза и прежний вид); есть видео файла — справа маленькая ▶ (повтор видео; запись при этом на паузе). */
+  function recButton(b, src, body) {
+    var w = document.createElement('div');
+    w.className = 'story-audio srec';
+    w.innerHTML = '<button class="btn srec-btn">▶ ПРОСЛУШАТЬ ЗАПИСЬ</button><div class="srec-bar" hidden><div class="srec-fill"></div>' +
+      '<span class="srec-time">0:00 / --:--</span></div><button class="srec-vid" hidden title="видео">▶</button>';
+    var a = new Audio(src);
+    a.preload = 'metadata';
+    if (window.SG_STAND && window.SG_STAND.mute) a.muted = true;
+    var btn = w.querySelector('.srec-btn'), bar = w.querySelector('.srec-bar'), fill = w.querySelector('.srec-fill'), time = w.querySelector('.srec-time');
+    var vid = w.querySelector('.srec-vid');
+    function upd() {
+      fill.style.width = (a.duration ? a.currentTime / a.duration * 100 : 0) + '%';
+      time.textContent = P.fmtTime(a.currentTime) + ' / ' + P.fmtTime(a.duration);
+    }
+    function look(playingNow) { btn.hidden = playingNow; bar.hidden = !playingNow; }
+    ['timeupdate', 'loadedmetadata'].forEach(function (e) { a.addEventListener(e, upd); });
+    a.addEventListener('pause', function () { look(false); });
+    a.addEventListener('ended', function () { a.currentTime = 0; look(false); upd(); });
+    a.addEventListener('play', function () { look(true); upd(); });
+    btn.addEventListener('click', function () {
+      P.audioSolo(a);
+      if (P.audioOut) P.audioOut(a);
+      look(true);
+      a.play().catch(function () { look(false); });
+    });
+    var drag = null;
+    function seek(x) { var r = bar.getBoundingClientRect(); if (a.duration && r.width) { a.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * a.duration; upd(); } }
+    bar.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, moved: false }; try { bar.setPointerCapture(e.pointerId); } catch (er) { /* нет */ } });
+    bar.addEventListener('pointermove', function (e) { if (!drag) return; if (Math.abs(e.clientX - drag.x) > 8) drag.moved = true; if (drag.moved) seek(e.clientX); });
+    bar.addEventListener('pointerup', function () { var d = drag; drag = null; if (d && !d.moved) { a.pause(); look(false); } });
+    bar.addEventListener('pointercancel', function () { drag = null; });
+    if (b.flash && P.mediaUrl(b.flash)) {
+      vid.hidden = false;
+      vid.addEventListener('click', function () { a.pause(); look(false); replay(b, body); });
+    }
+    P.audioTrack(a);
+    w.audio = a;   // П33 (06, 631): сюжетный файл следит, играет ли запись
+    return w;
+  }
+  /* Повтор видео файла (вспышка уже просмотрена): квадрат над текстом, по концу — убирается. */
+  function replay(b, body) {
+    var old = body.querySelector('.srec-video');
+    if (old) old.remove();
+    var v = document.createElement('video');
+    v.className = 'srec-video';
+    v.src = P.mediaUrl(b.flash);
+    v.setAttribute('playsinline', '');
+    if (P.squareVideo) P.squareVideo(v);
+    if (window.SG_STAND && window.SG_STAND.mute) v.muted = true;
+    v.addEventListener('ended', function () { v.remove(); });
+    v.addEventListener('click', function () { v.pause(); v.remove(); });
+    body.insertBefore(v, body.firstChild);
+    P.audioTrack(v);
+    v.play().catch(function () { v.muted = true; v.play().catch(function () {}); });
+  }
   function tickerSync() { setTimeout(function () { if (P.tickerRefresh) P.tickerRefresh(); }, 0); }   // после pushLayer('view')
 
   /* Вспышка (06, 198): при первом открытии — видео, потом текст; ролик — в каталог видео персонажа, больше сам не запускается. */
@@ -250,7 +306,7 @@
     x.storyVoiceLast = f;
     x.storyVoices = (+x.storyVoices || 0) + 1;
     var u = P.mediaUrl(f);
-    if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.play().catch(function () {}); } catch (e) { /* без звука */ } }
+    if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; if (P.audioOut) P.audioOut(a); a.play().catch(function () {}); } catch (e) { /* без звука */ } }
     return true;
   }
   setInterval(tick, 1000);

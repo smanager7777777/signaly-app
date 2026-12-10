@@ -118,5 +118,10 @@ await pT.locator('#menu button[data-top=dok]').click();
 const tmp = await pT.evaluate(() => ({ hack: document.querySelectorAll('#menu button[data-top=hack]').length, inv: window.SG.MENU_GROUPS.find((g) => g[0] === 'inv')[2].join(' ') }));
 ok(tmp.hack === 0 && !/spy|hack/.test(tmp.inv), 'П39: ушёл с вкладки — она пропала; в ИНВ перехвата и взлома нет: ' + JSON.stringify(tmp));
 await pT.screenshot({ path: `${shots}/mech-hack-settings-out.png` });
+// П40 (Т59-7 б): пока идёт сеанс, временная вкладка остаётся и на другой вкладке; кончился — пропадает
+await pT.evaluate(() => { const P = window.sgPlayer.P; window.__hb = P.hackBusy; P.hackBusy = () => true; P.openProg('hack'); P.setTab('code'); });
+ok(await pT.evaluate(() => document.querySelectorAll('#menu button[data-top=hack]').length === 1 && window.sgPlayer.P.tempTab() === 'hack'), 'П40 (Т59-7 б): сеанс идёт — ВЗЛОМ остаётся вкладкой');
+await pT.evaluate(() => { window.sgPlayer.P.hackBusy = window.__hb; });
+ok(await waitFor(async () => await pT.evaluate(() => document.querySelectorAll('#menu button[data-top=hack]').length === 0 && !window.sgPlayer.P.tempTab()), 4000), 'П40 (Т59-7 б): сеанс кончился — вкладка пропала');
 
 await M.finish('взлом');
