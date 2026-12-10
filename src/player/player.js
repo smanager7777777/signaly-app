@@ -1582,6 +1582,17 @@
      Т56-5 а: СКАНЕР, ПРИБОРЫ, КАМЕРА игрок может вынести вкладкой справа от КОД (state.outTabs — в настройках игрока). */
   var OUTABLE = ['scan', 'apps', 'photo'];
   var curGroup = 'dok', onMenu = false;
+  /* П39 (К3-б2; Т56-6 б): ПЕРЕХВАТ или ВЗЛОМ, открытый из настроек (или кодом, сеансом), — временная вкладка справа;
+     переход на другую вкладку её убирает. */
+  var tempTab = null;
+  function openProg(t) {
+    if (SG.MENU_PROGS.indexOf(t) < 0) return;
+    var b = document.querySelector('#tabs button[data-tab=' + t + ']');
+    if (!b || b.hidden) return;
+    setTab(t);
+  }
+  P.openProg = openProg;
+  P.tempTab = function () { return tempTab; };
   function outTabs() {
     var o = state && Array.isArray(state.outTabs) ? state.outTabs : [];
     return o.filter(function (t, i) { return OUTABLE.indexOf(t) >= 0 && o.indexOf(t) === i; });
@@ -1590,7 +1601,7 @@
   function groups() {
     var out = outTabs();
     return SG.MENU_GROUPS.map(function (g) { return [g[0], g[1], g[2].filter(function (t) { return out.indexOf(t) < 0; })]; })
-      .concat(out.map(function (t) { return [t, secLabel(t), [t]]; }));
+      .concat(out.map(function (t) { return [t, secLabel(t), [t]]; }), tempTab ? [[tempTab, secLabel(tempTab), [tempTab]]] : []);
   }
   function groupOf(tab) {
     var g = groups().filter(function (x) { return x[2].indexOf(tab) >= 0; })[0];
@@ -1665,6 +1676,7 @@
   }
   function showMenu(g) {
     if (P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
+    if (tempTab && g !== tempTab) tempTab = null;
     curGroup = g;
     onMenu = true;
     zdnSub = '';
@@ -1715,7 +1727,7 @@
     return false;
   }
   function menuSync() {
-    var key = (game ? game.title + ':' + (game.menuIcons ? JSON.stringify(game.menuIcons).length : 0) : '') + '|' + outTabs().join(',');
+    var key = (game ? game.title + ':' + (game.menuIcons ? JSON.stringify(game.menuIcons).length : 0) : '') + '|' + outTabs().join(',') + '|' + (tempTab || '');
     if (menuOf !== game || menuKey !== key || !$('menu').children.length) { menuOf = game; menuKey = key; buildMenu(); }
     // вынесли раздел вкладкой или вернули (Т56-5 а) — вкладка раздела другая
     if (!onMenu && P.tabName) curGroup = groupOf(P.tabName);
@@ -1770,6 +1782,7 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
     TABS.forEach(function (t) { $('tab-' + t).classList.toggle('on', t === show); });
     P.tabName = name;
+    tempTab = SG.MENU_PROGS.indexOf(name) >= 0 ? name : null;   // П39: временная вкладка — пока открыта
     curGroup = groupOf(name);
     onMenu = false;
     menuSync();

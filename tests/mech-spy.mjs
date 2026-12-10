@@ -108,8 +108,8 @@ ok(/Линия чиста/.test(await text(pA)), 'после прерывани�
 await closeDlg(pA);
 // настройки 0000 — строка «Проверка линии»
 await enter(pB, '0000');
-ok(await pB.locator('#dlg.on .btn', { hasText: 'Проверка линии' }).count() === 1, 'в настройках игрока — «Проверка линии»');
-await pB.locator('#dlg.on .btn', { hasText: 'Проверка линии' }).click();
+ok(await waitFor(async () => (await pB.locator('#setwin.on .btn', { hasText: 'Проверка линии' }).count()) === 1), 'в настройках игрока — «Проверка линии»');
+await pB.locator('#setwin.on .btn', { hasText: 'Проверка линии' }).click();
 ok(/Линия чиста/.test(await text(pB)), 'Медик: линия чиста');
 await closeDlg(pB);
 // перегрев: сеанс 6 с

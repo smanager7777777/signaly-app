@@ -155,6 +155,9 @@
     g.masterComment = g.masterComment || '';
     g.settingsComment = g.settingsComment || '';
     g.settingsCode = typeof g.settingsCode === 'string' ? g.settingsCode : '0000';
+    // П39 (К3-б; 06, 243, 617): общий код настроек (0000) — только в прологе; в главах — свой у каждого (a.settingsCode).
+    // settingsCodeTo — до какой главы включительно действует общий код (0 — всегда, как в старых пакетах).
+    g.settingsCodeTo = Math.max(0, Math.floor(+g.settingsCodeTo || 0));
     g.sounds = g.sounds !== false;
     g.palette = Array.isArray(g.palette) && g.palette.length ? g.palette : clone(DEFAULT_PALETTE);
     g.palette.forEach(function (p, i) { p.id = p.id || uid('k'); p.name = p.name || 'Цвет ' + (i + 1); p.color = hexOk(p.color) || '#33ff66'; });
@@ -207,6 +210,9 @@
       // П17 (Т8-5 А): скрытые программы — функция есть, но вкладки не видно; код («Функция приложения» → «открыть скрытую») открывает её до выхода
       a.secret = Array.isArray(a.secret) ? a.secret : [];
       a.tester = !!a.tester;
+      // П39 (06, 243, 617): свой код входа в настройки (1111…8888 — задаёт автор; пусто — только общий код)
+      a.settingsCode = String(a.settingsCode == null ? '' : a.settingsCode).trim();
+      a.settingsComment = String(a.settingsComment || '');
       // П25 (06, 146): шпионаж текстом — «код прослушки» этого персонажа (его добывают в игре) и подмена (кого слышно на самом деле: id / 'random')
       a.spyCode = String(a.spyCode == null ? '' : a.spyCode).trim();
       a.spyFake = String(a.spyFake || '');
@@ -423,6 +429,7 @@
     });
     c.actions = Array.isArray(c.actions) ? c.actions : [];
     c.voice = typeof c.voice === 'string' ? c.voice : '';          // фраза голосом (П-58); код можно оставить пустым — только голосом
+    c.funcTitle = typeof c.funcTitle === 'string' ? c.funcTitle.trim() : '';   // П39 (06, 178, 243): название в «Функциях» настроек; пусто — не показывать
     c.voiceMax = Math.max(0, +c.voiceMax || 0);                     // сколько телефонов срабатывает: 0 — все услышавшие
     c.voiceEvery = Math.max(0, +c.voiceEvery || 0);                 // секунд паузы после срабатывания (у всех)
     c.voiceScreen = !!c.voiceScreen;                                 // П26 (06, 154): только при включённом экране в приложении (по умолчанию — и в фоне)
@@ -579,10 +586,14 @@
   var MENU_TABS = [['data', 'ФАЙЛЫ'], ['code', 'КОД'], ['scan', 'СКАНЕР'], ['chat', 'СВЯЗЬ'], ['apps', 'ПРИБОРЫ'], ['photo', 'КАМЕРА'], ['notes', 'ЗАМЕТКИ'], ['spy', 'ПЕРЕХВАТ'], ['hack', 'ВЗЛОМ']];
   /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню — 5 вкладок, внутри — разделы (прежние вкладки П14 стали разделами;
      game.menu задаёт их названия, порядок внутри вкладки, «с главы», «кому», скрытие). ЗДН — свой раздел tasks.
-     Перехват и взлом — пока разделы ИНВ (из настроек и голосом — К3-б). SSTV на телефоне нет (П-45). */
+     Перехват и взлом — из настроек временной вкладкой (П39, ниже). SSTV на телефоне нет (П-45). */
   var MENU_GROUPS = [['dok', 'ДОК', ['data', 'notes']], ['zdn', 'ЗДН', ['tasks']], ['svz', 'СВЗ', ['chat']],
-    ['inv', 'ИНВ', ['scan', 'apps', 'photo', 'spy', 'hack', 'sstv']], ['kod', 'КОД', ['code']]];
+    ['inv', 'ИНВ', ['scan', 'apps', 'photo', 'sstv']], ['kod', 'КОД', ['code']]];
+  /* П39 (К3-б2; Т44-2 в — П-115, Т56-6 б): ПЕРЕХВАТ и ВЗЛОМ — не разделы ИНВ: открываются кнопкой из настроек (и кодом)
+     временной вкладкой справа, уход — вкладка пропадает. */
+  var MENU_PROGS = ['spy', 'hack'];
   function menuGroupOf(tab) {
+    if (MENU_PROGS.indexOf(tab) >= 0) return tab;   // П39: своя временная вкладка
     var g = MENU_GROUPS.filter(function (x) { return x[2].indexOf(tab) >= 0; })[0];
     return g ? g[0] : 'dok';
   }
@@ -1188,7 +1199,9 @@
     }
     if (!app) {
       if (game.masterCode && norm(game.masterCode) === c) return { kind: 'master' };
-      if (game.settingsCode && norm(game.settingsCode) === c && state.account) return { kind: 'settings' };
+      if (game.settingsCode && norm(game.settingsCode) === c && state.account && settingsCodeOn(game, state)) return { kind: 'settings' };
+      var sme = state.account ? byId(game.accounts, state.account) : null;   // П39: свой код настроек
+      if (sme && sme.settingsCode && norm(sme.settingsCode) === c) return { kind: 'settings' };
     }
     if (!state.account) {
       for (var i = 0; i < game.accounts.length; i++) {
@@ -1234,6 +1247,19 @@
       return { kind: 'code', code: code, ok: ok, variant: v };
     }
     return { kind: 'wrong' };
+  }
+
+  /* П39 (06, 617): общий код настроек действует до главы settingsCodeTo включительно (0 — всегда). */
+  function settingsCodeOn(game, state) { return !game.settingsCodeTo || (state.chapter || 1) <= game.settingsCodeTo; }
+  /* П39 (06, 178, 243): «Функции» в настройках — доступные персонажу пароли и голосовые команды: коды с названием
+     funcTitle, которые ему уже доступны (глава, «кому» или особый ответ, «когда»). [{title, code, voice}] */
+  function funcsFor(game, state) {
+    if (!state || !state.account) return [];
+    return game.codes.filter(function (c) {
+      if (!c.funcTitle || (state.chapter || 1) < c.chapter) return false;
+      if (!pickVariant(c, state) && !allowed(c.who, state.account)) return false;
+      return whenOk(game, c, state.vars || {}, state.account);
+    }).map(function (c) { return { title: c.funcTitle, code: c.code || '', voice: c.voice || '' }; });
   }
 
   /* Особый ответ персонажу: подходящий по «кому» и главе; конкретный персонаж важнее «всем», поздняя глава — ранней. */
@@ -1712,8 +1738,13 @@
       if (game.spy.breakCode) out.push({ key: 'yb', kind: 'spy', code: game.spy.breakCode, label: 'прервать прослушку', group: 'Шпионаж', obj: game.spy, codeKey: 'breakCode', comment: 'breakComment', where: null });
     }
     out[0].codeKey = 'masterCode';
-    out.splice(1, 0, { key: 's', kind: 'settings', code: game.settingsCode, label: 'настройки игрока (звук)', group: 'Мастер', obj: game,
+    out.splice(1, 0, { key: 's', kind: 'settings', code: game.settingsCode, label: 'настройки игрока' + (game.settingsCodeTo ? ' (общий, до главы ' + game.settingsCodeTo + ')' : ''), group: 'Мастер', obj: game,
       codeKey: 'settingsCode', comment: 'settingsComment', where: null });
+    // П39 (06, 243): свои коды настроек персонажей (заданные; вписывать — форма Twine)
+    game.accounts.forEach(function (a) {
+      if (a.settingsCode) out.push({ key: 'n' + a.id, kind: 'settings', code: a.settingsCode, label: 'настройки: ' + (a.name || '?'), group: 'Коды настроек', obj: a,
+        codeKey: 'settingsCode', comment: 'settingsComment', where: null });
+    });
     return out;
   }
 
@@ -1735,6 +1766,7 @@
     else if (norm(game.masterCode).length < 6) warn('Мастерский код короче 6 знаков: игроки могут подобрать его случайно');
     claim(game.masterCode, 'мастерский код');
     claim(game.settingsCode, 'код настроек игрока');
+    game.accounts.forEach(function (a) { claim(a.settingsCode, 'код настроек «' + (a.name || '?') + '»'); });   // П39
     game.chapters.forEach(function (c, i) {
       if (i > 0 && !norm(c.code)) warn('У главы «' + c.name + '» нет кода перехода');
       claim(c.code, 'переход в «' + c.name + '»');
@@ -2220,7 +2252,7 @@
     MENU_GROUPS: MENU_GROUPS,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
-    menuIcon: menuIcon, SEC_ICONS: SEC_ICONS,
+    menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,
     normHeader: normHeader,
     menuTabs: menuTabs,
     headerFor: headerFor,

@@ -13,6 +13,8 @@ const { chromium } = require(process.argv[2] || 'playwright');
 // П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
 // «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
 const goTab = async (p, t) => {
+  // П39 (Т56-6 б): ПЕРЕХВАТ и ВЗЛОМ — кнопкой из настроек, временной вкладкой (P.openProg — то же, что кнопка)
+  if (await p.evaluate((t) => (window.SG.MENU_PROGS || []).includes(t), t)) { await p.evaluate((t) => window.sgPlayer.P.openProg(t), t); return; }
   const g = await p.evaluate((t) => (window.sgPlayer.P.groupOf || window.SG.menuGroupOf)(t), t);
   await p.locator('#menu button[data-top=' + g + ']').click();
   const b = p.locator('#tab-menu.on .sec[data-sec=' + t + ']');   // П39: у вкладки с несколькими разделами — экран-меню
@@ -761,22 +763,20 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   // классика — в настройках игрока (код 0000)
   await goTab(app, 'code');
   await type('0000', 'main');
-  await app.locator('#dlg.on .btn', { hasText: 'Меню: ИКОНКИ' }).click();
-  ok(await waitFor(async () => (await app.locator('#dlg.on .btn', { hasText: 'Меню: КЛАССИКА' }).count()) === 1), 'П37: в настройках — «Меню: ИКОНКИ / КЛАССИКА»');
+  await app.locator('#setwin.on [data-set=menu] [data-v=classic]').click();
+  ok(await waitFor(async () => (await app.locator('#setwin.on [data-set=menu] [data-v=classic].on').count()) === 1), 'П37: в настройках — «Нижнее меню: ИКОНКИ / КЛАССИКА»');
   const cl = await app.evaluate(() => [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => getComputedStyle(b.querySelector('.mi')).display + ':' + (getComputedStyle(b.querySelector('.ml')).display !== 'none' ? b.querySelector('.ml').textContent : '')));
   ok(cl.every((x) => /^none:[А-Я]{3}$/.test(x)) && cl.includes('none:КОД'), 'П37: «классика» — три буквы без иконок: ' + cl.join(' '));
-  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.screenshot({ path: `${shots}/app-2h-settings.png` });
+  await app.locator('#setwin-close').click();
   await app.screenshot({ path: `${shots}/app-2d-menu-classic.png` });
   await goTab(app, 'code');
   await type('0000', 'main');
-  await app.locator('#dlg.on .btn', { hasText: 'Меню: КЛАССИКА' }).click();
-  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.locator('#setwin.on [data-set=menu] [data-v=icons]').click();
   // П39 (Т57-2 б): вид разделов — своя настройка; «классика» — строками, папки ФАЙЛОВ — тем же путём (Т57-4 а)
-  await goTab(app, 'code');
-  await type('0000', 'main');
-  await app.locator('#dlg.on .btn', { hasText: 'Разделы: ИКОНКИ' }).click();
-  ok(await waitFor(async () => (await app.locator('#dlg.on .btn', { hasText: 'Разделы: КЛАССИКА' }).count()) === 1), 'П39: в настройках — «Разделы: ИКОНКИ / КЛАССИКА»');
-  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.locator('#setwin.on [data-set=sec] [data-v=classic]').click();
+  ok(await waitFor(async () => (await app.locator('#setwin.on [data-set=sec] [data-v=classic].on').count()) === 1), 'П39: в настройках — «Разделы вкладок: ИКОНКИ / КЛАССИКА»');
+  await app.locator('#setwin-close').click();
   await app.locator('#menu button[data-top=dok]').click();
   const cm = await app.evaluate(() => ({ rows: [...document.querySelectorAll('#tab-menu .sec-list .sec.item.folder')].map((b) => b.dataset.sec + ':' + b.querySelector('.t').textContent),
     grid: document.querySelectorAll('#tab-menu .sec-grid').length, menuClassic: document.getElementById('menu').classList.contains('classic') }));
@@ -792,10 +792,10 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   // Т56-5 а: СКАНЕР вынести вкладкой справа от КОД
   await goTab(app, 'code');
   await type('0000', 'main');
-  await app.locator('#dlg.on .btn', { hasText: 'Разделы: КЛАССИКА' }).click();
-  await app.locator('#dlg.on .btn', { hasText: 'СКАНЕР в меню: НЕТ' }).click();
-  ok(await waitFor(async () => (await app.locator('#dlg.on .btn', { hasText: 'СКАНЕР в меню: ДА' }).count()) === 1), 'П39 (Т56-5 а): в настройках — «СКАНЕР в меню»');
-  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.locator('#setwin.on [data-set=sec] [data-v=icons]').click();
+  await app.locator('#setwin.on [data-set=out] [data-v=scan]').click();
+  ok(await waitFor(async () => (await app.locator('#setwin.on [data-set=out] [data-v=scan].on').count()) === 1), 'П39 (Т56-5 а): в настройках — «Отдельные вкладки: СКАНЕР»');
+  await app.locator('#setwin-close').click();
   const om = await app.evaluate(() => ({ top: [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => b.dataset.top),
     svg: !!document.querySelector('#menu button[data-top=scan] .mi svg path'), inv: window.sgPlayer.P.groupOf('scan') }));
   ok(om.top.slice(-2).join(' ') === 'kod scan' && om.svg && om.inv === 'scan', 'П39 (Т56-5 а): СКАНЕР — вкладкой справа от КОД: ' + JSON.stringify(om));
@@ -806,9 +806,31 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
     window.sgPlayer.P.setTab('code'); return r; }), 'П39: вынесенная вкладка открывает раздел сразу');
   await goTab(app, 'code');
   await type('0000', 'main');
-  await app.locator('#dlg.on .btn', { hasText: 'СКАНЕР в меню: ДА' }).click();
-  await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+  await app.locator('#setwin.on [data-set=out] [data-v=scan]').click();
+  await app.locator('#setwin-close').click();
   ok(await app.locator('#menu button[data-top=scan]').count() === 0 && await app.evaluate(() => window.sgPlayer.P.groupOf('scan')) === 'inv', 'П39: вернули — СКАНЕР снова раздел ИНВ');
+  // П39 (К3-б2; 06, 243, 617): свой код настроек у каждого; общий (0000) — до главы settingsCodeTo (пролог); конфликты — в «Проверке»
+  const sc = await app.evaluate(() => { const SG = window.SG;
+    const g = SG.normalize({ settingsCode: '0000', settingsCodeTo: 1, accounts: [{ id: 'a1', name: 'Первый', login: 'A1', settingsCode: '1111' }, { id: 'a2', name: 'Второй', login: 'A2', settingsCode: '2222' }],
+      chapters: [{ name: 'Пролог' }, { name: 'Глава 1', code: 'G1' }], codes: [{ code: '2222', note: 'дверь' }] });
+    const k = (code, acc, ch) => SG.resolveCode(g, { account: acc, chapter: ch, vars: {}, unlocked: [], received: [] }, code).kind;
+    const pr = SG.problems ? SG.problems(g, {}) : [];
+    return { r: [k('0000', 'a1', 1), k('1111', 'a1', 1), k('1111', 'a1', 2), k('0000', 'a1', 2), k('1111', 'a2', 2)].join(' '),
+      table: SG.allCodes ? SG.allCodes(g).filter((x) => x.group === 'Коды настроек').map((x) => x.code).join(',') : '?',
+      dup: pr.some((x) => x.level === 'error' && /2222/.test(x.text) && /настроек/.test(x.text)), keep: SG.normalize({}).settingsCodeTo };
+  });
+  ok(sc.r === 'settings settings settings wrong wrong' && sc.keep === 0, 'П39 (06, 617): 0000 — до главы settingsCodeTo, свой код — всегда и только свой: ' + sc.r);
+  ok(sc.table === '1111,2222' && sc.dup, 'П39: свои коды настроек — в таблице кодов и в проверке повторов: ' + JSON.stringify(sc));
+  // «Функции» — коды с названием (funcTitle), доступные персонажу: пароль и голосовая команда
+  const fx = await app.evaluate(() => { const g = window.sgPlayer.game(); g.codes.forEach((c, i) => { c.funcTitle = 'Функция ' + (i + 1); });
+    return window.SG.funcsFor(g, window.sgPlayer.P.flatState()).length; });
+  await goTab(app, 'code');
+  await type('0000', 'main');
+  const fr = await app.evaluate(() => [...document.querySelectorAll('#setwin.on .perm.func')].map((r) => r.querySelector('b').textContent + ' — ' + r.querySelector('small').textContent));
+  ok(fx > 0 && fr.length === fx && fr.every((x) => /^Функция \d+ — (пароль|голосом)/.test(x)), 'П39 (06, 178): «Функции» — доступные пароли и голосовые команды (' + fx + '): ' + fr.slice(0, 2).join(' | '));
+  await app.screenshot({ path: `${shots}/app-2i-settings-funcs.png`, fullPage: true });
+  await app.locator('#setwin-close').click();
+  await app.evaluate(() => window.sgPlayer.game().codes.forEach((c) => { c.funcTitle = ''; }));
   // свои иконки из пакета: только квадрат из 0 и 1 (5…16), остальное — по умолчанию
   const ic = await app.evaluate(() => { const g = window.SG.normalize({ menuIcons: { dok: ['10101', '01010', '10101', '01010', '10101'], zdn: ['12', '21'], kod: 'x' } });
     return { keys: Object.keys(g.menuIcons).join(','), dok: window.SG.menuIcon(g, 'dok').length, zdn: window.SG.menuIcon(g, 'zdn').join('') === window.SG.MENU_ICONS.zdn.join('') }; });
@@ -866,12 +888,12 @@ await app.locator('[data-pad=main] .kbd .k[data-k="123"]').click();
 for (let i = 0; i < 4; i++) await app.locator('[data-pad=main] .kbd .k[data-k="0"]').click();
 ok(await app.locator('[data-pad=main] .kbd .k.dn[data-k="0"]').count() === 1, 'П15: нажатая цифра на клавиатуре с буквами подсвечена');
 await app.locator('[data-pad=main] .kbd .k[data-k="⏎"]').click();
-ok(await app.locator('#dlg.on .dlg-title', { hasText: 'НАСТРОЙКИ' }).count() === 1, 'код 0000 набран своей клавиатурой');
-await app.locator('#dlg .btn', { hasText: 'Клавиатура: ПРИЛОЖЕНИЯ' }).click();
-ok(await app.evaluate(() => window.sgPlayer.state().kbd) === 'sys' && await app.locator('#dlg .btn', { hasText: 'Клавиатура: ТЕЛЕФОНА' }).count() === 1, 'настройки (код 0000): клавиатура телефона');
-await app.locator('#dlg .btn', { hasText: 'Клавиатура: ТЕЛЕФОНА' }).click();
+ok(await waitFor(async () => (await app.locator('#setwin.on .tab-title', { hasText: 'НАСТРОЙКИ' }).count()) === 1), 'код 0000 набран своей клавиатурой');
+await app.locator('#setwin.on [data-set=kbd] [data-v=sys]').click();
+ok(await app.evaluate(() => window.sgPlayer.state().kbd) === 'sys' && await app.locator('#setwin.on [data-set=kbd] [data-v=sys].on').count() === 1, 'настройки (код 0000): клавиатура телефона');
+await app.locator('#setwin.on [data-set=kbd] [data-v=own]').click();
 ok(await app.evaluate(() => window.sgPlayer.state().kbd) === 'own', 'и обратно — клавиатура приложения');
-await app.locator('#dlg .btn', { hasText: 'Закрыть' }).click();
+await app.locator('#setwin-close').click();
 await app.locator('[data-pad=main] .kb').click();
 ok(await app.locator('[data-pad=main] .pad').isVisible(), '«123» — снова цифры');
 // заметка своей клавиатурой: заглавная в начале, ё — долгим нажатием «е»

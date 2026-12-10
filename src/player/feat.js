@@ -49,29 +49,91 @@
     } catch (e) { /* без звука */ }
   };
 
-  /* ---------- скрытые настройки игрока: код 0000 ---------- */
-  P.settings = function () {
-    var st = P.state;
-    function btn() { return { label: 'Звуки интерфейса: ' + (st.mute ? 'ВЫКЛ' : 'ВКЛ'), keep: true, fn: function () { st.mute = !st.mute; P.save(); P.settings(); } }; }
-    var kb = P.game.keyboard === 'sys' ? null : { label: 'Клавиатура: ' + (st.kbd === 'sys' ? 'ТЕЛЕФОНА' : 'ПРИЛОЖЕНИЯ'), keep: true, fn: function () {
-      st.kbd = st.kbd === 'sys' ? 'own' : 'sys'; P.save(); P.settings(); } };   // П-54: системная — только отсюда
-    // П37 (Т44-2 в — П-115): оформление нижнего меню — иконки (по умолчанию, Т54-18 а) или «классика» (три буквы)
-    var look = { label: 'Меню: ' + (st.menuLook === 'classic' ? 'КЛАССИКА' : 'ИКОНКИ'), keep: true, fn: function () {
-      st.menuLook = st.menuLook === 'classic' ? 'icons' : 'classic'; P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
-    // П39 (Т57-2 б): вид экрана-меню разделов — своя настройка, не та, что у нижнего меню
-    var sec = { label: 'Разделы: ' + (st.secLook === 'classic' ? 'КЛАССИКА' : 'ИКОНКИ'), keep: true, fn: function () {
-      st.secLook = st.secLook === 'classic' ? 'icons' : 'classic'; P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
-    // П39 (Т56-5 а): СКАНЕР, ПРИБОРЫ, КАМЕРА — вынести отдельной вкладкой справа от КОД (только доступные игроку)
-    var outs = ['scan', 'apps', 'photo'].map(function (t) {
-      var b = document.querySelector('#tabs button[data-tab=' + t + ']');
-      if (!b || b.hidden) return null;
-      var o = Array.isArray(st.outTabs) ? st.outTabs : [];
-      return { label: b.textContent + ' в меню: ' + (o.indexOf(t) >= 0 ? 'ДА' : 'НЕТ'), keep: true, fn: function () {
-        st.outTabs = o.indexOf(t) >= 0 ? o.filter(function (x) { return x !== t; }) : o.concat([t]);
-        P.save(); if (P.menuSync) P.menuSync(); P.settings(); } };
+  /* ---------- настройки игрока: код настроек (П39, К3-б2) ----------
+     Окно — по образцу «Первого входа» (Т44-2 в — П-115): название — краткое описание — выбор. Код — общий (0000, в прологе —
+     game.settingsCodeTo) или свой у каждого (1111…8888 — 06, 243, 617). Ниже — «Функции» (доступные персонажу пароли и
+     голосовые команды — коды с названием funcTitle, 06, 178) и «Программы»: ПЕРЕХВАТ и ВЗЛОМ открываются отсюда временной
+     вкладкой (Т56-6 б; в ИНВ их нет), дальше — действия других модулей (P.settingsMore: «Проверка линии»). */
+  function setRow(box, key, name, why, opts, cur, fn) {
+    var row = document.createElement('div');
+    row.className = 'perm set';
+    row.setAttribute('data-set', key);
+    row.innerHTML = '<span class="pt"><b></b><small></small></span><span class="opts"></span>';
+    row.querySelector('b').textContent = name;
+    row.querySelector('small').textContent = why;
+    var o = row.querySelector('.opts');
+    opts.forEach(function (x) {
+      var b = document.createElement('button');
+      var on = typeof cur === 'function' ? cur(x[0]) : cur === x[0];
+      b.className = 'btn small' + (on ? ' on' : '');
+      b.setAttribute('data-v', x[0]);
+      b.textContent = x[1];
+      b.addEventListener('click', function () { P.sound('key'); fn(x[0]); P.save(); if (P.menuSync) P.menuSync(); P.settings(); });
+      o.appendChild(b);
     });
-    P.dialog({ title: 'НАСТРОЙКИ', text: (P.game.sounds ? '' : 'Звуки интерфейса отключены в пакете игры.') + (kb ? '\n\nКлавиатура меняется для новых окон и полей.' : ''), buttons: [btn(), kb, look, sec].concat(outs, P.settingsMore ? P.settingsMore() : [], [{ label: 'Закрыть', cls: 'dim' }]) });   // П25: «Проверка линии»
+    box.appendChild(row);
+  }
+  function setHead(box, t) {
+    var h = document.createElement('p');
+    h.className = 'set-head';
+    h.textContent = t;
+    box.appendChild(h);
+  }
+  P.settings = function () {
+    var st = P.state, g = P.game, box = $('setwin-body');
+    var keepScroll = $('setwin').classList.contains('on') ? box.scrollTop : 0;
+    box.innerHTML = '<p class="tab-title">НАСТРОЙКИ</p>';
+    setRow(box, 'mute', 'Звуки интерфейса', g.sounds ? 'Щелчки кнопок, сигналы окон и уведомлений.' : 'Отключены в пакете игры.',
+      [['on', 'ВКЛ'], ['off', 'ВЫКЛ']], st.mute ? 'off' : 'on', function (v) { st.mute = v === 'off'; });
+    if (g.keyboard !== 'sys') setRow(box, 'kbd', 'Клавиатура', 'Чем набирать текст в чатах и заметках; меняется для новых окон и полей.',   // П-54
+      [['own', 'ПРИЛОЖЕНИЯ'], ['sys', 'ТЕЛЕФОНА']], st.kbd === 'sys' ? 'sys' : 'own', function (v) { st.kbd = v; });
+    setRow(box, 'menu', 'Нижнее меню', 'Вкладки внизу экрана: пиксельные иконки или три буквы.',   // П37 (Т54-18 а)
+      [['icons', 'ИКОНКИ'], ['classic', 'КЛАССИКА']], st.menuLook === 'classic' ? 'classic' : 'icons', function (v) { st.menuLook = v; });
+    setRow(box, 'sec', 'Разделы вкладок', 'Экран разделов: иконки сеткой или строки, как папки.',   // Т57-2 б
+      [['icons', 'ИКОНКИ'], ['classic', 'КЛАССИКА']], st.secLook === 'classic' ? 'classic' : 'icons', function (v) { st.secLook = v; });
+    var outs = ['scan', 'apps', 'photo'].filter(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b && !b.hidden; });
+    if (outs.length) {   // Т56-5 а
+      var o = function () { return Array.isArray(st.outTabs) ? st.outTabs : []; };
+      setRow(box, 'out', 'Отдельные вкладки', 'Вынести раздел инвентаря вкладкой справа от КОД (нажмите ещё раз — вернуть).',
+        outs.map(function (t) { return [t, document.querySelector('#tabs button[data-tab=' + t + ']').textContent]; }),
+        function (t) { return o().indexOf(t) >= 0; },
+        function (t) { st.outTabs = o().indexOf(t) >= 0 ? o().filter(function (x) { return x !== t; }) : o().concat([t]); });
+    }
+    // «Функции» — пароли и голосовые команды, доступные персонажу
+    setHead(box, 'ФУНКЦИИ');
+    var fs = SG.funcsFor(g, P.flatState());
+    if (!fs.length) { var e = document.createElement('p'); e.className = 'hint set-none'; e.textContent = 'Доступных паролей и голосовых команд нет.'; box.appendChild(e); }
+    fs.forEach(function (f) {
+      var r = document.createElement('div');
+      r.className = 'perm func';
+      r.innerHTML = '<span class="pt"><b></b><small></small></span>';
+      r.querySelector('b').textContent = f.title;
+      r.querySelector('small').textContent = [f.code ? 'пароль: ' + f.code : '', f.voice ? 'голосом: «' + f.voice + '»' : ''].filter(Boolean).join(' · ');
+      box.appendChild(r);
+    });
+    // «Программы» — ПЕРЕХВАТ и ВЗЛОМ временной вкладкой; действия модулей
+    var acts = ['spy', 'hack'].filter(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b && !b.hidden; })
+      .map(function (t) { return { act: t, label: document.querySelector('#tabs button[data-tab=' + t + ']').textContent, fn: function () { P.openProg(t); } }; })
+      .concat((P.settingsMore ? P.settingsMore() : []).map(function (b, i) { return { act: 'more' + i, label: b.label, fn: b.fn }; }));
+    if (acts.length) setHead(box, 'ПРОГРАММЫ');
+    acts.forEach(function (a) {
+      var b = document.createElement('button');
+      b.className = 'btn';
+      b.setAttribute('data-act', a.act);
+      b.textContent = a.label;
+      b.addEventListener('click', function () { P.sound('key'); P.closeSettings(); setTimeout(a.fn, 30); });
+      box.appendChild(b);
+    });
+    var c = document.createElement('button');
+    c.className = 'btn dim';
+    c.id = 'setwin-close';
+    c.textContent = 'ЗАКРЫТЬ';
+    c.addEventListener('click', function () { P.sound('key'); P.closeSettings(); });
+    box.appendChild(c);
+    if (!$('setwin').classList.contains('on')) P.pushLayer('setwin');
+    box.scrollTop = keepScroll;
   };
+  P.closeSettings = function () { if (P.stack.length && P.stack[P.stack.length - 1].id === 'setwin') P.closeTop(); };
 
   /* ---------- уведомления (Е) ---------- */
   P.notice = function (title, text, o) {

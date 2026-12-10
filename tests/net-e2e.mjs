@@ -18,6 +18,8 @@ const { chromium } = require(process.argv[2] || 'playwright');
 // П37 (К3): нижнее меню — 5 вкладок, прежние вкладки — разделы: перейти = вкладка меню, потом раздел (если полоса разделов видна);
 // «раздел доступен» — кнопка раздела без hidden (видна она только на своей вкладке)
 const goTab = async (p, t) => {
+  // П39 (Т56-6 б): ПЕРЕХВАТ и ВЗЛОМ — кнопкой из настроек, временной вкладкой (P.openProg — то же, что кнопка)
+  if (await p.evaluate((t) => (window.SG.MENU_PROGS || []).includes(t), t)) { await p.evaluate((t) => window.sgPlayer.P.openProg(t), t); return; }
   const g = await p.evaluate((t) => (window.sgPlayer.P.groupOf || window.SG.menuGroupOf)(t), t);
   await p.locator('#menu button[data-top=' + g + ']').click();
   const b = p.locator('#tab-menu.on .sec[data-sec=' + t + ']');   // П39: у вкладки с несколькими разделами — экран-меню
@@ -418,10 +420,10 @@ await goTab(pC, 'notes');
 ok(await pC.locator('#tab-notes.on').count() === 1, 'код ремонта включил функцию');
 await goTab(pC, 'data');
 await enter(pA, '0000');
-ok((await title(pA)) === 'НАСТРОЙКИ', 'код 0000 — скрытые настройки игрока');
-await pA.locator('#dlg .btn', { hasText: 'Звуки интерфейса' }).click();
+ok(await waitFor(async () => (await pA.locator('#setwin.on .tab-title').count()) === 1), 'код 0000 — настройки игрока (П39 — окно, как первый вход)');
+await pA.locator('#setwin.on [data-set=mute] [data-v=off]').click();
 ok(await pA.evaluate(() => window.sgPlayer.state().mute === true), 'звуки интерфейса выключены игроком');
-await closeDlg(pA);
+await pA.locator('#setwin-close').click();
 
 console.log('Глава всем, отсчёт, голосование, правило');
 await goTab(pA, 'data');

@@ -105,5 +105,18 @@ await pT.evaluate((x) => document.querySelector('#spy-wave').wave.set(x), sA.at)
 ok(await waitFor(async () => !!(await st(pA, 'spy:aA:aT')), 6000) && await waitFor(async () => new RegExp('КАНАЛ: ' + sA.label).test(await pT.locator('#tab-spy').textContent()), 6000), 'поймал волну — прослушка, канал подписан частотой ' + sA.label);
 await pT.evaluate(() => document.getElementById('spy-stop').click());   // П27: лента перерисовывается — клик без ожидания «стабильности»
 
+// П39 (К3-б2; Т56-6 б): ВЗЛОМ и ПЕРЕХВАТ — не разделы ИНВ, а кнопки «Программы» в настройках: временная вкладка, уход — пропадает
+await closeDlg(pT);
+await goTab(pT, 'data');
+await enter(pT, '0000');
+ok(await waitFor(async () => (await pT.locator('#setwin.on [data-act=hack]').count()) === 1 && (await pT.locator('#setwin.on [data-act=spy]').count()) === 1),
+  'П39: в настройках — «Программы»: ПЕРЕХВАТ и ВЗЛОМ');
+await pT.locator('#setwin.on [data-act=hack]').click();
+ok(await waitFor(async () => (await pT.locator('#tab-hack.on').count()) === 1 && (await pT.locator('#menu button[data-top=hack].on').count()) === 1 && (await pT.locator('#setwin.on').count()) === 0),
+  'П39 (Т56-6 б): ВЗЛОМ — временной вкладкой справа, настройки закрыты');
+await pT.locator('#menu button[data-top=dok]').click();
+const tmp = await pT.evaluate(() => ({ hack: document.querySelectorAll('#menu button[data-top=hack]').length, inv: window.SG.MENU_GROUPS.find((g) => g[0] === 'inv')[2].join(' ') }));
+ok(tmp.hack === 0 && !/spy|hack/.test(tmp.inv), 'П39: ушёл с вкладки — она пропала; в ИНВ перехвата и взлома нет: ' + JSON.stringify(tmp));
+await pT.screenshot({ path: `${shots}/mech-hack-settings-out.png` });
 
 await M.finish('взлом');
