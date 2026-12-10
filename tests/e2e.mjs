@@ -908,11 +908,21 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   await app.locator('#setwin.on #set-sound').click();
   const ps2 = await volAt('#setwin.on .vsl[data-ch=q] .vsl-col', 3);
   await app.mouse.click(ps2.x, ps2.y);
-  await app.evaluate(() => document.getElementById('setwin').classList.remove('on'));
+  await app.evaluate(() => window.sgPlayer.P.closeSettings());   // «Назад» телефона
   await app.waitForFunction(() => window.sgPlayer.P.soundNow() === null, null, { timeout: 4000 });
   ok(true, 'П41: окно настроек убрано на экране звука — образец замолчал');
   await goTab(app, 'code');
   await type('0000', 'main');
+  // П41 (К3-г (3); Т44-2 в): порядок чатов — по умолчанию система, общий, персонажи; «по последнему» — сверху чат с последним сообщением
+  await app.locator('#setwin.on [data-set=corder] [data-v=last]').click();
+  const co = await app.evaluate(() => { const P = window.sgPlayer.P, st = P.state, m = P.mine(); const on = st.chatOrder;
+    st.chatOrder = ''; const def = P.chatChannels(); const tgt = def[def.length - 1];
+    m.chat.push({ id: 'co1', ch: tgt, at: Date.now(), from: { acc: 'x', name: 'X' }, text: 'т' });
+    st.chatOrder = 'last'; const last = P.chatChannels(); st.chatOrder = ''; const back = P.chatChannels(); m.chat.pop(); st.chatOrder = on;
+    return { on, def: def.slice(0, 2).join(','), tgt, last: last[0], rest: last.slice(1, 3).join(','), back: back[0] }; });
+  ok(co.on === 'last' && await app.locator('#setwin.on [data-set=corder] [data-v=last].on').count() === 1 && co.def === 'sys,all' && co.last === co.tgt && co.rest === 'sys,all' && co.back === 'sys',
+    'П41 (К3-г): «Порядок чатов» — по порядку (система, общий, …) или по последнему сообщению: ' + JSON.stringify(co));
+  await app.locator('#setwin.on [data-set=corder] [data-v=def]').click();
   await app.locator('#setwin-close').click();
   await app.evaluate(() => { const P = window.sgPlayer.P; window.sgPlayer.game().rulesText = ''; P.acc().rulesText = ''; });
   // П40 (06, 248 [вывод]): голосовой ввод в заметках — отпустил кнопку, надиктованное дописано в конец

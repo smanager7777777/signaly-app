@@ -78,14 +78,23 @@
     var g = P.game;
     return g.accounts.filter(function (a) { return a.id !== me() && a.modules.indexOf('chat') >= 0; });
   }
-  /* Каналы: общий, система, контакты; мастер — если виден игрокам или написал; «неизвестные» — если есть. */
+  /* Каналы: система, общий, мастер (если виден игрокам или написал), контакты по порядку персонажей, остальные (П41, К3-г (3):
+     порядок по умолчанию — П-115, Т44-2 в); в настройках игрока — «по последнему сообщению» (st.chatOrder = 'last'): сначала
+     каналы с более поздним последним сообщением, без сообщений — дальше в порядке по умолчанию. */
   function channels() {
-    var m = P.mine(), list = ['all', 'sys'];
+    var m = P.mine(), list = ['sys', 'all'];
     if (C().masterContact || m.chat.some(function (x) { return x.ch === 'acc:' + BOSS; })) list.push('acc:' + BOSS);
     contacts().forEach(function (a) { list.push('acc:' + a.id); });
     m.chat.forEach(function (x) { if (list.indexOf(x.ch) < 0 && x.ch !== 'acc:' + me()) list.push(x.ch); });
+    if (P.state.chatOrder === 'last') {
+      var lastAt = {};
+      m.chat.forEach(function (x) { if (!(lastAt[x.ch] >= x.at)) lastAt[x.ch] = x.at; });
+      list = list.map(function (ch, i) { return { ch: ch, i: i, at: lastAt[ch] || 0 }; })
+        .sort(function (a, b) { return (b.at - a.at) || (a.i - b.i); }).map(function (x) { return x.ch; });
+    }
     return list;
   }
+  P.chatChannels = function () { return P.acc() ? channels() : []; };
   function chanName(ch) {
     if (ch === 'all') return 'ОБЩИЙ КАНАЛ';
     if (ch === 'sys') return 'СИСТЕМА';
