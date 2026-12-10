@@ -686,6 +686,7 @@ const wn = await app.evaluate(() => { const c = document.getElementById('wait-no
   return { gray, levels: diff.size, first: document.getElementById('first').classList.contains('on'), btn: document.getElementById('wait-go').textContent }; });
 ok(wn.gray && wn.levels > 20 && !wn.first && wn.btn === 'НАЧАТЬ', 'П40: экран ожидания — серые помехи и одна кнопка «НАЧАТЬ», первый вход — после неё: ' + JSON.stringify(wn));
 await app.screenshot({ path: `${shots}/app-1a-wait.png` });
+ok((await app.locator('#wait-rules').isHidden()) === !(await app.evaluate(() => String(window.sgPlayer.game().rulesText || '').trim())), 'П41 (Т61-5 б): «ПРАВИЛА» на экране ожидания — только если есть общие правила');
 await app.locator('#wait-go').click();
 await app.locator('#first.on').waitFor();
 ok(await app.locator('#wait.on').count() === 0, 'П40: «НАЧАТЬ» — экран ожидания убран, первый вход');
@@ -701,23 +702,33 @@ await app.locator('#first [data-ear=l]').click();
 ok(!(await app.locator('#first-ear-go').isDisabled()) && (await app.evaluate(() => window.sgPlayer.P.earVol().ear)) === 'l', 'П40: выбран левый наушник');
 await app.screenshot({ path: `${shots}/app-1a2-ear.png` });
 await app.locator('#first-ear-go').click();
-await app.locator('#sc-start').click();
-const scDigit = () => app.evaluate(() => window.sgPlayer.P.soundCheckNow());
-const sc0 = await scDigit();
-ok(sc0 && (sc0.kind === 'beeps' || sc0.kind === 'tts') && sc0.i === 2 && /^check\d$/.test(await app.evaluate(() => window.sgPlayer.P.lastSound)), 'П40: проверка звука — без голоса в пакете сигналы (сколько — то и число), с середины шкалы: ' + JSON.stringify(sc0));
-await app.screenshot({ path: `${shots}/app-1a3-soundcheck.png` });
-for (let k = 0; k < 2; k++) {
-  const d = (await scDigit()).digit;
-  await app.locator(`#first .sc-pad [data-d="${d}"]`).click();
-  await app.waitForFunction((n) => window.sgPlayer.P.soundCheckNow().n === n, 2 + k, { timeout: 3000 });
-}
-const wrong = ((await scDigit()).digit % 5) + 1;
-await app.locator(`#first .sc-pad [data-d="${wrong}"]`).click();
-await app.locator('#sc-done').waitFor();
-const ev = await app.evaluate(() => window.sgPlayer.P.earVol());
-ok(ev.vol === 0.35 && ev.ear === 'l', 'П40: два верных, третье не расслышано — громкость объявлений = последний расслышанный уровень (0,35): ' + JSON.stringify(ev));
-await app.screenshot({ path: `${shots}/app-1a4-volume.png` });
-await app.locator('#sc-done').click();
+// П41 (06, 828): один экран — три вертикальных ползунка (ТИХИЙ, ТЕКСТ, УВЕДОМЛ.), все с середины (6 из 12); совет — громкость телефона на максимум
+await app.locator('#first .sndv-row').waitFor();
+const sv0 = await app.evaluate(() => ({ n: document.querySelectorAll('#first .vsl').length, ch: [...document.querySelectorAll('#first .vsl')].map((e) => e.getAttribute('data-ch')).join(''),
+  lv: [...document.querySelectorAll('#first .vsl-lv')].map((e) => e.textContent), hint: document.querySelector('#first .hint').textContent,
+  vols: window.sgPlayer.P.earVol().vols, cells: document.querySelectorAll('#first .vsl[data-ch=q] .vsl-col i.on').length, now: window.sgPlayer.P.soundNow() }));
+ok(sv0.n === 3 && sv0.ch === 'qtn' && sv0.lv.every((x) => x === '6 из 12') && sv0.cells === 6 && /на максимум/.test(sv0.hint) && sv0.vols.q === 0.12 && sv0.vols.t === 0.12 && sv0.vols.n === 0.12 && sv0.now === null,
+  'П41 (06, 828): экран звука — три ползунка с середины (уровень 6, 0,12), совет «на максимум», пока не тронуты — тихо: ' + JSON.stringify(sv0));
+const volAt = async (sel, L) => { const bb = await app.locator(sel).boundingBox(); return { x: bb.x + bb.width / 2, y: bb.y + bb.height * (12 - L + 0.5) / 12 }; };
+let pt = await volAt('#first .vsl[data-ch=q] .vsl-col', 3);
+await app.mouse.click(pt.x, pt.y);
+const sq = await app.evaluate(() => ({ now: window.sgPlayer.P.soundNow(), last: window.sgPlayer.P.lastSound, v: window.sgPlayer.P.earVol().vols.q, act: !!document.querySelector('#first .vsl[data-ch=q].act'),
+  lv: document.querySelector('#first .vsl[data-ch=q] .vsl-lv').textContent }));
+ok(sq.now && sq.now.ch === 'q' && sq.now.n === 1 && sq.last === 'sample-q' && sq.v === 0.04 && sq.act && sq.lv === '3 из 12', 'П41: нажат «Тихий» на уровне 3 — звучит его образец (число), громкость 0,04: ' + JSON.stringify(sq));
+await app.waitForFunction(() => { const s = window.sgPlayer.P.soundNow(); return s && s.ch === 'q' && s.n >= 2; }, null, { timeout: 4000 });
+ok(true, 'П41: отпущен — образец «Тихого» повторяется');
+pt = await volAt('#first .vsl[data-ch=t] .vsl-col', 8);
+const pt2 = await volAt('#first .vsl[data-ch=t] .vsl-col', 10);
+await app.mouse.move(pt.x, pt.y); await app.mouse.down(); await app.mouse.move(pt2.x, pt2.y, { steps: 4 }); await app.mouse.up();
+const stt = await app.evaluate(() => ({ now: window.sgPlayer.P.soundNow(), v: window.sgPlayer.P.earVol().vols, act: [...document.querySelectorAll('#first .vsl.act')].map((e) => e.getAttribute('data-ch')).join('') }));
+ok(stt.now && stt.now.ch === 't' && stt.v.t === 0.5 && stt.v.q === 0.04 && stt.act === 't', 'П41: «Текст» протянут с 8 до 10 — звучит он, «Тихий» замолчал: ' + JSON.stringify(stt));
+pt = await volAt('#first .vsl[data-ch=n] .vsl-col', 12);
+await app.mouse.click(pt.x, pt.y);
+ok(await app.evaluate(() => window.sgPlayer.P.soundNow().ch === 'n' && window.sgPlayer.P.lastSound === 'sample-n' && window.sgPlayer.P.earVol().vols.n === 1), 'П41: «Уведомления» на 12 — звучит сигнал уведомления, полная громкость');
+await app.screenshot({ path: `${shots}/app-1a3-sound.png` });
+await app.locator('#sndv-done').click();
+const ev = await app.evaluate(() => ({ e: window.sgPlayer.P.earVol(), now: window.sgPlayer.P.soundNow() }));
+ok(ev.e.ear === 'l' && ev.e.vols.q === 0.04 && ev.e.vols.t === 0.5 && ev.e.vols.n === 1 && ev.now === null, 'П41: «ГОТОВО» — громкости сохранены, образец замолчал: ' + JSON.stringify(ev));
 ok(await app.locator('#first [data-kbd=own]').count() === 1 && await app.locator('#first [data-kbd=sys]').count() === 1, 'первый вход: выбор клавиатуры — приложения или телефона');
 await app.screenshot({ path: `${shots}/app-1b2-kbd-choice.png` });
 await app.locator('#first [data-kbd=own]').click();
@@ -873,19 +884,35 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   await type('0000', 'main');
   const sr = await app.evaluate(() => ({ rules: [...document.querySelectorAll('#setwin.on [data-rules]')].map((b) => b.getAttribute('data-rules') + ':' + b.textContent),
     ear: document.querySelector('#setwin.on [data-set=ear] .btn.on') && document.querySelector('#setwin.on [data-set=ear] .btn.on').getAttribute('data-v'),
-    vol: document.querySelector('#setwin.on [data-set=vol] small').textContent, check: !!document.querySelector('#setwin.on #set-check'),
+    vol: document.querySelector('#setwin.on [data-set=snd] small').textContent, check: !!document.querySelector('#setwin.on #set-sound'),
     vf: document.querySelector('#setwin.on [data-set=vf] .btn.on') && document.querySelector('#setwin.on [data-set=vf] .btn.on').getAttribute('data-v') }));
-  ok(sr.rules.join(' ') === 'all:ОБЩИЕ ПРАВИЛА me:ЛИЧНЫЕ ПРАВИЛА' && sr.ear === 'l' && /^Уровень 9 из 12/.test(sr.vol) && sr.check && sr.vf === 'fold',
-    'П40: настройки — «Правила», наушник (левый), громкость по проверке (уровень 9), «Проверка звука», фильтр «голос» (свёрнуто): ' + JSON.stringify(sr));
+  ok(sr.rules.join(' ') === 'all:ОБЩИЕ ПРАВИЛА me:ЛИЧНЫЕ ПРАВИЛА' && sr.ear === null && sr.vol === 'Наушник: ЛЕВЫЙ. ТИХИЙ 3, ТЕКСТ 10, УВЕДОМЛ. 12 (из 12).' && sr.check && sr.vf === 'fold',
+    'П40, П41: настройки — «Правила», строка «Звук» (наушник и три громкости) с «НАСТРОИТЬ», фильтр «голос» (свёрнуто): ' + JSON.stringify(sr));
   await app.screenshot({ path: `${shots}/app-2j-settings-sound.png`, fullPage: true });
   await app.locator('#setwin.on [data-rules=me]').click();
   ok((await app.locator('#dlg.on .dlg-title').textContent()) === 'ЛИЧНЫЕ ПРАВИЛА' && (await app.locator('#dlg.on .rules-text').textContent()) === 'Личное правило', 'П40 (06, 544): «Личные правила» — текст персонажа');
   await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
-  await app.locator('#setwin.on [data-set=ear] [data-v=r]').click();
-  ok((await app.evaluate(() => window.sgPlayer.P.earVol().ear)) === 'r' && await app.locator('#setwin.on [data-set=ear] [data-v=r].on').count() === 1, 'П40: наушник меняется в настройках');
-  await app.locator('#setwin.on #set-check').click();
-  ok(await app.locator('#setwin.on #sc-start').count() === 1, 'П40: «Проверка звука» — в окне настроек');
-  await app.evaluate(() => window.sgPlayer.P.settings());
+  // П41 (06, 828): «НАСТРОИТЬ» — раздел звука: наушник и те же три ползунка; закрыли окно — образец замолчал
+  await app.locator('#setwin.on #set-sound').click();
+  await app.locator('#setwin.on .sndv-ear [data-ear=r]').click();
+  ok((await app.evaluate(() => window.sgPlayer.P.earVol().ear)) === 'r' && await app.locator('#setwin.on .vsl').count() === 3 && await app.locator('#setwin.on .sndv-ear [data-ear=r].on').count() === 1,
+    'П41: раздел «ЗВУК» в настройках — наушник меняется, три ползунка');
+  await app.screenshot({ path: `${shots}/app-2k-settings-sound.png`, fullPage: true });
+  const ps = await volAt('#setwin.on .vsl[data-ch=t] .vsl-col', 9);
+  await app.mouse.click(ps.x, ps.y);
+  ok(await app.evaluate(() => window.sgPlayer.P.soundNow().ch === 't' && window.sgPlayer.P.earVol().vols.t === 0.35), 'П41: в настройках «Текст» на 9 — звучит, громкость 0,35');
+  await app.locator('#setwin.on #sndv-done').click();
+  ok(await app.evaluate(() => window.sgPlayer.P.soundNow() === null) && (await app.locator('#setwin.on [data-set=snd] small').textContent()) === 'Наушник: ПРАВЫЙ. ТИХИЙ 3, ТЕКСТ 9, УВЕДОМЛ. 12 (из 12).',
+    'П41: «ГОТОВО» — образец замолчал, назад к настройкам, строка «Звук» обновлена');
+  // вышли из окна, не нажав «ГОТОВО», — образец тоже замолкает
+  await app.locator('#setwin.on #set-sound').click();
+  const ps2 = await volAt('#setwin.on .vsl[data-ch=q] .vsl-col', 3);
+  await app.mouse.click(ps2.x, ps2.y);
+  await app.evaluate(() => document.getElementById('setwin').classList.remove('on'));
+  await app.waitForFunction(() => window.sgPlayer.P.soundNow() === null, null, { timeout: 4000 });
+  ok(true, 'П41: окно настроек убрано на экране звука — образец замолчал');
+  await goTab(app, 'code');
+  await type('0000', 'main');
   await app.locator('#setwin-close').click();
   await app.evaluate(() => { const P = window.sgPlayer.P; window.sgPlayer.game().rulesText = ''; P.acc().rulesText = ''; });
   // П40 (06, 248 [вывод]): голосовой ввод в заметках — отпустил кнопку, надиктованное дописано в конец
@@ -1010,26 +1037,32 @@ await goTab(app, 'code');
 await type('9999', 'main');
 ok(await app.locator('#dlg.on .dlg-title', { hasText: 'РЕЖИМ МАСТЕРА' }).count() === 1, 'мастерский код открывает режим мастера');
 await app.screenshot({ path: `${shots}/app-6-master.png` });
+await app.evaluate(() => { window.sgPlayer.game().rulesText = 'Общее правило\nвторая строка'; });
 await app.locator('#dlg .btn', { hasText: 'Сменить аккаунт' }).click();
 await app.locator('#scr-login.on').waitFor();
 await type('222222');
 await app.locator('#scr-main.on').waitFor();
 ok((await app.locator('#bar-name').textContent()) === 'Медик Тест', 'вход в аккаунт медика');
+// П41 (Т61-5 б): на экране ожидания — «ПРАВИЛА» внизу, только общие
+await app.locator('#wait.on #wait-rules:not([hidden])').waitFor();
+const wb = await app.evaluate(() => { const g = document.getElementById('wait-go').getBoundingClientRect(), r = document.getElementById('wait-rules').getBoundingClientRect(); return r.top > g.bottom && r.bottom <= innerHeight; });
+await app.locator('#wait-rules').click();
+ok(wb && (await app.locator('#dlg.on .dlg-title').textContent()) === 'ОБЩИЕ ПРАВИЛА' && (await app.locator('#dlg.on .rules-text').textContent()) === 'Общее правило\nвторая строка',
+  'П41 (Т61-5 б): «ПРАВИЛА» внизу экрана ожидания — окно с общими правилами');
+await app.screenshot({ path: `${shots}/app-1a1-wait-rules.png` });
+await app.locator('#dlg.on .btn', { hasText: 'Закрыть' }).click();
+ok(await app.locator('#wait.on').count() === 1, 'П41: правила закрыты — снова экран ожидания');
+await app.evaluate(() => { window.sgPlayer.game().rulesText = ''; });
 await app.locator('#wait-go').click();
 await app.locator('#first.on').waitFor();
 await app.locator('#first .perm[data-perm=cam].ok').waitFor({ timeout: 5000 });
 await app.locator('#first-go').click();
 await app.locator('#first [data-ear=b]').click();
 await app.locator('#first-ear-go').click();
-await app.locator('#sc-start').click();
-await app.locator('#sc-none').click();   // не расслышано на середине — громче
-await app.waitForFunction(() => window.sgPlayer.P.soundCheckNow().i === 1 && window.sgPlayer.P.soundCheckNow().n === 2, null, { timeout: 3000 });
-await app.locator(`#first .sc-pad [data-d="${(await scDigit()).digit}"]`).click();
-await app.waitForFunction(() => window.sgPlayer.P.soundCheckNow().i === 2 && window.sgPlayer.P.soundCheckNow().n === 3, null, { timeout: 3000 });
-await app.locator('#sc-none').click();
-await app.locator('#sc-done').waitFor();
-ok((await app.evaluate(() => window.sgPlayer.P.earVol().vol)) === 0.7, 'П40: медик — не расслышал на середине, громче расслышал, тише нет — уровень 0,7');
-await app.locator('#sc-done').click();
+await app.locator('#first .sndv-row').waitFor();
+await app.locator('#sndv-done').click();
+const mv = await app.evaluate(() => window.sgPlayer.P.earVol().vols);
+ok(mv.q === 0.12 && mv.t === 0.12 && mv.n === 0.12, 'П41: медик — свои ползунки на этом телефоне, сразу «ГОТОВО» — все на середине: ' + JSON.stringify(mv));
 await app.locator('#first [data-kbd=own]').click();
 ok(await app.locator('#first.on').count() === 0 && await cssVar('--text') === '#33ff66', 'медик: первый вход без выбора цвета, интерфейс главы (зелёный)');
 ok(!(await app.locator('#bar-color').isVisible()), 'у медика нет кнопки ◐');

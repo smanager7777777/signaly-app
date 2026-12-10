@@ -13,47 +13,64 @@
     if (actx.state === 'suspended') actx.resume();
     return actx;
   }
-  /* ---------- П40 (06, 540, 617): наушник и громкость ----------
-     Выбор наушника (левый / правый / оба) и громкость объявлений и уведомлений — с первого запуска (проверка звука в «Первом
-     входе», look.js), меняются в настройках (код настроек); ползунков нет. Сигналы, сообщения, записи, напоминания, перехват —
-     в выбранный наушник с этой громкостью (P.audioDest — узел для своего AudioContext, P.audioOut — для <audio>); громкие
-     (провал взлома, авария) — на максимуме, в APK — из динамика телефона (Java: SgNetService.loud, сирена). */
+  /* ---------- П40 (06, 540): наушник; П41 (06, 828): три ползунка громкости ----------
+     Выбор наушника (левый / правый / оба) — с первого запуска (look.js) и в настройках. Громкость — три ползунка по 12 уровней,
+     один экран (первый вход и раздел «ЗВУК» настроек; системную громкость телефона держат на максимуме): «Тихий» (q) — звуки,
+     отмеченные «шёпот» (quiet); «Текст» (t) — озвучка файлов, записи в блоках данных, новости, голос напоминания, перехват;
+     «Уведомления» (n) — сигналы интерфейса, свои звуки событий, «Короткий сигнал». Громкие (провал взлома, авария, отмеченные
+     loud — Т61-3 в) — на максимуме, в APK — из динамика телефона (Java: SgNetService.loud, сирена). Ползунки не тронуты —
+     полная громкость (старое m.vol одной проверки П40 — на все три). Узлы громкости — свой на каждый ползунок (P.audioDest),
+     <audio> — P.audioOut(a, ползунок). */
   var LEVELS = [1, 0.7, 0.5, 0.35, 0.25, 0.17, 0.12, 0.08, 0.055, 0.04, 0.028, 0.02];
   P.SOUND_LEVELS = LEVELS;
+  var MID = 6;   // уровень 6 из 12 — начальное положение ползунков (06, 828)
+  P.VOL_CH = [['q', 'ТИХИЙ', 'шёпот'], ['t', 'ТЕКСТ', 'озвучка, записи'], ['n', 'УВЕДОМЛ.', 'сигналы']];
   function myOut() { return P.state && P.game && P.acc() ? P.mine() : null; }
   function earNow() { var m = myOut(); return m && (m.ear === 'l' || m.ear === 'r') ? m.ear : 'b'; }
-  function volNow() { var m = myOut(), v = m ? +m.vol : 0; return v > 0 && v <= 1 ? v : 1; }
-  P.earVol = function () { return { ear: earNow(), vol: volNow() }; };
+  function volNow(ch) {
+    var m = myOut();
+    if (!m) return 1;
+    var v = m.vols && typeof m.vols === 'object' ? +m.vols[ch || 'n'] : +m.vol;
+    return v > 0 && v <= 1 ? v : 1;
+  }
+  function volOf(x) { return typeof x === 'number' ? x : volNow(x); }
+  function levelOf(v) { var i = LEVELS.indexOf(v); return i >= 0 ? LEVELS.length - i : LEVELS.length; }
+  P.earVol = function () { return { ear: earNow(), vol: volNow('n'), vols: { q: volNow('q'), t: volNow('t'), n: volNow('n') } }; };
+  P.volLevel = function (ch) { return levelOf(volNow(ch)); };
   var dests = [];
-  P.audioDest = function (c, vol) {
-    var o = dests.filter(function (x) { return x.ctx === c; })[0];
+  /* Узел громкости и наушника для AudioContext c; how — ползунок ('q', 't', 'n') или число (проверка). */
+  P.audioDest = function (c, how) {
+    var key = typeof how === 'number' ? 'x' : how || 'n';
+    var o = dests.filter(function (x) { return x.ctx === c && x.key === key; })[0];
     if (!o) {
-      o = { ctx: c, gain: c.createGain(), pan: c.createStereoPanner ? c.createStereoPanner() : null };
+      o = { ctx: c, key: key, gain: c.createGain(), pan: c.createStereoPanner ? c.createStereoPanner() : null };
       if (o.pan) { o.gain.connect(o.pan); o.pan.connect(c.destination); } else o.gain.connect(c.destination);
       dests.push(o);
     }
     var e = earNow();
-    o.gain.gain.value = vol == null ? volNow() : vol;
+    o.gain.gain.value = volOf(how == null ? 'n' : how);
     if (o.pan) o.pan.pan.value = e === 'l' ? -1 : e === 'r' ? 1 : 0;
     return o.gain;
   };
+  function destsApply() { dests.forEach(function (o) { if (o.key !== 'x') P.audioDest(o.ctx, o.key); }); }
   /* <audio>: громкость — свойством; один наушник — через AudioContext (только когда он уже играет или идёт нажатие:
-     подключённый к спящему AudioContext элемент молчит). Вызывать перед каждым play(). */
-  P.audioOut = function (a, vol) {
-    var v = vol == null ? volNow() : vol;
+     подключённый к спящему AudioContext элемент молчит). Вызывать перед каждым play(). how — ползунок или число. */
+  P.audioOut = function (a, how) {
+    how = how == null ? 'n' : how;
+    var v = volOf(how);
     try {
       var c = a.sgCtx || (earNow() !== 'b' ? ac() : null);
       if (c && !a.sgCtx && c.createMediaElementSource && (c.state === 'running' || (navigator.userActivation && navigator.userActivation.isActive))) {
-        c.createMediaElementSource(a).connect(P.audioDest(c, v));
+        c.createMediaElementSource(a).connect(P.audioDest(c, how));
         a.sgCtx = c;
       }
-      if (a.sgCtx) { P.audioDest(a.sgCtx, v); a.volume = 1; } else a.volume = v;
+      if (a.sgCtx) { P.audioDest(a.sgCtx, how); a.volume = 1; } else a.volume = v;
     } catch (e) { a.volume = v; }
     return a;
   };
-  /* Проверка звука (06, 540 (1)): число звучит всё тише, игрок нажимает услышанное; не расслышал — громкость объявлений =
-     самый тихий уровень, который он расслышал. Число говорит голос из пакета (game.soundCheck — файлы 1…9), иначе синтез речи
-     телефона (русский голос), иначе — столько коротких сигналов, какое число (1…5). Шаг вниз — LEVELS. */
+  /* Образец звука ползунка: «Тихий» и «Текст» — число голосом из пакета (game.soundCheck — файлы 1…9, от трёх записей —
+     только записанные), иначе синтез речи телефона (русский голос), иначе — столько коротких сигналов, какое число (1…5);
+     «Уведомления» — звук «уведомление» (свой из пакета или встроенный). */
   var WORDS = ['один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
   function ruVoice() {
     try { var vs = window.speechSynthesis ? speechSynthesis.getVoices() : []; return vs.filter(function (v) { return /^ru/i.test(v.lang); })[0] || null; } catch (e) { return null; }
@@ -66,110 +83,216 @@
     if (ruVoice()) return { kind: 'tts', digits: [1, 2, 3, 4, 5, 6, 7, 8, 9] };
     return { kind: 'beeps', digits: [1, 2, 3, 4, 5] };
   }
-  var chk = null;
-  P.soundCheckNow = function () { return chk ? { digit: chk.digit, level: LEVELS[chk.i], i: chk.i, n: chk.n, kind: chk.src.kind, best: chk.best } : null; };
-  function sayDigit(d, lv) {
-    var c = ac();
-    if (chk.src.kind === 'file') {
-      try { var a = new Audio(P.mediaUrl(P.game.soundCheck[d - 1])); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; P.audioOut(a, lv); a.play().catch(function () {}); } catch (e) { /* без звука */ }
-    } else if (chk.src.kind === 'tts') {
+  var sample = null;   // { ch, box, t, n, src, digit }
+  P.soundNow = function () { return sample ? { ch: sample.ch, n: sample.n, kind: sample.src.kind, digit: sample.digit } : null; };
+  function sayDigit(d, ch) {
+    var c = ac(), lv = volNow(ch);
+    if (sample.src.kind === 'file') {
+      try { var a = new Audio(P.mediaUrl(P.game.soundCheck[d - 1])); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; P.audioOut(a, ch); a.play().catch(function () {}); } catch (e) { /* без звука */ }
+    } else if (sample.src.kind === 'tts') {
       try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(WORDS[d - 1]); u.voice = ruVoice(); u.lang = 'ru-RU'; u.volume = lv; speechSynthesis.speak(u); } catch (e) { /* без звука */ }
     } else if (c) {
-      for (var k = 0; k < d; k++) tone(c, 1000, 0.09, k * 0.28, lv);
+      for (var k = 0; k < d; k++) tone(c, 1000, 0.09, k * 0.28, ch);
     }
-    P.lastSound = 'check' + d;
   }
-  function tone(c, f, dur, at, lv) {
+  function tone(c, f, dur, at, ch) {
     var t = c.currentTime + 0.05 + at, o = c.createOscillator(), g = c.createGain();
     o.type = 'square'; o.frequency.setValueAtTime(f, t);
     g.gain.setValueAtTime(0.06, t); g.gain.setValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(P.audioDest(c, lv));
+    o.connect(g); g.connect(P.audioDest(c, ch));
     o.start(t); o.stop(t + dur + 0.02);
   }
-  P.soundCheckUI = function (box, onDone) {
-    chk = { src: checkSource(), i: 2, best: -1, digit: 0, n: 0 };
-    function btn(txt, cls, fn, attr) {
-      var b = document.createElement('button');
-      b.className = 'btn' + (cls ? ' ' + cls : '');
-      b.textContent = txt;
-      if (attr) b.setAttribute(attr[0], attr[1]);
-      b.addEventListener('click', fn);
-      return b;
+  function samplePlay() {
+    var s = sample;
+    if (!s) return;
+    if (!document.body.contains(s.box) || !s.box.closest('.overlay.on')) { P.soundStop(); return; }   // вышли из экрана звука
+    s.n++;
+    if (s.ch === 'n') {
+      var x = P.game && P.state ? SG.soundEntry(P.game, 'note', P.state.account, P.state.chapter) : null, u = x && P.mediaUrl ? P.mediaUrl(x.file) : '';
+      if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; P.audioOut(a, 'n'); a.play().catch(function () {}); } catch (e) { /* без звука */ } }
+      else pattern('note', function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, vol, at, false, 'n'); });
+      P.lastSound = 'sample-n';
+      return;
     }
-    function head(t, h) { box.innerHTML = '<p class="tab-title"></p><p class="hint"></p>'; box.querySelector('.tab-title').textContent = t; box.querySelector('.hint').textContent = h; }
-    function next() {
-      var ds = chk.src.digits, d;
-      do { d = ds[Math.floor(Math.random() * ds.length)]; } while (ds.length > 1 && d === chk.digit);
-      chk.digit = d;
-      chk.n++;
-      sayDigit(d, LEVELS[chk.i]);
-      draw();
+    var ds = s.src.digits, d;
+    do { d = ds[Math.floor(Math.random() * ds.length)]; } while (ds.length > 1 && d === s.digit);
+    s.digit = d;
+    sayDigit(d, s.ch);
+    P.lastSound = 'sample-' + s.ch;
+  }
+  /* Звучит ползунок ch — сразу и потом по кругу (раз в 1,8 с), пока не возьмутся за другой или не уйдут с экрана. */
+  function sampleStart(ch, box) {
+    if (sample && sample.ch === ch && sample.box === box) return;
+    P.soundStop();
+    sample = { ch: ch, box: box, n: 0, src: checkSource(), digit: 0 };
+    samplePlay();
+    sample.t = setInterval(samplePlay, 1800);
+  }
+  P.soundStop = function () { if (sample) { clearInterval(sample.t); sample = null; } };
+  /* Ползунок: 12 клеток сверху вниз (сверху — громче); нажать или вести пальцем. */
+  function slider(box, ch) {
+    var c = P.VOL_CH.filter(function (x) { return x[0] === ch; })[0];
+    var w = document.createElement('div');
+    w.className = 'vsl';
+    w.setAttribute('data-ch', ch);
+    w.innerHTML = '<b></b><span class="vsl-col"></span><small class="vsl-lv"></small><small class="vsl-why"></small>';
+    w.querySelector('b').textContent = c[1];
+    w.querySelector('.vsl-why').textContent = c[2];
+    var col = w.querySelector('.vsl-col');
+    for (var L = LEVELS.length; L >= 1; L--) { var i = document.createElement('i'); i.setAttribute('data-l', L); col.appendChild(i); }
+    function paint() {
+      var L = levelOf(volNow(ch));
+      col.querySelectorAll('i').forEach(function (i) { i.classList.toggle('on', +i.getAttribute('data-l') <= L); });
+      w.querySelector('.vsl-lv').textContent = L + ' из ' + LEVELS.length;
     }
-    function draw() {
-      head('ПРОВЕРКА ЗВУКА', chk.src.kind === 'beeps' ? 'Сколько прозвучало сигналов? Нажмите число. Сигналы будут всё тише; не слышно — «НЕ СЛЫШНО».' :
-        'Какое число прозвучало? Нажмите его. Голос будет всё тише; не слышно — «НЕ СЛЫШНО».');
-      var m = document.createElement('div');
-      m.className = 'sc-meter';
-      LEVELS.forEach(function (x, k) { var i = document.createElement('i'); if (k < LEVELS.length - chk.i) i.className = 'on'; m.appendChild(i); });   // слева направо — громче
-      box.appendChild(m);
-      var pad = document.createElement('div');
-      pad.className = 'sc-pad';
-      chk.src.digits.forEach(function (d) { pad.appendChild(btn(String(d), 'small', function () { answer(d === chk.digit); }, ['data-d', d])); });
-      box.appendChild(pad);
-      box.appendChild(btn('ПОВТОРИТЬ', 'dim', function () { sayDigit(chk.digit, LEVELS[chk.i]); }, ['id', 'sc-again']));
-      box.appendChild(btn('НЕ СЛЫШНО', '', function () { answer(false); }, ['id', 'sc-none']));
+    function at(y) {
+      var r = col.getBoundingClientRect();
+      if (!r.height) return;
+      var L = Math.round(LEVELS.length - (y - r.top) / r.height * LEVELS.length + 0.5);
+      P.volSet(ch, Math.max(1, Math.min(LEVELS.length, L)));
+      paint();
     }
-    function answer(ok) {
-      if (ok) {
-        chk.best = chk.i;
-        if (chk.i >= LEVELS.length - 1) { result(); return; }
-        chk.i++;
-        setTimeout(next, 350);
-        draw();
-        return;
-      }
-      if (chk.best >= 0) { result(); return; }
-      if (chk.i === 0) { result(); return; }
-      chk.i--;
-      setTimeout(next, 350);
-      draw();
-    }
-    function result() {
-      var lv = chk.best >= 0 ? chk.best : 0;
-      var m = myOut();
-      if (m) { m.vol = LEVELS[lv]; m.volAt = Date.now(); P.save(); }
-      head('ГРОМКОСТЬ', chk.best >= 0 ? 'Самый тихий уровень, на котором вы слышите: ' + (LEVELS.length - lv) + ' из ' + LEVELS.length +
-        '. С этой громкостью в наушнике будут объявления и уведомления. Тревоги звучат из динамика телефона на полной громкости.' :
-        'Число не расслышано даже на полной громкости. Проверьте наушники и громкость телефона и повторите проверку.');
-      var mt = document.createElement('div');
-      mt.className = 'sc-meter';
-      LEVELS.forEach(function (x, k) { var i = document.createElement('i'); if (k < LEVELS.length - lv) i.className = 'on'; mt.appendChild(i); });
-      box.appendChild(mt);
-      box.appendChild(btn('ПРОВЕРИТЬ ЕЩЁ РАЗ', 'dim', function () { P.soundCheckUI(box, onDone); }, ['id', 'sc-redo']));
-      var go = btn('ГОТОВО', '', function () { var c = chk; chk = null; P.sound('ok'); onDone(c && c.best >= 0); }, ['id', 'sc-done']);
-      if (chk.best < 0) go.textContent = 'ДАЛЕЕ БЕЗ ПРОВЕРКИ';
-      box.appendChild(go);
-    }
-    head('ПРОВЕРКА ЗВУКА', 'Наденьте наушники и выставьте обычную громкость телефона. Прозвучит число — нажмите его. Звук будет всё тише, пока вы его слышите.');
-    box.appendChild(btn('НАЧАТЬ ПРОВЕРКУ', '', next, ['id', 'sc-start']));
+    var drag = false;
+    col.addEventListener('pointerdown', function (e) {
+      drag = true;
+      try { col.setPointerCapture(e.pointerId); } catch (x) { /* как есть */ }
+      box.querySelectorAll('.vsl').forEach(function (v) { v.classList.toggle('act', v === w); });
+      at(e.clientY);
+      sampleStart(ch, box);
+    });
+    col.addEventListener('pointermove', function (e) { if (drag) at(e.clientY); });
+    ['pointerup', 'pointercancel'].forEach(function (k) { col.addEventListener(k, function () { drag = false; }); });
+    paint();
+    return w;
+  }
+  /* Уровень L (1…12) ползунка ch — у персонажа на этом телефоне. */
+  P.volSet = function (ch, L) {
+    var m = myOut();
+    if (!m) return;
+    if (!m.vols || typeof m.vols !== 'object') volInit(m);
+    m.vols[ch] = LEVELS[LEVELS.length - Math.max(1, Math.min(LEVELS.length, L))];
+    m.volAt = Date.now();
+    P.saveSoon ? P.saveSoon() : P.save();
+    destsApply();
   };
-
-  function beep(f1, f2, dur, type, vol, at, loud) {
-    var c = ac(); if (!c) return;
-    var t = c.currentTime + (at || 0);
+  function volInit(m) { var v = +m.vol > 0 && +m.vol <= 1 ? +m.vol : LEVELS[MID]; m.vols = { q: v, t: v, n: v }; }
+  /* Экран звука (06, 828): первый вход (opts.first) и раздел «ЗВУК» настроек (с наушником). */
+  P.soundUI = function (box, onDone, opts) {
+    opts = opts || {};
+    P.soundStop();
+    var m = myOut();
+    if (m && (!m.vols || typeof m.vols !== 'object')) { volInit(m); P.save(); }
+    box.innerHTML = '<p class="tab-title">ЗВУК</p><p class="hint"></p>';
+    box.querySelector('.hint').textContent = (opts.first ? 'Выставьте громкость телефона на максимум (кнопками сбоку) и больше её не трогайте — ' +
+      'громкость игры настраивается здесь. ' : 'Громкость телефона держите на максимуме. ') +
+      'Ведите ползунок — звучит его звук; отпустили — звук повторяется, пока не возьмётесь за другой ползунок или не нажмёте «ГОТОВО». ' +
+      'Тревоги звучат из динамика телефона на полной громкости.';
+    if (opts.ear) {
+      var er = document.createElement('div');
+      er.className = 'ears sndv-ear';
+      P.EARS.forEach(function (e) {
+        var b = document.createElement('button');
+        b.className = 'btn' + (earNow() === e[0] ? ' on' : '');
+        b.setAttribute('data-ear', e[0]);
+        b.textContent = e[1];
+        b.addEventListener('click', function () {
+          P.mine().ear = e[0]; P.save(); destsApply();
+          er.querySelectorAll('.btn').forEach(function (x) { x.classList.toggle('on', x === b); });
+          P.sound('note');
+        });
+        er.appendChild(b);
+      });
+      var eh = document.createElement('p');
+      eh.className = 'set-head';
+      eh.textContent = 'НАУШНИК';
+      box.appendChild(eh);
+      box.appendChild(er);
+    }
+    var row = document.createElement('div');
+    row.className = 'sndv-row';
+    P.VOL_CH.forEach(function (c) { row.appendChild(slider(box, c[0])); });
+    box.appendChild(row);
+    var go = document.createElement('button');
+    go.className = 'btn';
+    go.id = 'sndv-done';
+    go.textContent = 'ГОТОВО';
+    go.addEventListener('click', function () { P.soundStop(); P.sound('ok'); onDone(); });
+    box.appendChild(go);
+  };
+  /* Короткий сигнал: в узел ползунка ch (по умолчанию «Уведомления»); loud — мимо громкости и наушника; ctx — свой контекст
+     (OfflineAudioContext — перевести громкий сигнал в звук для динамика, П41). */
+  function beep(f1, f2, dur, type, vol, at, loud, ch, ctx) {
+    var c = ctx || ac(); if (!c) return;
+    var t = (ctx ? 0 : c.currentTime) + (at || 0);
     var o = c.createOscillator(), g = c.createGain();
     o.type = type || 'square';
     o.frequency.setValueAtTime(f1, t);
     if (f2) o.frequency.linearRampToValueAtTime(f2, t + dur);
     g.gain.setValueAtTime(vol || 0.05, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(loud ? c.destination : P.audioDest(c));
+    o.connect(g); g.connect(loud || ctx ? c.destination : P.audioDest(c, ch || 'n'));
     o.start(t); o.stop(t + dur + 0.02);
   }
+  /* Встроенные звуки: B(f1, f2, dur, type, vol, at) — рисует один сигнал. */
+  function pattern(kind, B) {
+    if (kind === 'key') B(1400, 0, 0.025, 'square', 0.025);
+    else if (kind === 'ok') { B(880, 0, 0.07, 'square', 0.04); B(1320, 0, 0.09, 'square', 0.04, 0.08); }
+    else if (kind === 'err') B(180, 140, 0.22, 'sawtooth', 0.05);
+    else if (kind === 'note') { B(1000, 0, 0.06, 'square', 0.05); B(1000, 0, 0.06, 'square', 0.05, 0.12); B(1500, 0, 0.1, 'square', 0.05, 0.24); }
+    else if (kind === 'glitch') B(90, 2400, 0.25, 'sawtooth', 0.03);
+  }
   P.sounds = function () { var g = P.game; return !!(g && g.sounds && !(P.state && P.state.mute)); };
-  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok' }, own = null;
-  var LOUD = { loud: true };   // П40 (06, 540 (2)): громкий сигнал (провал взлома) — на максимуме, из динамика   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
-  P.sound = function (kind) {
+  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok' }, own = null;   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
+  var LOUD = { loud: true };   // П40 (06, 540 (2)): громкий сигнал (провал взлома) — на максимуме, из динамика
+  /* П41 (Т61-3 в): громкий звук в APK — переводится в 16 бит моно 22050 Гц и уходит в Java (динамик, громкость тревог на
+     максимум); своё — до 10 с. Не вышло — встроенный громкий сигнал Java. */
+  var RATE = 22050, pcmCache = {};
+  function toB64(f32) {
+    var peak = 0, k;
+    for (k = 0; k < f32.length; k++) peak = Math.max(peak, Math.abs(f32[k]));
+    var m = peak > 0 ? 0.9 / peak : 1, by = new Uint8Array(f32.length * 2);
+    for (k = 0; k < f32.length; k++) { var v = Math.max(-32768, Math.min(32767, Math.round(f32[k] * m * 32767))); by[2 * k] = v & 255; by[2 * k + 1] = (v >> 8) & 255; }
+    var s = '';
+    for (k = 0; k < by.length; k += 8192) s += String.fromCharCode.apply(null, by.subarray(k, k + 8192));
+    return btoa(s);
+  }
+  function pcmOf(kind, url) {
+    var key = url || kind;
+    if (pcmCache[key]) return Promise.resolve(pcmCache[key]);
+    var O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!O) return Promise.reject(new Error('нет OfflineAudioContext'));
+    var job;
+    if (url) {
+      job = fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+        return new Promise(function (ok, no) { new O(1, RATE, RATE).decodeAudioData(ab, ok, no); });
+      }).then(function (buf) {
+        var off = new O(1, Math.max(1, Math.min(RATE * 10, Math.ceil(buf.duration * RATE))), RATE), src = off.createBufferSource();
+        src.buffer = buf; src.connect(off.destination); src.start(0);
+        return off.startRendering();
+      });
+    } else {
+      var off = new O(1, Math.ceil(RATE * 0.6), RATE);
+      pattern(FALLBACK[kind] || kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, vol, at, true, null, off); });
+      job = off.startRendering();
+    }
+    return job.then(function (r) { var b = toB64(r.getChannelData(0)); pcmCache[key] = b; return b; });
+  }
+  function loudPlay(kind, url) {
+    P.lastSound = 'loud:' + (url ? 'file' : kind);
+    if (plugin && plugin.loud) {
+      pcmOf(kind, url).then(function (b) { return plugin.loud({ kind: kind, pcm: b, rate: RATE }); })
+        .catch(function () { if (plugin && plugin.loud) plugin.loud({ kind: kind }).catch(function () { /* без звука */ }); });
+      return;
+    }
+    try {
+      if (url) { var a = new Audio(url); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.volume = 1; a.play().catch(function () {}); }
+      else pattern(FALLBACK[kind] || kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, Math.min(0.3, (vol || 0.05) * 2.4), at, true); });
+    } catch (e) { /* без звука */ }
+  }
+  /* opt (П41): loud — громко, из динамика (действие «Короткий сигнал», Т61-3 в); quiet — на ползунке «Тихий» (06, 828).
+     Свой звук из пакета: его loud / quiet (SG.soundLoud: без поля громкий только «мини-игра: провал»); у действия — важнее. */
+  P.sound = function (kind, opt) {
+    opt = opt || {};
     // П32 (06, 185): первое чтение сюжетного файла — прочие звуки вибрацией
     if (kind !== 'key' && P.storyQuiet && P.storyQuiet()) { if (navigator.vibrate) navigator.vibrate(60); return; }
     if (!P.sounds()) return;
@@ -180,21 +303,27 @@
       return;
     }
     // П25 (06, 152): свой звук из пакета (по главе и персонажу)
-    var f = kind !== 'key' && P.game && P.state ? SG.soundFor(P.game, kind, P.state.account, P.state.chapter) : '';
-    var u = f && P.mediaUrl ? P.mediaUrl(f) : '';
+    var x = kind !== 'key' && P.game && P.state ? SG.soundEntry(P.game, kind, P.state.account, P.state.chapter) : null;
+    var u = x && P.mediaUrl ? P.mediaUrl(x.file) : '';
+    var loud = opt.loud != null ? !!opt.loud : !!(u && SG.soundLoud(x));
+    var ch = opt.quiet || (u && x.quiet) ? 'q' : 'n';
+    if (loud && kind !== 'key') { loudPlay(kind, u); return; }
     if (u) {
-      try { if (own) own.pause(); own = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) own.muted = true; P.audioOut(own); own.play().catch(function () {}); P.lastSound = f; } catch (e) { /* без звука */ }
+      try { if (own) own.pause(); own = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) own.muted = true; P.audioOut(own, ch); own.play().catch(function () {}); P.lastSound = x.file; } catch (e) { /* без звука */ }
       return;
     }
     P.lastSound = kind;
     if (FALLBACK[kind]) kind = FALLBACK[kind];
-    try {
-      if (kind === 'key') beep(1400, 0, 0.025, 'square', 0.025);
-      else if (kind === 'ok') { beep(880, 0, 0.07, 'square', 0.04); beep(1320, 0, 0.09, 'square', 0.04, 0.08); }
-      else if (kind === 'err') beep(180, 140, 0.22, 'sawtooth', 0.05);
-      else if (kind === 'note') { beep(1000, 0, 0.06, 'square', 0.05); beep(1000, 0, 0.06, 'square', 0.05, 0.12); beep(1500, 0, 0.1, 'square', 0.05, 0.24); }
-      else if (kind === 'glitch') beep(90, 2400, 0.25, 'sawtooth', 0.03);
-    } catch (e) { /* без звука */ }
+    try { pattern(kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, vol, at, false, ch); }); } catch (e) { /* без звука */ }
+  };
+
+
+  /* П40 (06, 544): окно правил — текст как есть (переносы строк), без разметки; П41 (Т61-5 б) — и с экрана ожидания. */
+  P.rulesShow = function (title, text) {
+    var t = document.createElement('div');
+    t.className = 'rules-text';
+    t.textContent = text;
+    P.dialog({ title: title, html: t, buttons: [{ label: 'Закрыть', cls: 'dim' }] });
   };
 
   /* ---------- настройки игрока: код настроек (П39, К3-б2) ----------
@@ -233,17 +362,16 @@
     box.innerHTML = '<p class="tab-title">НАСТРОЙКИ</p>';
     setRow(box, 'mute', 'Звуки интерфейса', g.sounds ? 'Щелчки кнопок, сигналы окон и уведомлений.' : 'Отключены в пакете игры.',
       [['on', 'ВКЛ'], ['off', 'ВЫКЛ']], st.mute ? 'off' : 'on', function (v) { st.mute = v === 'off'; });
-    // П40 (06, 540 (4), 617 (3)): звук — наушник и проверка звука (ползунков нет)
+    // П40 (06, 540 (4)), П41 (06, 828): раздел «ЗВУК» — наушник и три ползунка громкости (отдельный экран)
     if (P.acc()) {
-      setRow(box, 'ear', 'Наушник', 'Где звучат объявления и уведомления. Тревоги — из динамика телефона.',
-        P.EARS, earNow(), function (v) { P.mine().ear = v; });
       var vr = document.createElement('div');
       vr.className = 'perm set';
-      vr.setAttribute('data-set', 'vol');
-      var lvN = LEVELS.indexOf(volNow());
-      vr.innerHTML = '<span class="pt"><b>Громкость объявлений</b><small></small></span><span class="opts"><button class="btn small" id="set-check">ПРОВЕРКА ЗВУКА</button></span>';
-      vr.querySelector('small').textContent = myOut() && myOut().vol ? 'Уровень ' + (lvN >= 0 ? LEVELS.length - lvN : '?') + ' из ' + LEVELS.length + ' — по проверке звука.' : 'Проверка звука не пройдена: полная громкость.';
-      vr.querySelector('#set-check').addEventListener('click', function () { P.sound('key'); P.soundCheckUI(box, function () { P.settings(); }); });
+      vr.setAttribute('data-set', 'snd');
+      vr.innerHTML = '<span class="pt"><b>Звук</b><small></small></span><span class="opts"><button class="btn small" id="set-sound">НАСТРОИТЬ</button></span>';
+      vr.querySelector('small').textContent = 'Наушник: ' + P.EARS.filter(function (e) { return e[0] === earNow(); })[0][1] + '. ' +
+        (myOut() && (myOut().vols || myOut().vol) ? P.VOL_CH.map(function (c) { return c[1] + ' ' + P.volLevel(c[0]); }).join(', ') + ' (из ' + LEVELS.length + ').' :
+          'Громкость не настроена: полная.');
+      vr.querySelector('#set-sound').addEventListener('click', function () { P.sound('key'); P.soundUI(box, function () { P.settings(); }, { ear: true }); box.scrollTop = 0; });
       box.appendChild(vr);
     }
     if (g.keyboard !== 'sys') setRow(box, 'kbd', 'Клавиатура', 'Чем набирать текст в чатах и заметках; меняется для новых окон и полей.',   // П-54
@@ -272,13 +400,7 @@
         b.className = 'btn';
         b.setAttribute('data-rules', x[0]);
         b.textContent = x[1];
-        b.addEventListener('click', function () {
-          P.sound('key');
-          var t = document.createElement('div');
-          t.className = 'rules-text';
-          t.textContent = x[2];
-          P.dialog({ title: x[1], html: t, buttons: [{ label: 'Закрыть', cls: 'dim' }] });
-        });
+        b.addEventListener('click', function () { P.sound('key'); P.rulesShow(x[1], x[2]); });
         box.appendChild(b);
       });
     }

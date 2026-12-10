@@ -456,6 +456,29 @@ await back(pT);
   ok(n.more === 'b.mp3' && n.voices === 'a.mp3,b.mp3' && n.raw === 0, 'П34: записи — без пустых и повторов, сырые поля не роняют: ' + n.voices);
 }
 
+// П41 (Т61-3 в; 06, 828): «громко, из динамика» и «шёпот» (ползунок «Тихий») у своих звуков и «Короткого сигнала»
+console.log('П41: громкие и тихие звуки (Т61-3 в; 06, 828)');
+{
+  const r = await pT.evaluate(() => {
+    const P = window.sgPlayer.P, SG = window.SG, keep = P.game.soundSet, out = {}, ao = P.audioOut, chs = [];
+    const n = SG.normalize({ soundSet: [{ ev: 'note', file: 'a.mp3', loud: true }, { ev: 'lose', file: 'b.mp3' }, { ev: 'ok', file: 'c.mp3', loud: false, quiet: true }, { ev: 'err', file: 'd.mp3', loud: 'да' }] }).soundSet;
+    out.norm = n.map((x) => [x.ev, 'loud' in x ? x.loud : '-', x.quiet ? 'q' : ''].join(':')).join(',');
+    out.loud = n.map((x) => SG.soundLoud(x)).join(',');
+    P.audioOut = (a, c) => { chs.push(c); return ao(a, c); };
+    const ls = [];
+    P.game.soundSet = [{ id: 's1', ev: 'lose', file: 'win.mp3', chapter: 1, who: [] }, { id: 's2', ev: 'note', file: 'ev.mp3', chapter: 1, who: [], quiet: true }];
+    P.sound('lose'); ls.push(P.lastSound); P.sound('note'); ls.push(P.lastSound);
+    P.game.soundSet = [{ id: 's3', ev: 'lose', file: 'win.mp3', chapter: 1, who: [], loud: false }];
+    P.sound('lose'); ls.push(P.lastSound);
+    P.game.soundSet = [];
+    P.phoneFx('beep', { sound: 'ok', loud: true }); ls.push(P.lastSound); P.phoneFx('beep', { sound: 'ok' }); ls.push(P.lastSound);
+    P.game.soundSet = keep; P.audioOut = ao;
+    out.ls = ls.join(','); out.chs = chs.join(',');
+    return out; });
+  ok(r.norm === 'note:true:,lose:-:,ok:false:q,err:-:' && r.loud === 'true,true,false,false', 'Т61-3 в: SG.normalize хранит loud (да / нет / нет поля) и quiet; без поля громкий только «мини-игра: провал»: ' + r.norm + ' | ' + r.loud);
+  ok(r.ls === 'loud:file,ev.mp3,win.mp3,loud:ok,ok' && r.chs === 'q,n', 'Т61-3 в, 828: свой «провал» — громко из динамика, «шёпот» — на «Тихом», loud: false — обычный; «Короткий сигнал» с loud — громкий: ' + r.ls + ' | ' + r.chs);
+}
+
 web.kill();
 center.kill();
 await browser.close();

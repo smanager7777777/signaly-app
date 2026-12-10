@@ -379,7 +379,12 @@
     g.handsThr = +g.handsThr > 0 ? Math.min(2, +g.handsThr) : 0.08;
     // П25 (06, 152): свои звуки приложения — mp3 из пакета на события, по главам, по желанию — свой у персонажа
     g.soundSet = (Array.isArray(g.soundSet) ? g.soundSet : []).filter(function (x) { return x && x.ev; }).map(function (x) {
-      return { id: x.id || uid('snd'), ev: String(x.ev), file: String(x.file || ''), chapter: Math.max(1, +x.chapter || 1), who: Array.isArray(x.who) ? x.who : [] };
+      var o = { id: x.id || uid('snd'), ev: String(x.ev), file: String(x.file || ''), chapter: Math.max(1, +x.chapter || 1), who: Array.isArray(x.who) ? x.who : [] };
+      // П41 (Т61-3 в, `twine2/05`, 21): loud — «громко, из динамика»; нет поля — громкий только «мини-игра: провал» (soundLoud).
+      // quiet (06, 828) — звук на ползунке «Тихий» (шёпот); loud важнее.
+      if (x.loud === true || x.loud === false) o.loud = x.loud;
+      if (x.quiet === true) o.quiet = true;
+      return o;
     });
     normHack(g);
     g.games = (Array.isArray(g.games) ? g.games : []).map(normGame);
@@ -839,7 +844,10 @@
   var SOUND_EVENTS = [['note', 'уведомление'], ['msg', 'сообщение в чате'], ['ok', 'код принят'], ['err', 'код отклонён / ошибка'], ['scan', 'QR отсканирован'],
     ['glitch', 'сбой'], ['win', 'мини-игра: успех'], ['lose', 'мини-игра: провал'], ['remind', 'напоминание о непрочитанном файле'], ['read', 'Прочтено']];
   /* Свой звук для события: персонажа (с наибольшей главой ≤ текущей) важнее общего. */
-  function soundFor(game, ev, acc, chapter) {
+  function soundFor(game, ev, acc, chapter) { var x = soundEntry(game, ev, acc, chapter); return x ? x.file : ''; }
+  /* П41: сама запись своего звука (loud, quiet) или null; громкий ли — soundLoud. */
+  function soundLoud(x) { return !!x && (x.loud === true || (x.loud !== false && x.ev === 'lose')); }
+  function soundEntry(game, ev, acc, chapter) {
     var best = null, score = -1;
     (game.soundSet || []).forEach(function (x) {
       if (x.ev !== ev || !x.file || (chapter || 1) < x.chapter) return;
@@ -847,7 +855,7 @@
       var sc = (x.who.length ? 1000 : 0) + x.chapter;
       if (sc > score) { score = sc; best = x; }
     });
-    return best ? best.file : '';
+    return best;
   }
   var GAME_REPEAT = [['any', 'без ограничений'], ['once', 'один раз'], ['pause', 'снова — через паузу']];
   /* П25 (06, 151): виды мини-игр (конструктор М7) */
@@ -1425,7 +1433,12 @@
       }
       else if (a.type === 'torch') route(a, 'torch', { n: Math.max(1, Math.min(20, +a.n || 3)) });   // П16: мигнуть вспышкой N раз
       else if (a.type === 'game') route(a, 'game', { id: a.game || '', level: Math.max(1, +a.level || 1) });   // П25 (06, 147): запустить мини-игру
-      else if (a.type === 'beep') route(a, 'beep', { sound: a.sound || 'beep', vibrate: a.vibrate !== false });   // П16: короткий сигнал
+      else if (a.type === 'beep') {   // П16: короткий сигнал; П41: loud — «громко, из динамика» (Т61-3 в), quiet — на ползунке «Тихий» (06, 828)
+        var bp = { sound: a.sound || 'beep', vibrate: a.vibrate !== false };
+        if (a.loud === true) bp.loud = true;
+        if (a.quiet === true) bp.quiet = true;
+        route(a, 'beep', bp);
+      }
       else if (a.type === 'color') route(a, 'color', a.mode === 'set' ? { set: a.color || '' } : a.mode === 'any-on' ? { any: true } : a.mode === 'any-off' ? { any: false } : { offer: true });
       else if (a.type === 'alarm') {
         var al = byId(game.alarms, a.alarm) || {};
@@ -2228,7 +2241,7 @@
 
   root.SG = {
     MODULES: MODULES,
-    SPY_MODES: SPY_MODES, SPY_FX: SPY_FX, ulawEnc: ulawEnc, ulawDec: ulawDec, b64enc: b64enc, b64dec: b64dec, normSpy: normSpy, normSpyKinds: normSpyKinds, SPY_KINDS: SPY_KINDS, spyKindsOf: spyKindsOf, spyKindsText: spyKindsText, normHack: normHack, HACK_RESULT: HACK_RESULT, HACK_LOOK: HACK_LOOK, hackInGame: hackInGame, freqOf: freqOf, GAME_REPEAT: GAME_REPEAT, GAME_KINDS: GAME_KINDS, SOUND_EVENTS: SOUND_EVENTS, soundFor: soundFor, normGame: normGame, normFork: normFork, forkCan: forkCan, gameCan: gameCan, gameQr: gameQr, qrFits: qrFits, qrNorm: qrNorm, spyTargets: spyTargets, spySource: spySource, spyInGame: spyInGame,
+    SPY_MODES: SPY_MODES, SPY_FX: SPY_FX, ulawEnc: ulawEnc, ulawDec: ulawDec, b64enc: b64enc, b64dec: b64dec, normSpy: normSpy, normSpyKinds: normSpyKinds, SPY_KINDS: SPY_KINDS, spyKindsOf: spyKindsOf, spyKindsText: spyKindsText, normHack: normHack, HACK_RESULT: HACK_RESULT, HACK_LOOK: HACK_LOOK, hackInGame: hackInGame, freqOf: freqOf, GAME_REPEAT: GAME_REPEAT, GAME_KINDS: GAME_KINDS, SOUND_EVENTS: SOUND_EVENTS, soundFor: soundFor, soundEntry: soundEntry, soundLoud: soundLoud, normGame: normGame, normFork: normFork, forkCan: forkCan, gameCan: gameCan, gameQr: gameQr, qrFits: qrFits, qrNorm: qrNorm, spyTargets: spyTargets, spySource: spySource, spyInGame: spyInGame,
     MODULES_ON: MODULES.filter(function (m) { return !m.retired; }),
     DEFAULT_CHAT: DEFAULT_CHAT,
     DEFAULT_VOICE: DEFAULT_VOICE,

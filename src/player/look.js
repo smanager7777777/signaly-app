@@ -377,7 +377,7 @@
     note.className = 'hint';
     note.textContent = 'Нажмите — прозвучит сигнал в выбранном наушнике.';
     box.appendChild(note);
-    go.addEventListener('click', function () { P.soundCheckUI($('first-body'), function () { kbdStep(); }); });
+    go.addEventListener('click', function () { P.soundUI($('first-body'), function () { kbdStep(); }, { first: true }); });   // П41 (06, 828): три ползунка
     box.appendChild(go);
   }
   P.EARS = [['l', 'ЛЕВЫЙ'], ['r', 'ПРАВЫЙ'], ['b', 'ОБА']];
@@ -453,11 +453,14 @@
   }
   function waitOn() {
     $('wait').classList.add('on');
+    var rt = P.game ? String(P.game.rulesText || '').trim() : '';   // П41 (Т61-5 б): «ПРАВИЛА» — только общие
+    $('wait-rules').hidden = !rt;
     clearInterval(noiseT);
     noise();
     noiseT = setInterval(function () { if (!document.hidden) noise(); }, 70);
   }
   P.waitOn = function () { return $('wait').classList.contains('on'); };
+  $('wait-rules').addEventListener('click', function () { P.sound('key'); if (P.rulesShow) P.rulesShow('ОБЩИЕ ПРАВИЛА', String(P.game.rulesText || '')); });
   $('wait-go').addEventListener('click', function () {
     clearInterval(noiseT);
     $('wait').classList.remove('on');

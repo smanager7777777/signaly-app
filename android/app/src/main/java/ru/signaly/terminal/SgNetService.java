@@ -655,14 +655,17 @@ public class SgNetService extends Service {
   static int loudSaved = -1;
   static final Runnable loudEnd = SgNetService::loudOff;
   /** П40 (06, 540 (2)): короткий громкий сигнал (провал взлома) — на максимуме громкости тревог, из динамика. */
-  static void loud(String kind) {
+  static void loud(String kind) { loud(kind, null, 22050); }
+  /** П41 (Т61-3 в): свой звук (pcm, 16 бит моно) — так же громко и из динамика; без него — встроенный сигнал. */
+  static void loud(String kind, short[] own, int ownRate) {
     if (app == null) return;
     if (siren != null) return;   // идёт авария — и так громко
-    int rate = 22050;
-    int frames = rate * 45 / 100;
-    short[] pcm = new short[frames];
+    boolean has = own != null && own.length > 0 && ownRate >= 8000 && ownRate <= 48000;
+    int rate = has ? ownRate : 22050;
+    int frames = has ? own.length : rate * 45 / 100;
+    short[] pcm = has ? own : new short[frames];
     double ph = 0;
-    for (int k = 0; k < frames; k++) {
+    for (int k = 0; !has && k < frames; k++) {
       double x = (double) k / frames;
       double f = 360 - 120 * x;                        // вниз, как «ошибка», но громко
       ph += 2 * Math.PI * f / rate;
@@ -689,7 +692,7 @@ public class SgNetService extends Service {
       loudTr = tr;
     } catch (RuntimeException ignored) { /* без звука */ }
     main.removeCallbacks(loudEnd);
-    main.postDelayed(loudEnd, 1500);   // серия сигналов идёт раз в 0,5 с — громкость вернуть после последнего
+    main.postDelayed(loudEnd, Math.max(1500, (long) frames * 1000 / rate + 500));   // серия сигналов идёт раз в 0,5 с — громкость вернуть после последнего
   }
   static void loudOff() {
     if (loudTr != null) { try { loudTr.stop(); } catch (IllegalStateException ignored) { /* уже */ } loudTr.release(); loudTr = null; }

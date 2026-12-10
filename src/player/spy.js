@@ -505,7 +505,7 @@
         try {
           var b = this.ctx.createBuffer(1, f.length, 8000);
           b.getChannelData(0).set(f);
-          var s = this.ctx.createBufferSource(); s.buffer = b; s.connect(P.audioDest ? P.audioDest(this.ctx) : this.ctx.destination);   // П40: наушник и громкость
+          var s = this.ctx.createBufferSource(); s.buffer = b; s.connect(P.audioDest ? P.audioDest(this.ctx, 't') : this.ctx.destination);   // П40: наушник и громкость
           var t = Math.max(this.next, this.ctx.currentTime + 0.05);
           s.start(t); this.next = t + b.duration;
         } catch (e) { /* нет звука на этом устройстве */ }

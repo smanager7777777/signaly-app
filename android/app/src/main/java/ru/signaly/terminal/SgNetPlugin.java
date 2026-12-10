@@ -184,10 +184,23 @@ public class SgNetPlugin extends Plugin {
     call.resolve();
   }
 
-  /** П40 (06, 540 (2)): громкий короткий сигнал из динамика телефона (провал взлома). */
+  /** П40 (06, 540 (2)): громкий короткий сигнал из динамика телефона (провал взлома).
+   *  П41 (Т61-3 в): pcm — свой звук или сигнал, уже переведённый в 16 бит моно (base64, частота rate; до 10 с). */
   @PluginMethod public void loud(PluginCall call) {
     final String kind = call.getString("kind", "loud");
-    SgNetService.main.post(() -> SgNetService.loud(kind));
+    final String b64 = call.getString("pcm", null);
+    final int rate = call.getInt("rate", 22050);
+    short[] pcm = null;
+    if (b64 != null && !b64.isEmpty()) {
+      try {
+        byte[] by = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+        int n = Math.min(by.length / 2, rate * 10);
+        pcm = new short[n];
+        for (int k = 0; k < n; k++) pcm[k] = (short) ((by[2 * k] & 0xff) | (by[2 * k + 1] << 8));
+      } catch (IllegalArgumentException e) { pcm = null; }
+    }
+    final short[] snd = pcm;
+    SgNetService.main.post(() -> SgNetService.loud(kind, snd, rate));
     call.resolve();
   }
 

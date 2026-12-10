@@ -596,7 +596,7 @@
         frag.appendChild(mediaCtl(v));
         frag.appendChild(fs);
       } else if (it.type === 'audio' && urls[it.file]) {
-        frag.appendChild(audioPlayer(urls[it.file], it.title || it.file));
+        frag.appendChild(audioPlayer(urls[it.file], it.title || it.file, it.quiet === true ? 'q' : 't'));   // П41 (06, 828): «Текст», шёпот — «Тихий»
         if (hasModule('sstv') && P.decodeFile) {
           var rb = document.createElement('button');
           rb.className = 'btn dim small';
@@ -644,7 +644,7 @@
   }
   P.squareVideo = squareVideo;
 
-  function audioPlayer(src, title) {
+  function audioPlayer(src, title, ch) {
     var w = document.createElement('div');
     w.className = 'aud';
     w.innerHTML = '<div class="a-title"></div><div class="a-row"><button class="a-play">▶</button>' +
@@ -665,7 +665,7 @@
     btn.addEventListener('click', function () {
       if (a.paused) {
         audios.forEach(function (o) { if (o !== a) o.pause(); });
-        if (P.audioOut) P.audioOut(a);   // П40: наушник и громкость
+        if (P.audioOut) P.audioOut(a, ch || 't');   // П40: наушник и громкость
         a.play();
       } else a.pause();
     });

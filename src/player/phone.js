@@ -196,7 +196,7 @@
   P.phoneFx = function (kind, b) {
     b = b || {};
     if (kind === 'beep') {
-      P.sound(b.sound === 'err' ? 'err' : b.sound === 'ok' ? 'ok' : 'note');
+      P.sound(b.sound === 'err' ? 'err' : b.sound === 'ok' ? 'ok' : 'note', { loud: b.loud === true ? true : null, quiet: b.quiet === true });   // П41: Т61-3 в, 06, 828
       if (b.vibrate !== false && navigator.vibrate) navigator.vibrate(150);
       return;
     }

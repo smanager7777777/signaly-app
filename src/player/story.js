@@ -114,7 +114,7 @@
     a.addEventListener('play', function () { look(true); upd(); });
     btn.addEventListener('click', function () {
       P.audioSolo(a);
-      if (P.audioOut) P.audioOut(a);
+      if (P.audioOut) P.audioOut(a, b.audioQuiet === true ? 'q' : 't');   // П41 (06, 828): запись файла — ползунок «Текст» (шёпот — «Тихий»)
       look(true);
       a.play().catch(function () { look(false); });
     });
@@ -306,7 +306,7 @@
     x.storyVoiceLast = f;
     x.storyVoices = (+x.storyVoices || 0) + 1;
     var u = P.mediaUrl(f);
-    if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; if (P.audioOut) P.audioOut(a); a.play().catch(function () {}); } catch (e) { /* без звука */ } }
+    if (u) { try { var a = new Audio(u); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; if (P.audioOut) P.audioOut(a, 't'); a.play().catch(function () {}); } catch (e) { /* без звука */ } }
     return true;
   }
   setInterval(tick, 1000);
