@@ -199,11 +199,12 @@ const rv = await pT.evaluate(async () => { const w = document.querySelector('#vi
 ok(rv.was && rv.tap && rv.paused && rv.video && rv.btn, 'Т47-36: нажатие на шкалу — пауза; ▶ видео — видео над текстом, запись на паузе, кнопка записи — прежний вид: ' + JSON.stringify(rv));
 await back(pT);
 await pT.evaluate(() => window.sgPlayer.folderUp());
-ok(await waitFor(async () => (await pT.locator('#tab-data .item.folder', { hasText: 'Видео' }).count()) === 1), 'ролик — в папке «Видео»');
-await openItem(pT, 'Видео');
-ok(await waitFor(async () => (await pT.locator('#tab-data .item', { hasText: 'Журнал смены 2' }).count()) === 1) &&
-  await pT.locator('#tab-data .item', { hasText: 'Журнал смены 2' }).locator('.new').count() === 0, 'в каталоге видео — без «НОВОЕ» (уже просмотрен)');
-await pT.evaluate(() => window.sgPlayer.folderUp());
+ok(!(await pT.locator('#tab-data .item.folder', { hasText: 'Видео' }).count()), 'П44 (К3-г (4)): папки «Видео» в ФАЙЛАХ нет — свой раздел ДОК');
+ok(await waitFor(async () => (await pT.evaluate(() => window.sgPlayer.P.docSecStat().video.shown))), 'П44: раздел ДОК «ВИДЕО» появился');
+await pT.evaluate(() => window.sgPlayer.P.setTab('video'));
+ok(await waitFor(async () => (await pT.locator('#tab-video .item', { hasText: 'Журнал смены 2' }).count()) === 1) &&
+  await pT.locator('#tab-video .item', { hasText: 'Журнал смены 2' }).locator('.new').count() === 0, 'в каталоге видео (раздел ВИДЕО) — без «НОВОЕ» (уже просмотрен)');
+await pT.evaluate(() => window.sgPlayer.P.setTab('data'));
 
 // файл «М»: другим не попадает, передать нельзя
 {
@@ -409,11 +410,9 @@ await hide(pT, false);
 await closeDlg(pT);
 // 593: видео — квадрат на всю ширину, кнопки и шкала под ним
 await back(pT);
-await pT.evaluate(() => { window.sgPlayer.folderUp(); window.sgPlayer.folderUp(); });
-ok(await waitFor(async () => (await pT.locator('#tab-data .item.folder', { hasText: 'Видео' }).count()) === 1), 'папка «Видео»');
-await openItem(pT, 'Видео');
-await waitFor(async () => (await pT.locator('#tab-data .item', { hasText: 'Журнал смены 2' }).count()) === 1);
-await openItem(pT, 'Журнал смены 2');
+await pT.evaluate(() => { window.sgPlayer.folderUp(); window.sgPlayer.folderUp(); window.sgPlayer.P.setTab('video'); });
+await waitFor(async () => (await pT.locator('#tab-video .item', { hasText: 'Журнал смены 2' }).count()) === 1);
+await pT.evaluate(() => [...document.querySelectorAll('#tab-video .item')].find((e) => e.textContent.includes('Журнал смены 2')).click());
 await pT.locator('#view.on video.media-video').waitFor();
 await sleep(300);
 {
@@ -430,6 +429,30 @@ await sleep(300);
 }
 await pT.screenshot({ path: `${shots}/story-5-video-square.png` });
 await back(pT);
+await pT.evaluate(() => window.sgPlayer.P.setTab('data'));
+// П44 (К3-г (4); Т44-2 в): НОВОСТИ и АГИТАЦИЯ — папки верхнего уровня «Новости», «Агитация» (подпапки внутри)
+{
+  const r = await pT.evaluate(() => { const G = window.sgPlayer.game(), SG = window.SG, P = window.sgPlayer.P;
+    const base = G.blocks.find((b) => !b.story && !b.hidden && (b.who || []).length === 0 && (b.chapter || 1) === 1);
+    const mk = (id, title, section) => Object.assign(JSON.parse(JSON.stringify(base)), { id, title, section });
+    G.blocks.push(mk('tnw1', 'Сводка цикла', 'Новости'), mk('tag1', 'Плакат реактора', 'агитация/Агитплакаты'), mk('tag2', 'Объявление шлюза', 'Агитация/Реклама'));
+    P.setTab('data'); P.renderData();
+    const st = P.docSecStat(), inFiles = [...document.querySelectorAll('#tab-data .item')].map((e) => e.textContent).join('|');
+    P.setTab('agit');
+    const ag = [...document.querySelectorAll('#tab-agit .item.folder')].map((e) => e.querySelector('.t').textContent).join(',');
+    [...document.querySelectorAll('#tab-agit .item.folder')].find((e) => e.textContent.includes('Реклама')).click();
+    const inner = [...document.querySelectorAll('#tab-agit .item')].map((e) => e.textContent).join('|');
+    P.setTab('news');
+    const nw = [...document.querySelectorAll('#tab-news .item')].map((e) => e.textContent).join('|');
+    const order = [...document.querySelectorAll('#tabs button')].filter((b) => P.groupOf(b.dataset.tab) === 'dok').map((b) => b.dataset.tab).join(',');
+    G.blocks = G.blocks.filter((b) => !/^(tnw1|tag1|tag2)$/.test(b.id)); P.setTab('data'); P.renderData();
+    return { st, inFiles, ag, inner, nw, order, after: P.docSecStat() }; });
+  ok(r.st.news.shown && r.st.agit.shown && r.st.news.ids.join() === 'tnw1' && r.st.agit.ids.sort().join() === 'tag1,tag2', 'П44: разделы НОВОСТИ и АГИТАЦИЯ видны, в них — свои блоки: ' + JSON.stringify(r.st));
+  ok(!/Сводка цикла|Плакат реактора|Объявление шлюза/.test(r.inFiles) && !/Новости|Агитация/.test(r.inFiles), 'П44: в ФАЙЛАХ этих папок нет');
+  ok(r.ag === 'Агитплакаты,Реклама' && /Объявление шлюза/.test(r.inner) && /Сводка цикла/.test(r.nw), 'П44: АГИТАЦИЯ — подпапки «Агитплакаты», «Реклама»; НОВОСТИ — блок: ' + r.ag);
+  ok(/^data,notes,news,agit,video$|^data,news,agit,video$|^notes,data,news,agit,video$/.test(r.order.replace(/,?(spy|hack)/g, '')), 'П44: порядок разделов ДОК — ФАЙЛЫ, ЗАМЕТКИ, НОВОСТИ, АГИТАЦИЯ, ВИДЕО: ' + r.order);
+  ok(!r.after.news.shown && !r.after.agit.shown, 'П44: пустой раздел не виден');
+}
 
 // проверка пакета
 {

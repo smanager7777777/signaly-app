@@ -784,9 +784,6 @@ button.co-o{cursor:pointer}
 .story-flash video{display:block;width:100%;aspect-ratio:1 / 1;object-fit:contain;background:#000}
 .story-flash-go[hidden]{display:none}
 /* П43 (К3-г (1); 06, 829; Т64-3, Т64-4 а): «РАДИО» в СВЗ — строка и экран радио телефона */
-.item.chan.chan-radio .ic{color:var(--accent)}
-.item.chan.chan-radio.off{filter:grayscale(1);opacity:.55}
-.item.chan.chan-radio.off .cn{color:var(--dim)}
 .rdo-static{display:block;height:12px;width:60%;border-radius:2px;background:repeating-linear-gradient(90deg,#555 0 2px,#999 2px 3px,#333 3px 5px,#777 5px 6px);background-size:23px 100%;animation:rdo-hiss .35s steps(4) infinite}
 @keyframes rdo-hiss{to{background-position:23px 0}}
 #radioview .view-bar .rdo-freq{margin-left:auto;color:var(--accent)}
@@ -814,3 +811,10 @@ button.co-o{cursor:pointer}
 .grp-make .grp-who.on{background:var(--text);color:#000;border-color:var(--text)}
 .grp-make p.warn{color:var(--warn)}
 .msg.made{align-self:center;border-style:dashed;font-size:12px;color:var(--dim)}
+/* П44 (06, 830): «РАДИО» — первой строкой ИНВ */
+#tab-menu .sec-radio.off{filter:grayscale(1);opacity:.55}
+#tab-menu .sec-radio.off .ml,#tab-menu .sec-radio.off .cn{color:var(--dim)}
+#tab-menu .sec-grid .sec-radio .lm{font-size:10px;letter-spacing:.05em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+#tab-menu .sec-grid .sec-radio .lm.rdo-static{width:64px}
+#tab-menu .sec-list .sec-radio .t{display:flex;flex-direction:column;min-width:0}
+#tab-menu .sec-list .sec-radio .lm{font-size:11px;color:var(--dim)}

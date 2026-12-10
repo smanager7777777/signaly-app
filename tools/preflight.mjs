@@ -1,4 +1,4 @@
-// СИГНАЛЫ — дешёвые проверки до любого прогона и перед пушем (П33; 14, ошибки Б4, Б17, Б21, В1, В7, В8, В15).
+// СИГНАЛЫ — дешёвые проверки до любого прогона и перед пушем (П33; 14, ошибки Б4, Б10 (П44, Ф-34 а), Б17, Б21, В1, В7, В8, В15).
 //   node tools/preflight.mjs           — ветка, node --check изменённых .js/.mjs, Java (если менялась), служебные пометки
 //                                        в строках интерфейса, событие `change` в редакторе, повторы id и классов
 //   node tools/preflight.mjs --push    — ещё: рабочая копия чистая, будущая голова main без [skip ci], нужные наборы прошли
@@ -131,6 +131,21 @@ for (const f of files.filter((f) => /^src\/.*\.css$/.test(f) && exists(f) && !ne
   for (const l of gone) for (const m of l.matchAll(/(^|[\s,}-])\.([\w-]+)\s*\{/g)) oldCls.delete(m[2]);
   for (const x of added(f)) for (const m of x.s.matchAll(/(^|[\s,}])\.([\w-]+)\s*\{/g))
     if (oldCls.has(m[2])) warn(`${f}:${x.line}: класс «.${m[2]}» уже описан — новое правило его переопределит (В15)`);
+}
+
+/* ---------- 7а. Гонка с кнопкой окна в проверках (Б10; Ф-34 а, П44) ----------
+   Кнопка окна P.dialog действует через 30 мс: клик по ней (#dlg … .btn / button) и следующей строкой — действие
+   (enter(, evaluate(, click(, goTab() без ожидания (waitFor, sleep, waitForFunction) — предупреждение. Смотрим только
+   добавленные строки изменённых проверок (новый файл — целиком). */
+for (const f of files.filter((f) => /^tests\/.*\.mjs$/.test(f) && exists(f))) {
+  const all = readFileSync(join(root, f), 'utf8').split('\n');
+  const lines = newFile(f) ? all.map((s, k) => ({ s, line: k + 1 })) : added(f);
+  for (const x of lines) {
+    if (!/#dlg[^'"`]*(\.btn|button)[^;]*\.click\(|#dlg[^'"`]*(\.btn|button)[\s\S]*\)\.click\(/.test(x.s) || /waitFor|sleep\(|waitForFunction/.test(x.s)) continue;
+    const nx = (all[x.line] || '').trim();
+    if (/\b(enter|goTab)\(|\.evaluate\(|\.click\(/.test(nx) && !/waitFor|sleep\(|waitForFunction/.test(nx))
+      warn(`${f}:${x.line}: клик по кнопке окна и сразу действие (строка ${x.line + 1}) — кнопка действует через 30 мс: ждать её результата (Б10, Ф-34)`);
+  }
 }
 
 /* ---------- 8. Перед пушем (Б17, Б21) ---------- */

@@ -1,4 +1,4 @@
-/* СИГНАЛЫ — «РАДИО» первой строкой СВЗ (П43, К3-г (1); 06, 829; П-128): урезанное радио телефона.
+/* СИГНАЛЫ — «РАДИО» первой строкой ИНВ (П44; 06, 830; было — первой строкой СВЗ, П43, К3-г (1); 06, 829; П-128): урезанное радио телефона.
    Ловит то же, что может поймать шкала радио терминала, — без захвата, реверса и SSTV. Пакет — game.radio (собирает Twine:
    виды с эфиром {name, level, noise, noiseVolume, noiseRanges, jamsMin, jamsMax, incoming}, передачи tx {id, name, file, gain,
    width, text, only}, помехи jams {id, view, …}; файлы — только mp3). Сеть — ключ состояния центра «radio» (пишет терминал):
@@ -24,18 +24,21 @@
   }
   P.radioLevel = function () { return net().level; };
 
-  /* ---------- строка в СВЗ (chat.js зовёт при каждой перерисовке списка) ---------- */
-  P.radioRow = function () {
+  /* ---------- строка «РАДИО» — первой в ИНВ (П44, 06, 830: из СВЗ перенесена в инвентарь; меняет Т44-2 в и 829 (1)) ----------
+     player.js зовёт при каждой перерисовке экрана разделов ИНВ; classic — вид разделов «классика» (строки-папки). */
+  P.radioHas = function () { return !!R(); };
+  var ICON = ['000000010', '000000100', '000001000', '111111111', '100000001', '101110101', '101110001', '100000101', '111111111'];
+  P.radioSec = function (classic, iconSvg) {
     if (!R()) return null;
-    var lv = net().level;
+    var n = net(), lv = n.level;
     var el = document.createElement('button');
-    el.className = 'item chan chan-radio' + (lv ? '' : ' off');
-    el.setAttribute('data-ch', 'radio');
-    el.innerHTML = '<span class="ic">⌁</span><span class="t"><span class="cn">РАДИО</span><span class="lm"></span></span>';
-    var lm = el.querySelector('.lm');
-    if (lv) lm.textContent = pendingText(net()) || 'ЭФИР';
-    else if (P.state.secLook === 'classic') lm.textContent = 'НЕТ СИГНАЛА';
-    else { lm.className = 'lm rdo-static'; lm.setAttribute('aria-label', 'НЕТ СИГНАЛА'); }   // Т64-4 а: в виде «иконки» — серая плашка с помехами
+    el.setAttribute('data-sec', 'radio');
+    el.className = 'sec sec-radio' + (classic ? ' item folder' : '') + (lv ? '' : ' off');
+    var sub = lv ? '<span class="lm"></span>' : classic ? '<span class="lm">НЕТ СИГНАЛА</span>'
+      : '<span class="lm rdo-static" aria-label="НЕТ СИГНАЛА"></span>';   // Т64-4 а: в виде «иконки» — серая плашка с помехами
+    el.innerHTML = classic ? '<span class="ic">⌁</span><span class="t"><span class="cn">РАДИО</span>' + sub + '</span>'
+      : '<span class="mi">' + iconSvg(ICON) + '</span><span class="ml">РАДИО</span>' + sub;
+    if (lv) el.querySelector('.lm').textContent = pendingText(n) || 'ЭФИР';
     el.addEventListener('click', function () {
       if (!net().level) { P.sound('err'); return; }
       openRadio();
@@ -196,7 +199,7 @@
     var mq = box.querySelector('.rdo-line');
     if (mq.textContent !== text) mq.textContent = text;
     var k = box.querySelector('.rdo-knob i');
-    k.style.transform = 'rotate(' + ((rd.f - LO) / TURN * 360) % 360 + 'deg)';
+    k.style.transform = 'rotate(' + ((rd.f - LO) / TURN * 360 + 180) % 360 + 'deg)';   // П44 (Т66-5 б): на краях (88,0 и 108,0) метка смотрит вниз
   }
   function openRadio() {
     stop();
@@ -232,8 +235,18 @@
     });
     ['pointerup', 'pointercancel'].forEach(function (k) { knob.addEventListener(k, function () { last = null; }); });
   })();
-  $('rdo-minus').addEventListener('click', function () { if (rd) { tune(rd.f - 1); P.sound('key'); } });
-  $('rdo-plus').addEventListener('click', function () { if (rd) { tune(rd.f + 1); P.sound('key'); } });
+  /* «−»/«+»: нажатие — 0,1 МГц; удержание — частота бежит, 10 шагов в секунду (П44, Т66-5 б); за край шкалы не уходит. */
+  [['rdo-minus', -1], ['rdo-plus', 1]].forEach(function (x) {
+    var b = $(x[0]), hold = null, ran = false;
+    function end() { if (hold) { clearTimeout(hold.t); clearInterval(hold.i); hold = null; } }
+    b.addEventListener('pointerdown', function () {
+      if (!rd) return;
+      end(); ran = false;
+      hold = { t: setTimeout(function () { hold.i = setInterval(function () { if (!rd) { end(); return; } ran = true; tune(rd.f + x[1]); }, 100); }, 400) };
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (k) { b.addEventListener(k, end); });
+    b.addEventListener('click', function () { end(); if (ran) { ran = false; return; } if (rd) { tune(rd.f + x[1]); P.sound('key'); } });
+  });
   $('rdo-power').addEventListener('click', function () { if (!rd) return; rd.on = !rd.on; ac(); mix(); draw(); P.sound('key'); });
   $('radioview-back').addEventListener('click', function () { P.closeTop(); });
   document.querySelector('#radioview .rdo-scale').insertAdjacentHTML('afterbegin', dial());
@@ -246,5 +259,5 @@
       text: rd ? $('radioview').querySelector('.rdo-line').textContent : '' };
   };
   P.radioTune = function (f10) { if (rd) tune(f10); };
-  Net.on('state', function (k) { if ((k === 'radio' || k === '*') && P.acc() && P.renderChat) P.renderChat(); });
+  Net.on('state', function (k) { if ((k === 'radio' || k === '*') && P.acc() && P.menuSync) P.menuSync(); });
 })();

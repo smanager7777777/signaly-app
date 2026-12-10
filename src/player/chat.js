@@ -180,8 +180,7 @@
     if (!box || !P.acc()) return;
     var m = P.mine();
     box.innerHTML = '<p class="tab-title">СВЯЗЬ</p>';
-    var rr = P.radioRow ? P.radioRow() : null;   // П43 (К3-г (1); Т44-2 в): «РАДИО» — первой строкой
-    if (rr) box.appendChild(rr);
+    // «РАДИО» — с П44 первой строкой ИНВ (06, 830), не СВЗ
     if (!Net.url) {
       var w = document.createElement('p');
       w.className = 'hint center-t';

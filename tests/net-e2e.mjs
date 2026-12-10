@@ -2,7 +2,7 @@
 // (три игрока и мастерский). Чаты, уведомления, авария, глава всем, ограниченные коды наперегонки, две подписи,
 // приборы, сбои, сломанная функция, голосование, отсчёт, правило по событию терминала, очередь без связи,
 // передача блока, искажённый текст, настройки 0000, заметки, камера-улика.
-// П43: «РАДИО» в СВЗ (ключ «radio» от терминала, шкала, ручка, громкости как у терминала), образец «Текста», свой чат.
+// П43/П44: «РАДИО» (с П44 — в ИНВ; ключ «radio» от терминала, шкала, ручка, громкости как у терминала), образец «Текста», свой чат.
 // node tests/net-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
 import { createRequire } from 'node:module';
 import { execFileSync, spawn } from 'node:child_process';
@@ -1013,14 +1013,16 @@ await pM.locator('.ctabs button', { hasText: 'ПЕРЕПИСКА' }).click();
 ok(await waitFor(async () => (await pM.locator('.clog .cl', { hasText: 'ЗАМЕТКА ТЕСТИРОВЩИКА' }).count()) === 1), 'П20: на пульте в «ПЕРЕПИСКЕ» — заметка тестировщика с текстом');
 ok(/Психолог Тест/.test(await pM.locator('.clog .cl', { hasText: 'ЗАМЕТКА ТЕСТИРОВЩИКА' }).textContent()), 'П20: в заметке — персонаж и сборка');
 
-console.log('«РАДИО» в СВЗ (П43, К3-г (1); 06, 829) и свой чат (К3-г (2))');
-// П43: строка «РАДИО» — первой в СВЗ; до ремонта (нет ключа «radio» от терминала) — серая, с помехами, не открывается
+console.log('«РАДИО» в ИНВ (П44; 06, 830; было в СВЗ — П43, 829) и свой чат (К3-г (2))');
+// П44: строка «РАДИО» — первой в ИНВ (из СВЗ убрана); до ремонта (нет ключа «radio» от терминала) — серая, с помехами, не открывается
 await closeDlg(pA);
 await goTab(pA, 'chat');
+ok(!(await pA.locator('#tab-chat .chan-radio, #tab-chat [data-ch=radio]').count()), 'П44 (06, 830): в СВЗ строки «РАДИО» больше нет');
+await pA.evaluate(() => window.sgPlayer.P.showMenu('inv'));
 const rStat = (p) => p.evaluate(() => window.sgPlayer.P.radioStat());
-ok(await pA.evaluate(() => { const f = document.querySelector('#tab-chat .item'); return !!f && f.matches('.chan-radio.off') && !!f.querySelector('.rdo-static'); }),
-  'П43 (Т64-4 а): «РАДИО» первой строкой СВЗ — до ремонта серая, вместо надписи — плашка с помехами');
-await pA.locator('#tab-chat .chan-radio').click();
+ok(await pA.evaluate(() => { const f = document.querySelector('#tab-menu .sec'); return !!f && f.matches('.sec-radio.off') && !!f.querySelector('.rdo-static'); }),
+  'П44 (Т64-4 а): «РАДИО» первой строкой ИНВ — до ремонта серая, вместо надписи — плашка с помехами');
+await pA.locator('#tab-menu .sec-radio').click();
 await sleep(200);
 ok(!(await pA.locator('#radioview.on').count()) && (await rStat(pA)).level === 0, 'П43: до ремонта радио не открывается');
 const rterm = new WebSocket('ws://127.0.0.1:' + PORT);
@@ -1029,11 +1031,11 @@ rterm.send(JSON.stringify({ t: 'hello', role: 'terminal', dev: 'T3', name: 'Те
 await sleep(200);
 const radioOn = { level: 1, view: 'Эфир', tx: ['Радио/Мелодия', 'Радио/Маяк', 'Радио/Нет файла'], jams: ['jam:Эфир/Треск'] };
 rterm.send(JSON.stringify({ t: 'set', key: 'radio', value: radioOn }));
-ok(await waitFor(async () => (await pA.locator('#tab-chat .chan-radio:not(.off)').count()) === 1 && (await pA.locator('#tab-chat .chan-radio .lm').textContent()) === '◉ СИГНАЛ МАЯКА'),
+ok(await waitFor(async () => (await pA.locator('#tab-menu .sec-radio:not(.off)').count()) === 1 && (await pA.locator('#tab-menu .sec-radio .lm').textContent()) === '◉ СИГНАЛ МАЯКА'),
   'П43: терминал прислал «radio» (уровень 1) — строка ожила, сообщение строки — своё у передачи');
 ok(await waitFor(async () => (await pB.evaluate(() => window.sgPlayer.P.radioLevel())) === 1), 'П43: уровень ремонта — у всех телефонов');
 await pA.screenshot({ path: `${shots}/net-11-radio-row.png` });
-await pA.locator('#tab-chat .chan-radio').click();
+await pA.locator('#tab-menu .sec-radio').click();
 await pA.locator('#radioview.on').waitFor();
 let rs = await rStat(pA);
 ok(rs.open && !rs.on && rs.text === 'ВЫКЛЮЧЕНО' && rs.pts.filter((x) => x.kind === 'tx').map((x) => x.id).sort().join(',') === 'Радио/Маяк,Радио/Мелодия' &&
@@ -1077,6 +1079,32 @@ await pA.mouse.up();
 ok((await rStat(pA)).f === 985, 'П43 (Т64-3): ручка повёрнута на 100° по часовой — 98,0 → 98,5 МГц: ' + (await rStat(pA)).f);
 await pA.locator('#rdo-plus').click(); await pA.locator('#rdo-plus').click(); await pA.locator('#rdo-minus').click();
 ok((await rStat(pA)).f === 986 && (await pA.locator('#radioview .rdo-freq').textContent()) === '98.6 МГц', 'П43: «+» дважды и «−» — 98,6 МГц');
+// П44 (Т66-5 б): ручка — вместе с частотой; на краях метка вниз (180°), за край не крутится; удержание «+»/«−» — частота бежит
+const kAng = () => pA.evaluate(() => { const m = /rotate\(([-\d.]+)deg\)/.exec(document.querySelector('#radioview .rdo-knob i').style.transform); return m ? Math.round(+m[1]) : null; });
+const kWant = (f) => Math.round(((f - 880) / 20 * 360 + 180) % 360);
+ok(await kAng() === kWant(986), 'П44: кнопками — ручка повёрнута вместе с частотой: ' + (await kAng()));
+await pA.evaluate(() => window.sgPlayer.P.radioTune(880));
+ok(await kAng() === 180, 'П44 (Т66-5 б): 88,0 МГц — метка ручки смотрит вниз');
+await pA.locator('#rdo-minus').click();
+ok((await rStat(pA)).f === 880 && await kAng() === 180, 'П44: за 88,0 «−» не уводит, ручка не крутится');
+await pA.evaluate(() => window.sgPlayer.P.radioTune(1080));
+ok(await kAng() === 180, 'П44 (Т66-5 б): 108,0 МГц — метка тоже вниз (на всю шкалу — 10 оборотов)');
+await pA.evaluate(() => window.sgPlayer.P.radioTune(960));
+const pb = await pA.locator('#rdo-plus').boundingBox();
+await pA.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); await pA.mouse.down();
+ok(await waitFor(async () => (await rStat(pA)).f >= 966, 4000), 'П44 (Т66-5 б): удержание «+» — частота бежит: ' + (await rStat(pA)).f);
+await pA.mouse.up();
+const fH = (await rStat(pA)).f;
+await sleep(400);
+ok((await rStat(pA)).f === fH && await kAng() === kWant(fH), 'П44: отпустил — частота стоит, ручка — вместе с ней: ' + fH);
+await pA.evaluate(() => window.sgPlayer.P.radioTune(883));
+const mb = await pA.locator('#rdo-minus').boundingBox();
+await pA.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2); await pA.mouse.down();
+ok(await waitFor(async () => (await rStat(pA)).f === 880, 4000), 'П44: удержание «−» у края — до 88,0');
+await sleep(400);
+await pA.mouse.up();
+ok((await rStat(pA)).f === 880 && await kAng() === 180, 'П44: удержание за край не уводит');
+await pA.evaluate(() => window.sgPlayer.P.radioTune(986));
 await pA.screenshot({ path: `${shots}/net-11-radio-on.png` });
 // терминал поймал «Мелодию» — из пула ушла: на телефоне точка пропала (829 (3))
 rterm.send(JSON.stringify({ t: 'set', key: 'radio', value: { level: 1, view: 'Эфир', tx: ['Радио/Маяк'], jams: ['jam:Эфир/Треск'] } }));
@@ -1087,7 +1115,7 @@ ok(await waitFor(async () => (await rStat(pA)).pts.some((x) => x.id === 'Рад�
 await pA.locator('#radioview-back').click();
 rs = await rStat(pA);
 ok(!rs.open && await pA.evaluate(() => window.sgPlayer.P.mine().radioF) === 986, 'П43 (Т64-У1): закрыл — радио замолкло, частота запомнена');
-await pA.locator('#tab-chat .chan-radio').click();
+await pA.locator('#tab-menu .sec-radio').click();
 await pA.locator('#radioview.on').waitFor();
 rs = await rStat(pA);
 ok(rs.open && rs.f === 986 && !rs.on, 'П43: вошёл снова — та же частота, радио выключено, точки расставлены заново');
