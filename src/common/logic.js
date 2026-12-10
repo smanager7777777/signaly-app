@@ -77,7 +77,10 @@
      приложение не играет и в «Проверке» не проверяет — их раздаёт главам кнопка Twine «Раздать главам» (twine2/10). */
   var DEFAULT_STORY = { remind1: 10, remind1Text: 'У вас непрочитанный файл', remind2: 20, remind2Text: 'Откройте непрочитанный файл',
     remind2Mp3: '', remind2More: [], remind2Pick: 'seq', remindEvery: 15, remindEveryText: '',
-    remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10 };   // П33 (06, 592): тишина ≤ quietMin мин на файл
+    remindTitle: 'НАПОМИНАНИЕ', videoFolder: 'Видео', readLabel: 'ПРОЧТЕНО', quietMin: 10,   // П33 (06, 592): тишина ≤ quietMin мин на файл
+    // П45 (06, 675, 795): «РАСКРЫТИЕ» — сюжетный файл можно опубликовать через revealMin мин после «Прочтено»; когда это впервые
+    // стало можно — одно уведомление revealTitle / revealHint (пусто — без подсказки)
+    revealMin: 15, revealTitle: 'СИСТЕМА', revealHint: 'Файлы можно опубликовать: Настройки → Раскрытие.' };
   /* П34 (06, 645): все записи голосового напоминания по порядку (без пустых и повторов); и у настроек без normalize (Twine, проверки). */
   function storyVoices(s) {
     var out = [];
@@ -251,11 +254,15 @@
       b.readDelay = numOr(b.readDelay, 15, 0, 3600);   // П34 (06, 644): по умолчанию 15 с (было 60)
       b.readActions = Array.isArray(b.readActions) ? b.readActions : [];
       b.mOf = typeof b.mOf === 'string' ? b.mOf : '';
+      // П45 (Т67-3 а, Т67-4 б): «объявление цикла» — в НОВОСТЯХ первым, видно только последнее; «редакция того же» — id прежней новости
+      b.cycle = !!b.cycle;
+      b.revOf = typeof b.revOf === 'string' ? b.revOf.trim() : '';
     });
     g.story = Object.assign(clone(DEFAULT_STORY), g.story && typeof g.story === 'object' ? g.story : {});
     g.story.remind1 = numOr(g.story.remind1, 10, 0, 1440);
     g.story.remind2 = numOr(g.story.remind2, 20, 0, 1440);
     g.story.quietMin = numOr(g.story.quietMin, 10, 0, 120);
+    g.story.revealMin = numOr(g.story.revealMin, 15, 0, 1440);   // П45 (06, 675)
     g.story.remindEvery = numOr(g.story.remindEvery, 15, 0, 1440);   // П34 (06, 645)
     g.story.remind2More = storyVoices({ remind2More: g.story.remind2More }).filter(function (f) { return f !== String(g.story.remind2Mp3 || '').trim(); });
     g.story.remind2Pick = g.story.remind2Pick === 'random' ? 'random' : 'seq';
@@ -531,9 +538,11 @@
     n.leaveChapter = !!n.leaveChapter;                          // … в конце главы (первое сработавшее; без настроек — вытесняется новыми, Т21-7 А)
     n.save = n.save !== false;                                  // открытое — в «Данных» (Т21-8 А); галочка «не сохранять» — save: false
     n.folder = typeof n.folder === 'string' ? n.folder : '';    // своя папка ('' — «События»)
+    n.cycle = !!n.cycle;                                        // П45 (Т67-3 а): «объявление цикла» — в НОВОСТЯХ первым, прежнее скрывается
+    n.revOf = typeof n.revOf === 'string' ? n.revOf.trim() : '';   // П45 (Т67-4 б): «редакция того же» — id прежней новости (блока или события)
     return n;
   }
-  var EVENT_KEYS = ['img', 'video', 'mp3', 'playNow', 'ticker', 'open', 'repeat', 'leaveMin', 'leaveOpen', 'leaveChapter', 'save', 'folder'];
+  var EVENT_KEYS = ['img', 'video', 'mp3', 'playNow', 'ticker', 'open', 'repeat', 'leaveMin', 'leaveOpen', 'leaveChapter', 'save', 'folder', 'cycle', 'revOf'];
 
   /* Папки: раздел блока — путь через «/», например «Процедуры/Медицина». */
   function folderPath(section) {
@@ -649,6 +658,7 @@
      (game.story.videoFolder, по умолчанию «Видео»). Внутри раздела — подпапки как в ФАЙЛАХ («Агитация/Реклама»,
      «Агитация/Агитплакаты»). В ФАЙЛАХ эти папки не показываются. */
   function docSecOf(game, b) {
+    if (b && b.cycle) return 'news';   // П45 (Т67-3 а): «объявление цикла» — всегда в НОВОСТЯХ, где бы ни лежало
     var top = String(folderPath(b && b.section)[0] || '').toLowerCase();
     if (!top) return '';
     var vf = String((game && game.story && game.story.videoFolder) || 'Видео').toLowerCase();
@@ -1906,6 +1916,7 @@
     (hh.chapters || []).forEach(function (c) { [c.title, c.sub, c.infoTitle].forEach(function (t) { varsIn(t, 'Шапка главы ' + c.chapter); }); });
     (hh.info || []).forEach(function (s) { varsIn((s.title || '') + ' ' + (s.text || ''), 'Шапка, раздел «' + (s.title || '?') + '»'); });
     game.notices.forEach(function (n) { varsIn((n.title || '') + ' ' + (n.text || ''), 'Уведомление «' + (n.name || n.title || '?') + '»'); });
+    game.notices.forEach(function (n) { if (n.revOf && (n.revOf === n.id || (!byId(game.blocks, n.revOf) && !byId(game.notices, n.revOf)))) err('Уведомление «' + (n.name || n.title || '?') + '»: «редакция того же» — нет блока или события ' + n.revOf); });
     game.blocks.forEach(function (b) {
       var name = b.title || '(без названия)';
       if (!b.title) warn('Блок без названия');
@@ -1916,6 +1927,8 @@
       if (b.mOf && !mp) err('Файл «' + name + '»: пары для «М» нет (блок удалён)');
       [['audio', 'запись'], ['flash', 'вспышка (видео)']].forEach(function (f) { if (b[f[0]] && files && !files[b[f[0]]]) err('Файл «' + name + '», ' + f[1] + ': нет файла ' + b[f[0]]); });
       if (b.story && b.share) warn('Сюжетный файл «' + name + '»: передать по QR нельзя — «Передавать» не действует');
+      // П45 (Т67-4 б): «редакция того же» — ссылка на блок или событие; на себя — нельзя
+      if (b.revOf && (b.revOf === b.id || (!byId(game.blocks, b.revOf) && !byId(game.notices || [], b.revOf)))) err('Блок «' + name + '»: «редакция того же» — нет блока или события ' + b.revOf);
       if ((b.audio || b.flash || (b.readActions || []).length) && !b.story) warn('Блок «' + name + '»: запись, вспышка и «после прочтения» работают только у сюжетного файла');
       (b.readActions || []).forEach(function (a) { if (a.type === 'open') (a.blocks || []).forEach(function (id) { if (!byId(game.blocks, id)) err('Файл «' + name + '», после «Прочтено»: открывает удалённый блок'); }); });
     });

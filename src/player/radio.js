@@ -15,8 +15,19 @@
 
   function R() { var r = P.game && P.game.radio; return r && Array.isArray(r.views) && r.views.length ? r : null; }
   /* Что пришло от терминала: уровень ремонта, вид, пул передач и помех (только те, что есть в пакете). */
+  /* П45 (слово автора в задании П45: «тестировать трудно, когда терминала нет и при себе только телефон»): у тестировщика (аккаунт
+     с отметкой tester — Психолог тестового пакета) радио открыто и без терминала — пока терминал не прислал уровень ремонта:
+     старший вид пакета, весь пул передач и помехи этого вида (условий пула телефон не знает — их считает терминал).
+     Прислал — как у всех. */
+  function testerNet(r) {
+    var view = r.views.reduce(function (a, b) { return (+b.level || 0) >= (+a.level || 0) ? b : a; });
+    function has(t) { return t.file && P.mediaUrl(t.file); }
+    return { level: Math.max(1, Math.floor(+view.level || r.views.length)), view: view, tx: (r.tx || []).filter(has),
+      jams: (r.jams || []).filter(function (j) { return (!j.view || j.view === view.name) && has(j); }), tester: true };
+  }
   function net() {
     var r = R(), v = Net.state && Net.state.radio;
+    if (r && (!v || typeof v !== 'object' || !(+v.level >= 1)) && P.acc() && P.acc().tester) return testerNet(r);
     if (!r || !v || typeof v !== 'object' || !(+v.level >= 1)) return { level: 0, view: null, tx: [], jams: [] };
     var view = r.views.filter(function (x) { return x.name === v.view; })[0] || r.views[Math.min(r.views.length, Math.floor(+v.level)) - 1] || null;
     function pick(list, ids) { ids = Array.isArray(ids) ? ids : []; return (list || []).filter(function (t) { return ids.indexOf(t.id) >= 0 && t.file && P.mediaUrl(t.file); }); }
@@ -254,7 +265,7 @@
   /* Состояние — для проверок. */
   P.radioStat = function () {
     var n = net();
-    return { level: n.level, view: n.view ? n.view.name : '', open: !!rd, on: !!(rd && rd.on), f: rd ? rd.f : 0, exact: rd ? rd.exact : '',
+    return { level: n.level, view: n.view ? n.view.name : '', tester: !!n.tester, txN: n.tx.length, jamN: n.jams.length, open: !!rd, on: !!(rd && rd.on), f: rd ? rd.f : 0, exact: rd ? rd.exact : '',
       pts: rd ? rd.pts.map(function (p) { return { id: p.id, kind: p.kind, c: p.c, w: p.w }; }) : [], vols: rd ? rd.vols : {}, noise: rd ? rd.noiseVol : 0,
       text: rd ? $('radioview').querySelector('.rdo-line').textContent : '' };
   };

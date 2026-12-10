@@ -156,6 +156,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .empty{color:var(--dim);text-align:center;margin-top:40px}
 .item.folder .ic{color:var(--text)}
 .item.folder .cnt{font-size:12px;color:var(--dim)}
+/* П45: объявление цикла — первым в НОВОСТЯХ (Т67-3 а); «РАСКРЫТИЕ» — список своих файлов с отметкой «ПУБЛИЧНЫЙ / НЕТ» (06, 675) */
+.item.cycle{border-color:var(--dim-40)}
+.reveal-warn{color:var(--accent);margin:0 0 10px}
+.item.reveal-item .pub{font-size:11px;letter-spacing:.1em;color:var(--dim);flex:none}
+.item.reveal-item.on .pub{color:var(--bg);background:var(--accent);padding:2px 5px}
 .crumbs{display:flex;align-items:center;gap:8px;margin:-4px 0 10px;padding-bottom:8px;border-bottom:1px dashed var(--dim)}
 .crumbs .up{font-size:26px;line-height:1;padding:2px 12px 6px;border:1px solid var(--dim);color:var(--accent)}
 .crumbs .path{flex:1;min-width:0;font-size:12px;letter-spacing:.12em;color:var(--dim);line-height:1.8}

@@ -52,13 +52,17 @@
   };
 
   /* ---------- архив событий (Т21-8 А): открытые — в «Данных», папка «События» или своя; «не сохранять» — нет ---------- */
-  function archive(b) {
+  /* П45 (Т67-3 а, Т67-4 б): в архиве — и id события (ev), «объявление цикла» (cycle), «редакция того же» (revOf);
+     seen — сразу прочитанным (реклама, показанная в строке, — Т67-5 а). */
+  function archive(b, seen) {
     if (!P.acc() || b.save === false) return;
     var m = P.mine();
     m.events = m.events || [];
     var id = 'ev-' + (b.ev || '') + '-' + (b.title || '').slice(0, 20) + '-' + (b.text || '').length;
     if (m.events.some(function (x) { return x.id === id; })) return;
-    m.events.push({ id: id, at: Date.now(), title: P.fillVars(b.title || 'СОБЫТИЕ'), text: P.fillVars(b.text || ''), img: b.img || '', video: b.video || '', mp3: b.mp3 || '', folder: b.folder || '' });
+    m.events.push({ id: id, at: Date.now(), title: P.fillVars(b.title || 'СОБЫТИЕ'), text: P.fillVars(b.text || ''), img: b.img || '', video: b.video || '', mp3: b.mp3 || '', folder: b.folder || '',
+      ev: b.ev || '', cycle: !!b.cycle, revOf: b.revOf || '' });
+    if (seen && m.seen.indexOf(id) < 0) m.seen.push(id);
     if (m.events.length > 200) m.events.shift();
     P.save();
     P.renderData();
@@ -66,7 +70,7 @@
   P.evBlocks = function () {
     if (!P.acc()) return [];
     return (P.mine().events || []).map(function (e) {
-      return { id: e.id, title: e.title, section: e.folder || 'События', items: items(e), who: [], chapter: 1, event: true };
+      return { id: e.id, title: e.title, section: e.folder || 'События', items: items(e), who: [], chapter: 1, event: true, at: e.at, ev: e.ev || '', cycle: !!e.cycle, revOf: e.revOf || '' };
     });
   };
 
@@ -103,6 +107,13 @@
   };
   P.tickerRefresh = function () { next(cur < 0 ? 0 : cur); };
   P.tickerList = function () { return list.map(function (x) { return { title: x.b.title, text: x.b.text, ev: x.b.ev || '', left: x.left }; }); };
+  /* П45 (Т67-5 а): реклама, показанная в строке хотя бы раз, — в ДОК, «АГИТАЦИЯ / Реклама» (своя папка внутри «Агитации» —
+     как есть), уже прочитанной; «не сохранять» у рекламы не действует. */
+  var AD_FOLDER = 'Агитация/Реклама';
+  function adSeen(b) {
+    var top = String(SG.folderPath(b.folder)[0] || '').toLowerCase();
+    archive(Object.assign({}, b, { save: true, folder: top === 'агитация' ? b.folder : AD_FOLDER }), true);
+  }
   function next(i) {
     var box = $('ticker');
     cancelAnimationFrame(anim);
@@ -115,6 +126,7 @@
     runEl = box.querySelector('.tk-run');
     runEl.textContent = P.fillVars([it.b.title, it.b.text].filter(Boolean).join(' · ').replace(/\s*\n+\s*/g, ' · '));
     runEl.dataset.ev = it.b.ev || '';
+    if (it.b.ad) adSeen(it.b);
     var w = box.clientWidth || 360, tw = runEl.scrollWidth || 200, x = w, t0 = 0;
     function step(t) {
       if (!t0) t0 = t;
@@ -157,6 +169,7 @@
           SG.EVENT_KEYS.forEach(function (k) { b[k] = n[k]; });
           b.ticker = true;
           b.playNow = false;
+          b.ad = true;   // П45 (Т67-5 а)
           tickAdd(b, null);
         }
       }

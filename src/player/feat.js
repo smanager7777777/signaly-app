@@ -339,7 +339,7 @@
      Окно — по образцу «Первого входа» (Т44-2 в — П-115): название — краткое описание — выбор. Код — один у всех (0000), во всех
      главах (06, 791; свои коды и «до главы N» П39 не действуют). Ниже — «Функции» (доступные персонажу пароли и
      голосовые команды — коды с названием funcTitle, 06, 178) и «Программы»: ПЕРЕХВАТ и ВЗЛОМ открываются отсюда временной
-     вкладкой (Т56-6 б; в ИНВ их нет), дальше — действия других модулей (P.settingsMore: «Проверка линии»). */
+     вкладкой (Т56-6 б; в ИНВ их нет), «РАСКРЫТИЕ» (П45; story.js), дальше — действия других модулей (P.settingsMore: «Проверка линии»). */
   function setRow(box, key, name, why, opts, cur, fn) {
     var row = document.createElement('div');
     row.className = 'perm set';
@@ -431,6 +431,7 @@
     // «Программы» — ПЕРЕХВАТ и ВЗЛОМ временной вкладкой; действия модулей
     var acts = ['spy', 'hack'].filter(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b && !b.hidden; })
       .map(function (t) { return { act: t, label: document.querySelector('#tabs button[data-tab=' + t + ']').textContent, fn: function () { P.openProg(t); } }; })
+      .concat(P.acc() && P.revealOpen ? [{ act: 'reveal', label: 'РАСКРЫТИЕ', fn: P.revealOpen }] : [])   // П45 (Т67-9 а; 06, 675): у всех
       .concat((P.settingsMore ? P.settingsMore() : []).map(function (b, i) { return { act: 'more' + i, label: b.label, fn: b.fn }; }));
     if (acts.length) setHead(box, 'ПРОГРАММЫ');
     acts.forEach(function (a) {

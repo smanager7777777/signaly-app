@@ -59,7 +59,7 @@
     var id = state.account;
     if (!state.byAccount[id]) state.byAccount[id] = { unlocked: [], seen: [] };
     var m = state.byAccount[id];
-    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
+    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
     ['apps', 'chat', 'notes', 'photos', 'received'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
     packNotes(m);
     return m;
@@ -324,6 +324,7 @@
   function itemButton(b, isNew) {
     var el = document.createElement('button');
     el.className = 'item' + (b.story ? ' story' : '') + (SG.mPair(game, b) ? ' mfile' : '');   // П37: «М» — другим оттенком (Т54-22 а)
+    el.dataset.id = b.id;
     // П32 (06, 172; П31): сюжетный файл до «Прочтено» — точка «новое» цвета персонажа
     el.innerHTML = '<span class="ic">' + blockIcon(b) + '</span><span class="t">' + SG.esc(b.title || '—') + '</span>' +
       (isNew ? (b.story ? '<span class="dot"></span>' : '<span class="new">НОВОЕ</span>') : '');
@@ -344,9 +345,28 @@
      когда в нём что-то есть; в ФАЙЛАХ этих папок нет. Внутри — подпапки (своя строка пути в разделе). */
   var DOCSECS = ['news', 'agit', 'video'];
   var secFolder = { news: [], agit: [], video: [] };
-  function secList(t, list) { return (list || dataList()).filter(function (b) { return SG.docSecOf(game, b) === t; }); }
+  /* П45 (Т67-4 б): видна только последняя редакция — блок или событие, на которое ссылается чужое revOf («редакция того же»), скрыто;
+     Т67-3 а: «объявление цикла» (cycle) — в НОВОСТЯХ только последнее пришедшее (время события или первого появления блока — docAt). */
+  function arrived(b) { return +b.at || +((acc() ? mine().docAt : null) || {})[b.id] || 0; }
+  function secList(t, list) {
+    list = list || dataList();
+    var gone = {};
+    list.forEach(function (b) { if (b.revOf) gone[b.revOf] = 1; });
+    var all = list.filter(function (b) { return SG.docSecOf(game, b) === t && !gone[b.id] && !(b.ev && gone[b.ev]); });
+    var cyc = all.filter(function (b) { return b.cycle; });
+    if (cyc.length > 1) {
+      var last = cyc.reduce(function (a, b) { return arrived(b) >= arrived(a) ? b : a; });
+      all = all.filter(function (b) { return !b.cycle || b === last; });
+    }
+    return all;
+  }
   function docSecSync(list) {
     var changed = false;
+    if (acc()) {   // П45: когда блок впервые появился в разделе ДОК (порядок прихода — для «объявления цикла»)
+      var at = mine().docAt, now = Date.now(), stamp = false;
+      list.forEach(function (b) { if (!b.at && !at[b.id] && SG.docSecOf(game, b)) { at[b.id] = now; stamp = true; } });
+      if (stamp) saveSoon();
+    }
     DOCSECS.forEach(function (t) {
       var b = document.querySelector('#tabs button[data-tab=' + t + ']'), h = !secList(t, list).length;
       if (b && b.hidden !== h) { b.hidden = h; changed = true; }
@@ -360,6 +380,8 @@
     box.innerHTML = '';
     if (!all.length) { emptyP(box, 'ПУСТО'); return; }
     var f = secFolder[t];
+    var cy = all.filter(function (b) { return b.cycle; })[0];   // П45 (Т67-3 а): объявление цикла — первым, вне папок
+    if (cy) all = all.filter(function (b) { return b !== cy; });
     // папка верхнего уровня — без учёта регистра («Агитация» и «агитация» — один раздел): уровень строим по пути без неё
     function level(path) {
       var out = [], by = {};
@@ -374,6 +396,7 @@
       return out;
     }
     while (f.length && !level(f).length) f.pop();
+    if (cy && !f.length) { var ce = itemButton(cy, isNewB(cy)); ce.classList.add('cycle'); box.appendChild(ce); }
     if (f.length) {
       var crumbs = document.createElement('div');
       crumbs.className = 'crumbs';
@@ -403,6 +426,9 @@
   P.docSecStat = function () {
     var l = dataList(), o = {};
     DOCSECS.forEach(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); o[t] = { shown: !!b && !b.hidden, ids: secList(t, l).map(function (x) { return x.id; }) }; });
+    // П45: что на экране открытого раздела — по порядку (data-id кнопок; объявление цикла — первым)
+    var cur = DOCSECS.indexOf(P.tabName) >= 0 ? $('tab-' + P.tabName) : null;
+    o.screen = cur ? [].map.call(cur.querySelectorAll('button.item'), function (x) { return x.dataset.id || ('folder:' + x.querySelector('.t').textContent); }) : [];
     return o;
   };
   function renderData() {

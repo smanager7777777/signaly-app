@@ -447,11 +447,11 @@ await pT.evaluate(() => window.sgPlayer.P.setTab('data'));
     const order = [...document.querySelectorAll('#tabs button')].filter((b) => P.groupOf(b.dataset.tab) === 'dok').map((b) => b.dataset.tab).join(',');
     G.blocks = G.blocks.filter((b) => !/^(tnw1|tag1|tag2)$/.test(b.id)); P.setTab('data'); P.renderData();
     return { st, inFiles, ag, inner, nw, order, after: P.docSecStat() }; });
-  ok(r.st.news.shown && r.st.agit.shown && r.st.news.ids.join() === 'tnw1' && r.st.agit.ids.sort().join() === 'tag1,tag2', 'П44: разделы НОВОСТИ и АГИТАЦИЯ видны, в них — свои блоки: ' + JSON.stringify(r.st));
+  ok(r.st.news.shown && r.st.agit.shown && r.st.news.ids.join() === 'tnw1' && r.st.agit.ids.filter((x) => !/^ev-/.test(x)).sort().join() === 'tag1,tag2', 'П44: разделы НОВОСТИ и АГИТАЦИЯ видны, в них — свои блоки: ' + JSON.stringify(r.st));
   ok(!/Сводка цикла|Плакат реактора|Объявление шлюза/.test(r.inFiles) && !/Новости|Агитация/.test(r.inFiles), 'П44: в ФАЙЛАХ этих папок нет');
   ok(r.ag === 'Агитплакаты,Реклама' && /Объявление шлюза/.test(r.inner) && /Сводка цикла/.test(r.nw), 'П44: АГИТАЦИЯ — подпапки «Агитплакаты», «Реклама»; НОВОСТИ — блок: ' + r.ag);
   ok(/^data,notes,news,agit,video$|^data,news,agit,video$|^notes,data,news,agit,video$/.test(r.order.replace(/,?(spy|hack)/g, '')), 'П44: порядок разделов ДОК — ФАЙЛЫ, ЗАМЕТКИ, НОВОСТИ, АГИТАЦИЯ, ВИДЕО: ' + r.order);
-  ok(!r.after.news.shown && !r.after.agit.shown, 'П44: пустой раздел не виден');
+  ok(!r.after.news.shown && (r.after.agit.shown === r.after.agit.ids.length > 0) && r.after.agit.ids.every((x) => /^ev-/.test(x)), 'П44: пустой раздел не виден (в АГИТАЦИИ может остаться реклама из строки — Т67-5 а)');
 }
 
 // проверка пакета
@@ -506,6 +506,137 @@ console.log('П41: громкие и тихие звуки (Т61-3 в; 06, 828)'
     return out; });
   ok(r.norm === 'note:true:,lose:-:,ok:false:q,err:-:' && r.loud === 'true,true,false,false', 'Т61-3 в: SG.normalize хранит loud (да / нет / нет поля) и quiet; без поля громкий только «мини-игра: провал»: ' + r.norm + ' | ' + r.loud);
   ok(r.ls === 'loud:file,ev.mp3,win.mp3,loud:ok,ok' && r.chs === 'q,n', 'Т61-3 в, 828: свой «провал» — громко из динамика, «шёпот» — на «Тихом», loud: false — обычный; «Короткий сигнал» с loud — громкий: ' + r.ls + ' | ' + r.chs);
+}
+
+// П45 (Т67-3 а, Т67-4 б, Т67-5 а): объявление цикла — первым в НОВОСТЯХ, только последнее; только последняя редакция; реклама из строки — в АГИТАЦИЮ
+console.log('П45: доделки разделов ДОК (Т67-3, Т67-4, Т67-5)');
+await closeDlg(pT);
+{
+  const r = await pT.evaluate(() => { const G = window.sgPlayer.game(), SG = window.SG, P = window.sgPlayer.P, m = P.mine();
+    const base = G.blocks.find((b) => !b.story && !b.hidden && (b.who || []).length === 0 && (b.chapter || 1) === 1);
+    const mk = (id, title, section, o) => Object.assign(JSON.parse(JSON.stringify(base)), { id, title, section, cycle: false, revOf: '' }, o || {});
+    G.blocks.push(mk('tcy1', 'Цикл 1000', 'Новости', { cycle: true }), mk('tcy2', 'Цикл 3000', 'Документы', { cycle: true }),
+      mk('trv1', 'Сводка А', 'Новости'), mk('trv2', 'Сводка Б', 'Новости/Архив', { revOf: 'trv1' }), mk('trv3', 'Сводка В', 'Новости', { revOf: 'trv2' }),
+      mk('tnw9', 'Сводка шлюза', 'Новости'));
+    m.events = (m.events || []).concat([{ id: 'ev-tq', at: Date.now() - 5000, title: 'Сводка реактора', text: 'старая', folder: 'Новости', ev: 'nQ' },
+      { id: 'ev-tq2', at: Date.now() - 4000, title: 'Сводка реактора 2', text: 'новая', folder: 'Новости', ev: 'nQ2', revOf: 'nQ' }]);
+    m.docAt.tcy1 = Date.now() - 60000; m.docAt.tcy2 = Date.now() - 1000;
+    P.setTab('news'); P.renderData();
+    const st = P.docSecStat();
+    m.docAt.tcy1 = Date.now(); P.renderData();
+    const st2 = P.docSecStat();
+    const inFiles = [...document.querySelectorAll('#tab-data .item')].map((e) => e.textContent).join('|');
+    G.blocks = G.blocks.filter((b) => !/^(tcy1|tcy2|trv1|trv2|trv3|tnw9)$/.test(b.id)); m.events = m.events.filter((e) => !/^ev-tq/.test(e.id));
+    P.setTab('data'); P.renderData();
+    return { st, st2, inFiles, after: P.docSecStat() }; });
+  ok(r.st.news.ids.sort().join() === 'ev-tq2,tcy2,tnw9,trv3', 'Т67-4 б, Т67-3 а: в НОВОСТЯХ — последняя редакция (блоки цепочкой, событие по ev) и последнее объявление цикла: ' + r.st.news.ids.join());
+  ok(r.st.screen[0] === 'tcy2' && r.st.screen.filter((x) => x === 'tcy2').length === 1 && !r.st.screen.includes('folder:Архив'), 'Т67-3 а: объявление цикла — первым (из любой папки); папка со скрытой редакцией не видна: ' + r.st.screen.join());
+  ok(r.st2.screen[0] === 'tcy1' && !r.st2.news.ids.includes('tcy2'), 'Т67-3 а: пришло новее — видно только оно: ' + r.st2.screen.join());
+  ok(!/Цикл 3000/.test(r.inFiles), 'Т67-3 а: объявление цикла не в ФАЙЛАХ');
+  ok(!r.after.news.shown, 'П45: убрали — раздел пуст и не виден');
+}
+{
+  const r = await pT.evaluate(async () => { const P = window.sgPlayer.P, m = P.mine(), sl = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const n0 = (m.events || []).length;
+    P.untick();   // строка свободна: своё — сразу на экран
+    P.event({ title: 'Реклама теста', text: 'купите реактор', ticker: true, ad: true, ev: 'adT1', save: false });
+    for (let i = 0; i < 30 && !(m.events || []).some((e) => e.ev === 'adT1'); i++) await sl(100);
+    P.untick();
+    P.event({ title: 'Своя реклама', text: 'шлюз', ticker: true, ad: true, ev: 'adT2', folder: 'агитация/Плакаты' });
+    for (let i = 0; i < 30 && !(m.events || []).some((e) => e.ev === 'adT2'); i++) await sl(100);
+    P.untick();
+    P.event({ title: 'Не реклама', text: 'событие строки', ticker: true, ev: 'evT3' });
+    await sl(300);
+    const ev = (m.events || []).filter((e) => /^adT|^evT/.test(e.ev));
+    const out = { n: ev.map((e) => e.ev + ':' + e.folder + ':' + (m.seen.includes(e.id) ? 'seen' : 'new')).sort().join(','), st: P.docSecStat().agit.ids.filter((x) => /^ev-adT/.test(x)).length };
+    P.untick(); m.events = m.events.filter((e) => !/^adT|^evT/.test(e.ev)); P.renderData();
+    out.n0 = n0; return out; });
+  ok(r.n === 'adT1:Агитация/Реклама:seen,adT2:агитация/Плакаты:seen' && r.st === 2, 'Т67-5 а: показанная в строке реклама — в «АГИТАЦИЯ / Реклама» (своя папка «Агитации» — как есть), прочитанной; «не сохранять» не действует; не реклама — нет: ' + r.n);
+}
+{
+  const r = await pT.evaluate(() => { const SG = window.SG;
+    const n = SG.normalize({ blocks: [{ id: 'a', title: 'A', cycle: 1, revOf: ' b ' }, { id: 'b', title: 'B' }], notices: [{ id: 'n', title: 'N', cycle: 'да', revOf: 5 }] });
+    const G = JSON.parse(JSON.stringify(window.sgPlayer.game()));
+    G.blocks.push({ id: 'rv1', title: 'Сводка Х', section: 'Новости', items: [], who: [], chapter: 1, start: true, revOf: 'нет-такого' });
+    G.notices.push({ id: 'nv1', title: 'Сводка У', text: '', revOf: 'nv1' });
+    const pr = SG.problems(G, { 'ev.mp3': 1, 'ev.mp4': 1, 'win.mp3': 1, 'radio.mp3': 1 }).filter((p) => /редакция того же/.test(p.text)).length;
+    return { b: [n.blocks[0].cycle, n.blocks[0].revOf, n.blocks[1].cycle, n.blocks[1].revOf].join(','), nt: [n.notices[0].cycle, n.notices[0].revOf].join(','),
+      keys: SG.EVENT_KEYS.includes('cycle') && SG.EVENT_KEYS.includes('revOf'), pr, sec: SG.docSecOf(n, { section: 'Документы', cycle: true }) }; });
+  ok(r.b === 'true,b,false,' && r.nt === 'true,' && r.keys && r.sec === 'news', 'Т67-3, Т67-4: SG.normalize — cycle и revOf у блоков и событий, поля событий доходят до телефона, объявление цикла — в НОВОСТЯХ: ' + JSON.stringify(r));
+  ok(r.pr === 2, '«Проверка»: «редакция того же» — нет блока или события / ссылка на себя (2): ' + r.pr);
+}
+
+// П45 (К3-г (5); 06, 675, 795, 831; Т67-9 а, Т67-10 б): «РАСКРЫТИЕ» — список, два подтверждения, ключ центра, очередь без сети, подсказка
+console.log('П45: «РАСКРЫТИЕ» (06, 675, 795, 831)');
+await closeDlg(pT);
+const dlgIs = (p, c) => p.evaluate((c) => { const d = document.getElementById('dlg'); return d.classList.contains('on') && d.classList.contains(c); }, c);
+const dlgBtn = (p, label) => p.evaluate((l) => [...document.querySelectorAll('#dlg.on .dlg-btns .btn')].find((b) => b.textContent === l).click(), label);
+const rvSt = (p) => p.evaluate(() => window.sgPlayer.P.revealStat());
+{
+  ok(!(await rvSt(pT)).hinted, '795: подсказки нет, пока ни один файл не прочитан 15 мин назад');
+  await pT.evaluate(() => { const R = window.sgPlayer.P.mine().storyRead, now = Date.now(); R.bst1 = now - 16 * 60000; R.bst2m = now - 20 * 60000; R.bdos = now - 5 * 60000; });
+  ok(await waitFor(async () => (await rvSt(pT)).hinted && (await title(pT)) === 'СИСТЕМА'), '795: прошло 15 мин после «Прочтено» — одно уведомление-подсказка');
+  ok(/Настройки → Раскрытие/.test(await text(pT)), '795: в подсказке — где искать: ' + await text(pT));
+  await dlgBtn(pT, 'РАСКРЫТИЕ');
+  ok(await waitFor(() => dlgIs(pT, 'reveal-win')), '795: кнопка подсказки открывает «РАСКРЫТИЕ»');
+  const w = await pT.evaluate(() => ({ warn: document.querySelector('#dlg.on .reveal-warn').textContent, items: [...document.querySelectorAll('#dlg.on .reveal-item')].map((e) => e.dataset.id + ':' + e.querySelector('.pub').textContent + (e.classList.contains('mfile') ? ':М' : '')).join(',') }));
+  ok(/доступны на терминале для общего прочтения/.test(w.warn) && w.items === 'bst1:НЕТ,bst2m:НЕТ:М', '675, 795, 831: сверху предупреждение; список — прочитанные ≥ 15 мин назад, новые сверху, и «М»; моложе 15 мин — нет: ' + w.items);
+  await closeDlg(pT);
+  await pT.evaluate(() => window.sgPlayer.P.settings());
+  ok(await pT.locator('#setwin.on button[data-act=reveal]').count() === 1, 'Т67-9 а: кнопка «РАСКРЫТИЕ» в настройках («Программы»)');
+  await pT.evaluate(() => document.querySelector('#setwin.on button[data-act=reveal]').click());
+  ok(await waitFor(() => dlgIs(pT, 'reveal-win')), 'Т67-9 а: из настроек — окно «РАСКРЫТИЕ»');
+  await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst1]').click());
+  ok(await waitFor(() => dlgIs(pT, 'reveal-ask')) && /точно хотите опубликовать/.test(await text(pT)), '675: первое подтверждение');
+  await dlgBtn(pT, 'ДА');
+  ok(await waitFor(() => dlgIs(pT, 'reveal-ask2')) && /необратимо/.test(await text(pT)), '675: второе подтверждение — «необратимо»');
+  await dlgBtn(pT, 'ОПУБЛИКОВАТЬ');
+  ok(await waitFor(() => dlgIs(pT, 'reveal-done')), '675: «ФАЙЛ ОПУБЛИКОВАН»');
+  ok(await waitFor(async () => { const s = await rvSt(pT); return s.revealed.bst1 && s.revealed.bst1.ok && s.keys.includes('reveal:aT:bst1'); }), '675: ключ центра reveal:aT:bst1 — дошло');
+  ok(await waitFor(() => pB.evaluate(() => !!(window.SGNet.state['reveal:aT:bst1'] || {}).title)), '675: ключ виден другим (терминалу — так же): название и аккаунт');
+  await dlgBtn(pT, 'OK');
+  ok(await waitFor(() => dlgIs(pT, 'reveal-win')), 'после публикации — снова список');
+  const pub = await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst1] .pub').textContent);
+  await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst1]').click());
+  await sleep(200);
+  ok(pub === 'ПУБЛИЧНЫЙ' && await dlgIs(pT, 'reveal-win'), '675: опубликованный — «ПУБЛИЧНЫЙ», второй раз не публикуется');
+  await closeDlg(pT);
+  // Т67-10 б: без сети — в очереди, уходит при подключении; раскрыл другой — «ПУБЛИЧНЫЙ» и у меня
+  await pT.evaluate(() => { window.sgPlayer.P.mine().storyRead.bdos = Date.now() - 16 * 60000; const N = window.SGNet; window.__net = { u: N.url, h: N.hello, f: { epoch: N.epoch, seq: N.seq } }; N.stop(); });
+  await pT.evaluate(() => window.sgPlayer.P.revealOpen());
+  ok(await waitFor(() => dlgIs(pT, 'reveal-win')), 'Т67-10 б: окно без сети');
+  await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bdos]').click());
+  await waitFor(() => dlgIs(pT, 'reveal-ask')); await dlgBtn(pT, 'ДА');
+  await waitFor(() => dlgIs(pT, 'reveal-ask2')); await dlgBtn(pT, 'ОПУБЛИКОВАТЬ');
+  ok(await waitFor(() => dlgIs(pT, 'reveal-done')) && /связь появится/.test(await text(pT)), 'Т67-10 б: без сети — «уйдёт, как только связь появится»');
+  await dlgBtn(pT, 'OK');
+  await waitFor(() => dlgIs(pT, 'reveal-win'));
+  ok((await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bdos] .pub').textContent)) === 'В ОЧЕРЕДИ' && !(await rvSt(pT)).revealed.bdos.ok, 'Т67-10 б: в списке — «В ОЧЕРЕДИ»');
+  await closeDlg(pT);
+  await pT.evaluate(() => { const x = window.__net; window.SGNet.start(x.u, x.h, x.f); });
+  ok(await waitFor(async () => { const s = await rvSt(pT); return s.revealed.bdos && s.revealed.bdos.ok && s.keys.includes('reveal:aT:bdos'); }, 10000), 'Т67-10 б: подключился — ушло на центр');
+  await pB.evaluate(() => window.SGNet.set('reveal:' + window.sgPlayer.state().account + ':bst2m', { id: 'bst2m', title: 'Журнал смены 2М', at: Date.now() }));
+  ok(await waitFor(async () => (await rvSt(pT)).keys.some((k) => /:bst2m$/.test(k))), 'ключ другого игрока виден');
+  await pT.evaluate(() => window.sgPlayer.P.revealOpen());
+  await waitFor(() => dlgIs(pT, 'reveal-win'));
+  ok((await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst2m] .pub').textContent)) === 'ПУБЛИЧНЫЙ', '675: раскрыл другой — у меня тоже «ПУБЛИЧНЫЙ»');
+  await pT.screenshot({ path: `${shots}/story-6-reveal.png` });
+  await closeDlg(pT);
+  const d = await pT.evaluate(() => [window.SG.normalize({}).story.revealMin, window.SG.normalize({ story: { revealMin: 'x' } }).story.revealMin, window.SG.normalize({ story: { revealMin: 3 } }).story.revealMin].join(','));
+  ok(d === '15,15,3', 'revealMin — 15 мин по умолчанию: ' + d);
+}
+
+// П45 (слово автора): у тестировщика радио открыто и без терминала (ключа «radio» нет) — старший вид, все передачи с файлом, помехи вида
+console.log('П45: радио тестировщика без терминала');
+{
+  const t = await pT.evaluate(() => window.sgPlayer.P.radioStat()), b = await pB.evaluate(() => window.sgPlayer.P.radioStat());
+  ok(t.level === 1 && t.tester && t.view === 'Эфир' && t.txN === 2 && t.jamN === 1, 'П45: у тестировщика без терминала — уровень 1, вид «Эфир», 2 передачи (без файла — нет), 1 помеха: ' + JSON.stringify([t.level, t.view, t.txN, t.jamN]));
+  ok(b.level === 0 && !b.tester, 'П45: у других без терминала — «НЕТ СИГНАЛА», как было');
+  const row = await pT.evaluate(() => { window.sgPlayer.P.showMenu('inv'); const r = document.querySelector('#tab-menu [data-sec=radio]'); return r ? r.className : ''; });
+  ok(row && !/\boff\b/.test(row), 'П45: строка «РАДИО» в ИНВ у тестировщика не серая: ' + row);
+  await pT.evaluate(() => document.querySelector('#tab-menu [data-sec=radio]').click());
+  ok(await waitFor(async () => (await pT.evaluate(() => window.sgPlayer.P.radioStat())).open), 'П45: радио тестировщика открывается');
+  await pT.evaluate(() => window.sgPlayer.P.closeTop());
 }
 
 web.kill();

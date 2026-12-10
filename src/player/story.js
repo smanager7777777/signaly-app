@@ -22,7 +22,7 @@
    Просмотренные вспышки — в «Данных», папка game.story.videoFolder. */
 (function () {
   'use strict';
-  var P = window.SGP, SG = window.SG;
+  var P = window.SGP, SG = window.SG, Net = window.SGNet;
   var $ = function (id) { return document.getElementById(id); };
   var cur = null;       // открытый в окне блок: {b, box, btn, flash}
   var held = [];        // уведомления, отложенные до конца первого чтения
@@ -257,6 +257,7 @@
       }
     }
     if (!P.storyOpenNow() && remind(now)) dirty = true;
+    if (revealHint(now)) dirty = true;
     if (dirty) P.saveSoon();
   }
   function remind(now) {
@@ -318,6 +319,111 @@
     if (playing()) cur.au.pause();
     if (held.length) flush();
   });
+
+  /* ---------- П45 (К3-г (5); 06, 675, 795, 831; Т67-9 а, Т67-10 б): «РАСКРЫТИЕ» ----------
+     Кнопка в настройках («Программы») у всех персонажей. Список — свои сюжетные файлы (и «М» — 795, 831), со времени «Прочтено»
+     которых прошло revealMin мин (15), последние прочитанные — сверху, с отметкой «ПУБЛИЧНЫЙ» (уже раскрыт — этим игроком или
+     другим) / «НЕТ». Файл → два подтверждения → общий ключ центра reveal:<аккаунт>:<id блока> = {id, title, acc, name, num, at}:
+     терминал показывает его в разделе персонажа (К11, сессия движка). Без сети — в очереди (m.revealed[id].ok = false), уходит
+     при подключении (Т67-10 б). Отменить нельзя. Подсказка — одно уведомление, когда впервые стало можно (795; story.revealHint). */
+  function revKey(id) { return 'reveal:' + P.state.account + ':' + id; }
+  function revMin() { return sec(S().revealMin, 15) * 60000; }
+  function revOn(id) {
+    if (st('revealed')[id]) return true;
+    var tail = ':' + id;
+    return Object.keys(Net.state || {}).some(function (k) { return k.indexOf('reveal:') === 0 && k.slice(-tail.length) === tail; });
+  }
+  P.revealList = function (now) {
+    if (!P.game || !P.acc()) return [];
+    var rd = st('storyRead'), lim = (now || Date.now()) - revMin();
+    return SG.visibleBlocks(P.game, P.flatState()).filter(function (b) { return b.story && rd[b.id] && rd[b.id] <= lim; })
+      .sort(function (a, b) { return rd[b.id] - rd[a.id]; });
+  };
+  function revealHint(now) {
+    var x = m();
+    if (x.revealHinted || !P.revealList(now).length) return false;
+    x.revealHinted = now;
+    var s = S();
+    if (String(s.revealHint || '').trim()) P.later(function () { P.notice(s.revealTitle || '', s.revealHint, { buttons: [{ label: 'РАСКРЫТИЕ', fn: P.revealOpen }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] }); });
+    return true;
+  }
+  function revSend(id) {
+    var r = st('revealed')[id], a = P.acc(), b = SG.byId(P.game.blocks, id);
+    if (!r || r.ok || !Net.url || !a) return;
+    Net.set(revKey(id), { id: id, title: b ? b.title : '', acc: P.state.account, name: a.name || '', num: a.num || '', at: r.at });
+  }
+  function revSync() {
+    if (!P.game || !P.acc()) return;
+    var R = st('revealed'), ch = false;
+    Object.keys(R).forEach(function (id) {
+      if (!R[id].ok && Net.state && Net.state[revKey(id)]) { R[id].ok = true; ch = true; }
+    });
+    if (ch) P.saveSoon();
+  }
+  Net.on('welcome', function () {
+    revSync();
+    if (!P.game || !P.acc()) return;
+    var R = st('revealed');
+    Object.keys(R).forEach(function (id) { if (!R[id].ok) revSend(id); });
+  });
+  Net.on('state', function (key) { if (/^reveal:/.test(key)) revSync(); });
+  function publish(b) {
+    st('revealed')[b.id] = { at: Date.now(), ok: false };
+    P.save();
+    revSend(b.id);
+    P.sound('ok');
+    var off = !Net.url || !Net.up;
+    P.dialog({ title: 'ФАЙЛ ОПУБЛИКОВАН', cls: 'reveal-done', text: off ? 'Нет связи с центром: файл уйдёт на терминал, как только связь появится.' : 'Файл доступен для прочтения на терминале.',
+      buttons: [{ label: 'OK', fn: P.revealOpen }] });
+  }
+  function ask(b) {
+    P.dialog({ title: 'РАСКРЫТИЕ', cls: 'reveal-ask', text: 'Вы точно хотите опубликовать данный файл?\n\n«' + (b.title || '—') + '»',
+      buttons: [{ label: 'ДА', fn: function () {
+        P.dialog({ title: 'РАСКРЫТИЕ', cls: 'reveal-ask2', warn: true, text: 'Данный файл станет доступен для прочтения на терминале для всех, данное действие необратимо. Опубликовать?',
+          buttons: [{ label: 'ОПУБЛИКОВАТЬ', cls: 'warn', fn: function () { publish(b); } }, { label: 'ОТМЕНА', cls: 'dim', fn: P.revealOpen }] });
+      } }, { label: 'НЕТ', cls: 'dim', fn: P.revealOpen }] });
+  }
+  P.revealOpen = function () {
+    if (!P.game || !P.acc()) return;
+    var box = document.createElement('div');
+    box.className = 'reveal';
+    var w = document.createElement('p');
+    w.className = 'reveal-warn';
+    w.textContent = 'Все раскрытые файлы будут доступны на терминале для общего прочтения.';
+    box.appendChild(w);
+    var list = P.revealList();
+    if (!list.length) {
+      var e = document.createElement('p');
+      e.className = 'empty';
+      e.textContent = 'Пока нечего раскрыть: файл можно опубликовать через ' + Math.round(revMin() / 60000) + ' мин после «Прочтено».';
+      box.appendChild(e);
+    }
+    list.forEach(function (b) {
+      var on = revOn(b.id), r = st('revealed')[b.id];
+      var el = document.createElement('button');
+      el.className = 'item reveal-item' + (on ? ' on' : '') + (SG.mPair(P.game, b) ? ' mfile' : '');
+      el.setAttribute('data-id', b.id);
+      el.innerHTML = '<span class="t"></span><span class="pub"></span>';
+      el.querySelector('.t').textContent = b.title || '—';
+      el.querySelector('.pub').textContent = on ? (r && !r.ok ? 'В ОЧЕРЕДИ' : 'ПУБЛИЧНЫЙ') : 'НЕТ';
+      el.addEventListener('click', function () {
+        P.sound(on ? 'err' : 'key');
+        if (on) return;
+        P.closeTop();
+        setTimeout(function () { ask(b); }, 30);
+      });
+      box.appendChild(el);
+    });
+    P.dialog({ title: 'РАСКРЫТИЕ', cls: 'reveal-win', html: box, buttons: [{ label: 'ЗАКРЫТЬ', cls: 'dim' }] });
+  };
+  /* Для проверок: что можно раскрыть, что раскрыто (ok — дошло до центра), была ли подсказка. */
+  P.revealStat = function () {
+    if (!P.game || !P.acc()) return null;
+    var R = st('revealed'), o = {};
+    Object.keys(R).forEach(function (id) { o[id] = { ok: !!R[id].ok, pub: revOn(id) }; });
+    return { list: P.revealList().map(function (b) { return b.id; }), revealed: o, hinted: !!m().revealHinted,
+      keys: Object.keys(Net.state || {}).filter(function (k) { return k.indexOf('reveal:') === 0; }) };
+  };
 
   /* Каталог видео персонажа: просмотренные вспышки (папка game.story.videoFolder). */
   P.storyVideos = function () {
