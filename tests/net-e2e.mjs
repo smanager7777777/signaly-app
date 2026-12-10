@@ -171,6 +171,7 @@ await enter(pM, '98765432');
 await pM.locator('#dlg .btn', { hasText: 'Сменить аккаунт' }).click();
 await enter(pM, '444444');
 await pM.locator('#scr-main.on').waitFor();
+ok(await waitFor(() => pM.evaluate(() => { const a = window.sgPlayer.P.acc(); return !!a && a.id === 'aD'; })), 'мастерский телефон: вошёл Связистом');   // П41: вход подтверждается не сразу (упало раз в полном прогоне)
 await pM.evaluate(() => window.sgPlayer.P.sendChat('acc:aA', 'от связиста'));
 ok(await waitFor(async () => (await pA.evaluate(() => window.sgPlayer.P.mine().chat.some((x) => x.text === 'от связиста' && x.ch === 'acc:aD')))), 'мастерский телефон с персонажем: личное от персонажа, не «система»');
 // П-39: второй телефон тем же персонажем — вход блокируется
