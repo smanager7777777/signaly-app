@@ -1684,6 +1684,7 @@
   function secbarSync() {
     var bar = $('secbar'), on = secbarOn();
     bar.hidden = !on;
+    document.body.classList.toggle('secbar-on', on);   // высота сеанса «ПЕРЕХВАТА» считается от экрана — минус строка
     if (!on) { bar.innerHTML = ''; return; }
     bar.innerHTML = '';
     var up = document.createElement('button');
