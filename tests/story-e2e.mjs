@@ -599,9 +599,9 @@ const rvSt = (p) => p.evaluate(() => window.sgPlayer.P.revealStat());
   const pub = await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst1] .pub').textContent);
   await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst1]').click());
   await sleep(200);
-  ok(pub === 'ПУБЛИЧНЫЙ' && await dlgIs(pT, 'reveal-win'), '675: опубликованный — «ПУБЛИЧНЫЙ», второй раз не публикуется');
+  ok(pub === 'ОПУБЛИКОВАН' && await dlgIs(pT, 'reveal-win'), '675 → 833 (5): опубликованный — «ОПУБЛИКОВАН», второй раз не публикуется');
   await closeDlg(pT);
-  // Т67-10 б: без сети — в очереди, уходит при подключении; раскрыл другой — «ПУБЛИЧНЫЙ» и у меня
+  // Т67-10 б: без сети — в очереди, уходит при подключении; раскрыл другой — «ОПУБЛИКОВАН» и у меня
   await pT.evaluate(() => { window.sgPlayer.P.mine().storyRead.bdos = Date.now() - 16 * 60000; const N = window.SGNet; window.__net = { u: N.url, h: N.hello, f: { epoch: N.epoch, seq: N.seq } }; N.stop(); });
   await pT.evaluate(() => window.sgPlayer.P.revealOpen());
   ok(await waitFor(() => dlgIs(pT, 'reveal-win')), 'Т67-10 б: окно без сети');
@@ -619,11 +619,41 @@ const rvSt = (p) => p.evaluate(() => window.sgPlayer.P.revealStat());
   ok(await waitFor(async () => (await rvSt(pT)).keys.some((k) => /:bst2m$/.test(k))), 'ключ другого игрока виден');
   await pT.evaluate(() => window.sgPlayer.P.revealOpen());
   await waitFor(() => dlgIs(pT, 'reveal-win'));
-  ok((await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst2m] .pub').textContent)) === 'ПУБЛИЧНЫЙ', '675: раскрыл другой — у меня тоже «ПУБЛИЧНЫЙ»');
+  ok((await pT.evaluate(() => document.querySelector('#dlg.on .reveal-item[data-id=bst2m] .pub').textContent)) === 'ОПУБЛИКОВАН', '675 → 833 (5): раскрыл другой — у меня тоже «ОПУБЛИКОВАН»');
   await pT.screenshot({ path: `${shots}/story-6-reveal.png` });
   await closeDlg(pT);
   const d = await pT.evaluate(() => [window.SG.normalize({}).story.revealMin, window.SG.normalize({ story: { revealMin: 'x' } }).story.revealMin, window.SG.normalize({ story: { revealMin: 3 } }).story.revealMin].join(','));
   ok(d === '15,15,3', 'revealMin — 15 мин по умолчанию: ' + d);
+  // П46 (06, 833, 836; контракт twine2/05, 26; Т68-3 в): «ОпубСраз» — сам после «Прочтено», «снята» — нет в списке,
+  // искажённый файл планшета — в ИНВ, не в «Документах» и не в «РАСКРЫТИИ»; мастер видит строку в журнале
+  await pT.evaluate(() => { const g = window.sgPlayer.game(), P = window.sgPlayer.P, now = Date.now();
+    const nb = window.SG.normalize({ blocks: [{ id: 'bnow', title: 'Файл сразу', story: true, start: true, who: ['aT'], pub: 'now' },
+      { id: 'bno', title: 'Файл нельзя', story: true, start: true, who: ['aT'], pub: 'no' },
+      { id: 'btab', title: 'Файл планшета', story: true, start: true, who: ['aT'], garble: 9, items: [{ type: 'text', text: 'шум шлюза' }] }] }).blocks;
+    g.blocks.push(...nb);
+    const m = P.mine(); ['bnow', 'bno', 'btab'].forEach((id) => m.seen.push(id));
+    m.storyRead.bnow = now; m.storyRead.bno = now - 20 * 60000; m.storyRead.btab = now - 20 * 60000; });
+  ok(await waitFor(async () => { const s = await rvSt(pT); return s.revealed.bnow && s.revealed.bnow.ok && s.revealed.bnow.auto && s.keys.includes('reveal:aT:bnow'); }, 8000),
+    '833 (4): «ОпубСраз» — после «Прочтено» владельца телефон сам публикует (ключ reveal:aT:bnow)');
+  ok(await waitFor(() => pB.evaluate(() => (window.SGNet.state['reveal:aT:bnow'] || {}).auto === true)), 'контракт twine2/05, 26: в ключе — auto: true');
+  await pT.evaluate(() => window.sgPlayer.P.revealOpen());
+  await waitFor(() => dlgIs(pT, 'reveal-win'));
+  const rl = await pT.evaluate(() => Object.fromEntries([...document.querySelectorAll('#dlg.on .reveal-item')].map((e) => [e.dataset.id, e.querySelector('.pub').textContent])));
+  ok(rl.bnow === 'ОПУБЛИКОВАН' && !('bno' in rl) && !('btab' in rl), '833 (2), (5), 836: «ОпубСраз» — «ОПУБЛИКОВАН»; снятой отметки и файла планшета в списке нет: ' + JSON.stringify(rl));
+  await closeDlg(pT);
+  const tb = await pT.evaluate(() => ({ inv: window.sgPlayer.P.invItems().includes('tab-btab'), docs: window.SG.visibleBlocks(window.sgPlayer.game(), window.sgPlayer.P.flatState()).some((b) => b.id === 'btab') }));
+  ok(tb.inv && !tb.docs, '836: искажённый файл — в ИНВ планшетом, в «Документах» его нет: ' + JSON.stringify(tb));
+  await pT.locator('#menu button[data-top=inv]').click();
+  await pT.locator('#tab-menu.on .sec[data-sec=tab-btab]').click();
+  ok(await waitFor(() => dlgIs(pT, 'tablet')) && await pT.locator('#dlg.on .garbled').count() === 1 && !/шум шлюза/.test(await pT.locator('#dlg.on').textContent()),
+    '836: планшет — текст со сбоями, прочесть нельзя');
+  await pT.screenshot({ path: `${shots}/story-7-tablet.png` });
+  await closeDlg(pT);
+  await pB.evaluate(() => window.sgPlayer.P.console());
+  await pB.evaluate(() => [...document.querySelectorAll('#console-tabs button')].find((b) => b.textContent === 'ПЕРЕПИСКА').click());
+  ok(await waitFor(async () => (await pB.locator('.clog .cl', { hasText: '[раскрыт файл] «Файл сразу» — сразу после прочтения' }).count()) === 1 &&
+    (await pB.locator('.clog .cl', { hasText: '[раскрыт файл] «' }).count()) >= 3), 'Т68-3 в: о раскрытии — строка в журнале пульта мастера («ПЕРЕПИСКА»)');
+  await pB.evaluate(() => window.sgPlayer.P.closeTop());
 }
 
 // П45 (слово автора): у тестировщика радио открыто и без терминала (ключа «radio» нет) — старший вид, все передачи с файлом, помехи вида

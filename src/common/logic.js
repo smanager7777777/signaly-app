@@ -257,6 +257,9 @@
       // П45 (Т67-3 а, Т67-4 б): «объявление цикла» — в НОВОСТЯХ первым, видно только последнее; «редакция того же» — id прежней новости
       b.cycle = !!b.cycle;
       b.revOf = typeof b.revOf === 'string' ? b.revOf.trim() : '';
+      // П46 (06, 833; контракт twine2/05, 26): отметка публикации — '' «ОпубМож» (по умолчанию), 'now' «ОпубСраз»
+      // (после «Прочтено» владельца телефон публикует сам), 'no' — снята (в списке «РАСКРЫТИЯ» нет); у «М» — всегда ''
+      b.pub = (b.pub === 'now' || b.pub === 'no') && !b.mOf ? b.pub : '';
     });
     g.story = Object.assign(clone(DEFAULT_STORY), g.story && typeof g.story === 'object' ? g.story : {});
     g.story.remind1 = numOr(g.story.remind1, 10, 0, 1440);
@@ -612,8 +615,18 @@
      game.menu задаёт их названия, порядок внутри вкладки, «с главы», «кому», скрытие). ЗДН — свой раздел tasks.
      Перехват и взлом — из настроек временной вкладкой (П39, ниже). SSTV на телефоне нет (П-45). */
   // П44 (К3-г (4); Т44-2 в): в ДОК + НОВОСТИ, АГИТАЦИЯ, ВИДЕО
+  /* П46 (К4-а; 06, 832, 834, 835; Т69 — П-132): ИНВ — не разделы, а список предметов (плеер: invItems): три основных →
+     радио → остальные по порядку появления → «Настройка». Из разделов осталась только КАМЕРА (экран снимка — предмет
+     «Камера», 835); СКАНЕР — кнопкой «СКАНИРОВАТЬ QR» во вкладке КОД (Т69-2 а); ПРИБОРЫ — каждый прибор отдельным предметом. */
   var MENU_GROUPS = [['dok', 'ДОК', ['data', 'notes', 'news', 'agit', 'video']], ['zdn', 'ЗДН', ['tasks']], ['svz', 'СВЗ', ['chat']],
-    ['inv', 'ИНВ', ['scan', 'apps', 'photo', 'sstv']], ['kod', 'КОД', ['code']]];
+    ['inv', 'ИНВ', ['photo', 'sstv']], ['kod', 'КОД', ['code']]];   // sstv — скрыт (П-45), числится за ИНВ, как прежде
+  /* П46 (06, 177; Т69-1 а): три основных предмета ИНВ — встроенные сканеры («прибор» кода — их id). Код с таким прибором
+     срабатывает только у него; код без прибора — у любого из трёх (как прежде вкладкой «СКАНЕР»), кроме мастерских,
+     настроек и глав (они — только во вкладке КОД). */
+  var BASE_TOOLS = [{ id: 'look', name: 'ОСМОТРЕТЬ' }, { id: 'use', name: 'ИСПОЛЬЗОВАТЬ' }, { id: 'spec', name: 'ОСОБОЕ' }];
+  function baseTool(id) { return BASE_TOOLS.filter(function (t) { return t.id === id; })[0] || null; }
+  // прибор кода: свой прибор пакета или основной предмет
+  function toolOf(game, id) { return id ? byId((game && game.apps) || [], id) || baseTool(id) : null; }
   /* П39 (К3-б2; Т44-2 в — П-115, Т56-6 б): ПЕРЕХВАТ и ВЗЛОМ — не разделы ИНВ: открываются кнопкой из настроек (и кодом)
      временной вкладкой справа, уход — вкладка пропадает. */
   var MENU_PROGS = ['spy', 'hack'];
@@ -651,7 +664,13 @@
     sstv: ['000010000', '001000100', '010010010', '100111001', '000111000', '000010000', '000010000', '000111000', '001111100'],
     news: ['111111110', '100000110', '101110101', '100000101', '101110101', '100000101', '101110101', '100000101', '111111111'],
     agit: ['000000011', '000001111', '111111111', '111111111', '111111111', '000001111', '010000011', '010000000', '010000000'],
-    video: ['111111111', '100000001', '101000001', '101100001', '101110001', '101100001', '101000001', '100000001', '111111111']
+    video: ['111111111', '100000001', '101000001', '101100001', '101110001', '101100001', '101000001', '100000001', '111111111'],
+    // П46 (К4-а; 06, 177, 533, 834): иконки предметов ИНВ — глаз, ладонь, вопрос, шестерёнка «Настройки», планшет (836)
+    look: ['000000000', '000000000', '001111100', '010000010', '100111001', '100111001', '010000010', '001111100', '000000000'],
+    use: ['000101000', '010101000', '010101010', '010101010', '011111110', '011111110', '001111110', '001111100', '000111100'],
+    spec: ['001111100', '011000110', '000000110', '000001100', '000011000', '000110000', '000000000', '000110000', '000110000'],
+    cfg: ['000010000', '010111010', '001111100', '111000111', '011010110', '111000111', '001111100', '010111010', '000010000'],
+    tab: ['011111110', '010000010', '010101010', '010000010', '010111010', '010000010', '010111010', '010000010', '011111110']
   };
   /* П44 (К3-г (4); Т44-2 в — П-115, Т56-4 → П-120, 06, 198): разделы ДОК «Новости», «Агитация», «Видео» — блоки данных
      (и события) из папки верхнего уровня с таким названием (без учёта регистра); «Видео» — каталог вспышек
@@ -1197,7 +1216,7 @@
 
   /* Блоки, которые видит аккаунт: свои по правам, глава наступила, открыт с начала или кодом.
      Блоки, переданные другим игроком (state.received), видны всегда. */
-  function visibleBlocks(game, state) {
+  function visibleBlocks(game, state, withTablets) {
     var acc = state.account;
     var unlocked = state.unlocked || [];
     var got = state.received || [];
@@ -1210,9 +1229,18 @@
     return game.blocks.filter(function (b) {
       // П32 (06, 74, 198): файл «М» — только владельцу и только вместе со своей парой (переданная пара его не открывает)
       var p = mPair(game, b);
+      // П46 (06, 836): искажённый сюжетный файл (и его «М») — ещё не в «Документах»: он в ИНВ планшетом (tabletBlocks)
+      if (!withTablets && tabletOf(state, p || b)) return false;
       if (p) return own(p, true) && allowed((b.who || []).length ? b.who : p.who || [], acc);
       return own(b);
     });
+  }
+  /* П46 (06, 836): сюжетный файл с искажениями (garble — до главы N; ремонт планшета — К12) хранится в ИНВ планшетом:
+     в «Документы», в «РАСКРЫТИЕ» и на терминал — только после полной расшифровки. Расшифровку по ремонту даст К12 —
+     менять только здесь. */
+  function tabletOf(state, b) { return !!(b && b.story && b.garble && (state.chapter || 1) < b.garble); }
+  function tabletBlocks(game, state) {
+    return visibleBlocks(game, state, true).filter(function (b) { return tabletOf(state, b); });
   }
 
   /* П32 (06, 74, 198): пара файла «М» — блок mOf; нет — null. П34 (06, 646; Т49-10 а): только по полю, без угадывания по названию —
@@ -1277,9 +1305,11 @@
         }
       }
     }
-    for (var k = 0; k < game.codes.length; k++) {
-      var code = game.codes[k];
-      if ((code.app || '') !== app || !code.code || norm(code.code) !== c) continue;
+    // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора
+    var apps = baseTool(app) ? [app, ''] : [app];
+    for (var k = 0; k < game.codes.length * apps.length; k++) {
+      var code = game.codes[k % game.codes.length], ap = apps[Math.floor(k / game.codes.length)];
+      if ((code.app || '') !== ap || !code.code || norm(code.code) !== c) continue;
       if ((state.chapter || 1) < code.chapter) return { kind: 'early', code: code };
       var v = pickVariant(code, state);
       var ok = !!v || allowed(code.who, state.account);
@@ -1768,7 +1798,7 @@
         codeKey: 'code', comment: 'comment', where: 'where' });
     });
     game.codes.forEach(function (c) {
-      var app = c.app ? byId(game.apps || [], c.app) : null;
+      var app = toolOf(game, c.app);
       out.push({ key: 'k' + c.id, kind: 'code', code: c.code, label: c.note || '', group: app ? 'Прибор «' + app.name + '»' : 'Коды', obj: c, chapter: c.chapter,
         codeKey: 'code', comment: 'comment', where: 'where', app: c.app || '' });
     });
@@ -1825,7 +1855,7 @@
       var vn = voiceNorm(c.voice);
       if (vn && voiceSeen[vn]) warn('Фраза голосом «' + c.voice + '» повторяется: срабатывает первый код из подходящих персонажу');
       if (vn) voiceSeen[vn] = 1;
-      var app = c.app ? byId(game.apps, c.app) : null;
+      var app = toolOf(game, c.app);
       if (c.app && !app) err('Код «' + label + '»: прибор удалён');
       if (!norm(c.code) && !voiceNorm(c.voice)) err('Пустой код в списке кодов' + (c.note ? ' («' + c.note + '»)' : ''));
       if (c.voice && c.app) warn('Код «' + label + '»: фраза голосом у прибора не срабатывает');
@@ -2323,6 +2353,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

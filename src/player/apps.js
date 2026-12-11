@@ -1,27 +1,20 @@
-/* СИГНАЛЫ — вкладка «ПРИБОРЫ» (И): градусник, пульсоксиметр, детектор лжи и т. п.
-   Прибор — только камера, без ручного ввода: результат зависит от отсканированного кода и прибора. */
+/* СИГНАЛЫ — приборы (И): градусник, пульсоксиметр, детектор лжи и т. п.
+   Прибор — только камера, без ручного ввода: результат зависит от отсканированного кода и прибора.
+   П46 (К4-а; 06, 832 (2)): папки «ПРИБОРЫ» нет — каждый прибор отдельным предметом ИНВ (player.js, invItems). */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, $ = P.$;
 
-  // П17 (Т8-5 А): скрытые приборы в списке не видны — их открывает код (сразу на экране)
-  function list() { return SG.appsFor(P.game, P.state.account, P.state.chapter, P.mine().apps).filter(function (a) { return !a.hidden; }); }
-  function left(a) { return a.uses ? Math.max(0, a.uses - (P.mine().appUses[a.id] || 0)) : null; }
-  function render() {
-    var box = $('tab-apps');
-    if (!P.acc()) return;
-    box.innerHTML = '<p class="tab-title">ПРИБОРЫ</p>';
-    list().forEach(function (a) {
-      var el = document.createElement('button');
-      el.className = 'item app';
-      var l = left(a);
-      el.innerHTML = '<span class="ic">⊕</span><span class="t"></span>' + (l != null && a.showUses ? '<span class="cnt">' + l + ' / ' + a.uses + '</span>' : '');
-      el.querySelector('.t').textContent = a.name;
-      if (a.color) el.style.color = a.color;
-      el.addEventListener('click', function () { openApp(a); });
-      box.appendChild(el);
-    });
+  /* П17 (Т8-5 А) → П46 (Т69-5 а): скрытые приборы — скрытый инвентарь: в ИНВ не видны, пока их не откроет код
+     (сразу на экране; в ИНВ — пока игрок не ушёл из ИНВ: shown — их id). */
+  function list(shown) {
+    shown = shown || [];
+    return SG.appsFor(P.game, P.state.account, P.state.chapter, P.mine().apps).filter(function (a) { return !a.hidden || shown.indexOf(a.id) >= 0; });
   }
+  P.appList = list;
+  function left(a) { return a.uses ? Math.max(0, a.uses - (P.mine().appUses[a.id] || 0)) : null; }
+  P.appLeftText = function (a) { var l = left(a); return l != null && a.showUses ? l + ' / ' + a.uses : ''; };
+  function render() { if (P.invRefresh) P.invRefresh(); }
   function openApp(a) {
     P.sound('key');
     var l = left(a);
@@ -78,5 +71,4 @@
   }
   P.measuring = function () { return measuring ? { app: measuring.a.id } : null; };
   P.on('modules', render);
-  P.on('tab', function (t) { if (t === 'apps') render(); });
 })();

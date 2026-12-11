@@ -257,6 +257,7 @@
       }
     }
     if (!P.storyOpenNow() && remind(now)) dirty = true;
+    if (autoPub(now)) dirty = true;
     if (revealHint(now)) dirty = true;
     if (dirty) P.saveSoon();
   }
@@ -325,7 +326,11 @@
      которых прошло revealMin мин (15), последние прочитанные — сверху, с отметкой «ПУБЛИЧНЫЙ» (уже раскрыт — этим игроком или
      другим) / «НЕТ». Файл → два подтверждения → общий ключ центра reveal:<аккаунт>:<id блока> = {id, title, acc, name, num, at}:
      терминал показывает его в разделе персонажа (К11, сессия движка). Без сети — в очереди (m.revealed[id].ok = false), уходит
-     при подключении (Т67-10 б). Отменить нельзя. Подсказка — одно уведомление, когда впервые стало можно (795; story.revealHint). */
+     при подключении (Т67-10 б). Отменить нельзя. Подсказка — одно уведомление, когда впервые стало можно (795; story.revealHint).
+     П46 (06, 833, 836; контракт twine2/05, 26): у файла отметка b.pub — '' «ОпубМож», 'now' «ОпубСраз» — после «Прочтено»
+     владельца телефон сам пишет тот же ключ с auto: true (без сети — очередь), 'no' — в списке нет. Раскрытый и «ОпубСраз» —
+     «ОПУБЛИКОВАН» (вместо «ПУБЛИЧНЫЙ»), повторно не публикуется. Искажённый файл планшета (836) — не в списке, пока не
+     расшифрован: SG.visibleBlocks его не отдаёт. */
   function revKey(id) { return 'reveal:' + P.state.account + ':' + id; }
   function revMin() { return sec(S().revealMin, 15) * 60000; }
   function revOn(id) {
@@ -336,12 +341,15 @@
   P.revealList = function (now) {
     if (!P.game || !P.acc()) return [];
     var rd = st('storyRead'), lim = (now || Date.now()) - revMin();
-    return SG.visibleBlocks(P.game, P.flatState()).filter(function (b) { return b.story && rd[b.id] && rd[b.id] <= lim; })
+    return SG.visibleBlocks(P.game, P.flatState()).filter(function (b) {
+      var pub = b.pub || '';
+      return b.story && pub !== 'no' && rd[b.id] && (rd[b.id] <= lim || pub === 'now');
+    })
       .sort(function (a, b) { return rd[b.id] - rd[a.id]; });
   };
   function revealHint(now) {
     var x = m();
-    if (x.revealHinted || !P.revealList(now).length) return false;
+    if (x.revealHinted || !P.revealList(now).some(function (b) { return !revOn(b.id); })) return false;   // П46: «ОпубСраз» уже на терминале
     x.revealHinted = now;
     var s = S();
     if (String(s.revealHint || '').trim()) P.later(function () { P.notice(s.revealTitle || '', s.revealHint, { buttons: [{ label: 'РАСКРЫТИЕ', fn: P.revealOpen }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] }); });
@@ -350,7 +358,21 @@
   function revSend(id) {
     var r = st('revealed')[id], a = P.acc(), b = SG.byId(P.game.blocks, id);
     if (!r || r.ok || !Net.url || !a) return;
-    Net.set(revKey(id), { id: id, title: b ? b.title : '', acc: P.state.account, name: a.name || '', num: a.num || '', at: r.at });
+    var v = { id: id, title: b ? b.title : '', acc: P.state.account, name: a.name || '', num: a.num || '', at: r.at };
+    if (r.auto) v.auto = true;
+    Net.set(revKey(id), v);
+  }
+  /* П46 (06, 833 (4)): «ОпубСраз» — сразу после «Прочтено» владельца, без подтверждений. */
+  function autoPub(now) {
+    if (!P.game || !P.acc()) return false;
+    var rd = st('storyRead'), R = st('revealed'), ch = false;
+    SG.visibleBlocks(P.game, P.flatState()).forEach(function (b) {
+      if (!b.story || (b.pub || '') !== 'now' || !rd[b.id] || R[b.id]) return;
+      R[b.id] = { at: now, ok: false, auto: true };
+      ch = true;
+      revSend(b.id);
+    });
+    return ch;
   }
   function revSync() {
     if (!P.game || !P.acc()) return;
@@ -405,7 +427,7 @@
       el.setAttribute('data-id', b.id);
       el.innerHTML = '<span class="t"></span><span class="pub"></span>';
       el.querySelector('.t').textContent = b.title || '—';
-      el.querySelector('.pub').textContent = on ? (r && !r.ok ? 'В ОЧЕРЕДИ' : 'ПУБЛИЧНЫЙ') : 'НЕТ';
+      el.querySelector('.pub').textContent = on ? (r && !r.ok ? 'В ОЧЕРЕДИ' : 'ОПУБЛИКОВАН') : 'НЕТ';   // П46 (833 (5))
       el.addEventListener('click', function () {
         P.sound(on ? 'err' : 'key');
         if (on) return;
@@ -420,7 +442,7 @@
   P.revealStat = function () {
     if (!P.game || !P.acc()) return null;
     var R = st('revealed'), o = {};
-    Object.keys(R).forEach(function (id) { o[id] = { ok: !!R[id].ok, pub: revOn(id) }; });
+    Object.keys(R).forEach(function (id) { o[id] = { ok: !!R[id].ok, pub: revOn(id), auto: !!R[id].auto }; });
     return { list: P.revealList().map(function (b) { return b.id; }), revealed: o, hinted: !!m().revealHinted,
       keys: Object.keys(Net.state || {}).filter(function (k) { return k.indexOf('reveal:') === 0; }) };
   };

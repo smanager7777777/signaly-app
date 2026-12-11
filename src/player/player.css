@@ -823,3 +823,18 @@ button.co-o{cursor:pointer}
 #tab-menu .sec-grid .sec-radio .lm.rdo-static{width:64px}
 #tab-menu .sec-list .sec-radio .t{display:flex;flex-direction:column;min-width:0}
 #tab-menu .sec-list .sec-radio .lm{font-size:11px;color:var(--dim)}
+/* П46 (К4-а; 06, 832, 834, 835, 836): ИНВ — предметы; «Настройка» — последняя, серая, долгое нажатие 2 с с заливкой
+   слева направо; в её режиме — галочки у предметов; закреплённые — вкладками справа от КОД. */
+#tab-menu .inv-item{position:relative;overflow:hidden}
+#tab-menu .sec-grid .inv-item .cnt{font-size:10px;color:var(--dim)}
+#tab-menu .sec-list .inv-item .cnt{margin-left:auto;font-size:12px;color:var(--dim)}
+#tab-menu .sec.inv-cfg-item{color:var(--dim)}
+#tab-menu .sec.inv-cfg-item.on{color:var(--text)}
+#tab-menu .inv-cfg-item .hold-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--dim);opacity:.35;pointer-events:none}
+#tab-menu .inv-cfg-item.hold .hold-fill{width:100%;transition:width 2s linear}
+#tab-menu .inv-cfg-item{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#tab-menu .pin-box{position:absolute;top:2px;right:2px;width:18px;height:18px;border:1px solid currentColor;background:#000;font-size:13px;line-height:16px;text-align:center}
+#tab-menu .sec-list .pin-box{position:static;flex:none;margin-left:auto}
+#tab-menu .pin-box.on{background:var(--accent);color:#000;border-color:var(--accent)}
+#tab-menu.inv-cfg .sec-title::after{content:' · НАСТРОЙКА ВКЛАДОК';color:var(--dim)}
+#code-scan{margin-top:18px}

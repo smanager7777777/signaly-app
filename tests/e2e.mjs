@@ -788,8 +788,11 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   // вкладка с одним разделом — сразу раздел (Т57-1 в)
   await app.locator('#menu button[data-top=kod]').click();
   ok(await app.locator('#tab-code.on').count() === 1 && await app.evaluate(() => document.getElementById('secbar').hidden), 'П39 (Т57-1 в): КОД — сразу раздел, без меню и пути');
-  await goTab(app, 'scan');
-  ok(await app.locator('#tab-scan.on').count() === 1 && await app.locator('#menu button[data-top=inv].on').count() === 1, 'П37: СКАНЕР — раздел ИНВ');
+  // П46 (Т69-2 а): общий скан QR — кнопкой «СКАНИРОВАТЬ QR» во вкладке КОД (открыть и уйти — одним шагом, ошибка 39)
+  const cs = await app.evaluate(() => { document.getElementById('code-scan').click();
+    const r = { on: document.getElementById('scanlay').classList.contains('on'), title: document.getElementById('scanlay-title').textContent, tab: !!document.getElementById('tab-scan') };
+    window.sgPlayer.P.closeTop(); return r; });
+  ok(cs.on && cs.title === 'СКАНЕР' && !cs.tab, 'П46 (Т69-2 а): КОД → «СКАНИРОВАТЬ QR» — сканер поверх; раздела «СКАНЕР» нет: ' + JSON.stringify(cs));
   await app.locator('#bar-alert').click();
   ok(await waitFor(async () => (await app.locator('#tab-data.on').count()) === 1 && (await app.locator('#menu button[data-top=dok].on').count()) === 1), 'П37: нажатие на зелёный «!» — «Файлы» (ДОК)');
   const gf = await app.evaluate(() => { const b = window.sgPlayer.P.lastNewPlain(); return { want: b ? window.SG.folderPath(b.section).join('/') : '-', got: window.sgPlayer.folder().join('/'), path: document.querySelector('#secbar .path').textContent }; });
@@ -835,26 +838,70 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   ok((await app.locator('#secbar .path').textContent()) === 'ДОК / ФАЙЛЫ', 'П39: «‹» из папки — к ФАЙЛАМ');
   await app.locator('#secbar .up').click();
   ok(await app.locator('#tab-menu.on .sec-list').count() === 1, 'П39: «‹» из ФАЙЛОВ — к меню ДОК');
-  // Т56-5 а: СКАНЕР вынести вкладкой справа от КОД
+  // П46 (К4-а; 06, 832, 834, 835; Т69-1 а): ИНВ — предметы: три основных → радио → остальные → «Настройка» (последняя, серая)
   await goTab(app, 'code');
   await type('0000', 'main');
+  ok(await app.locator('#setwin.on [data-set=out]').count() === 0, 'П46 (06, 834 (5)): в настройках нет строки «Отдельные вкладки»');
   await app.locator('#setwin.on [data-set=sec] [data-v=icons]').click();
-  await app.locator('#setwin.on [data-set=out] [data-v=scan]').click();
-  ok(await waitFor(async () => (await app.locator('#setwin.on [data-set=out] [data-v=scan].on').count()) === 1), 'П39 (Т56-5 а): в настройках — «Отдельные вкладки: СКАНЕР»');
   await app.locator('#setwin-close').click();
-  const om = await app.evaluate(() => ({ top: [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => b.dataset.top),
-    svg: !!document.querySelector('#menu button[data-top=scan] .mi svg path'), inv: window.sgPlayer.P.groupOf('scan') }));
-  ok(om.top.slice(-2).join(' ') === 'kod scan' && om.svg && om.inv === 'scan', 'П39 (Т56-5 а): СКАНЕР — вкладкой справа от КОД: ' + JSON.stringify(om));
-  await app.screenshot({ path: `${shots}/app-2g-out-scan.png` });
-  // нажатие и уход — в одном шаге: на сканере тестовая камера показывает QR, и окно кода закрыло бы меню (ошибка 10)
-  ok(await app.evaluate(() => { document.querySelector('#menu button[data-top=scan]').click();
-    const r = document.getElementById('tab-scan').classList.contains('on') && document.querySelector('#menu button[data-top=scan]').classList.contains('on');
-    window.sgPlayer.P.setTab('code'); return r; }), 'П39: вынесенная вкладка открывает раздел сразу');
-  await goTab(app, 'code');
-  await type('0000', 'main');
-  await app.locator('#setwin.on [data-set=out] [data-v=scan]').click();
-  await app.locator('#setwin-close').click();
-  ok(await app.locator('#menu button[data-top=scan]').count() === 0 && await app.evaluate(() => window.sgPlayer.P.groupOf('scan')) === 'inv', 'П39: вернули — СКАНЕР снова раздел ИНВ');
+  await app.locator('#menu button[data-top=inv]').click();
+  const iv = await app.evaluate(() => ({ secs: [...document.querySelectorAll('#tab-menu.on .sec')].map((b) => b.dataset.sec), keys: window.sgPlayer.P.invItems(),
+    labels: [...document.querySelectorAll('#tab-menu.on .sec .ml')].map((b) => b.textContent), cfg: document.querySelector('#tab-menu .sec[data-sec=cfg]').className,
+    svg: [...document.querySelectorAll('#tab-menu.on .sec')].every((b) => !!b.querySelector('.mi svg path')), bar: document.getElementById('secbar').hidden }));
+  ok(iv.secs.slice(0, 3).join(' ') === 'look use spec' && iv.secs[iv.secs.length - 1] === 'cfg' && iv.secs.join() === iv.keys.join() && iv.svg && iv.bar &&
+    iv.labels.slice(0, 3).join(' ') === 'ОСМОТРЕТЬ ИСПОЛЬЗОВАТЬ ОСОБОЕ' && /inv-cfg-item/.test(iv.cfg) && !iv.secs.includes('scan') && !iv.secs.includes('apps'),
+    'П46: ИНВ — «осмотреть», «использовать», «особое» … «Настройка» последней, без разделов: ' + JSON.stringify(iv));
+  await app.screenshot({ path: `${shots}/app-2g-inv.png` });
+  // основной предмет — сканер с названием сверху (открыть и уйти — одним шагом)
+  const lk = await app.evaluate(() => { document.querySelector('#tab-menu .sec[data-sec=look]').click();
+    const r = { on: document.getElementById('scanlay').classList.contains('on'), title: document.getElementById('scanlay-title').textContent }; window.sgPlayer.P.closeTop(); return r; });
+  ok(lk.on && lk.title === 'ОСМОТРЕТЬ', 'П46 (06, 177): «осмотреть» — сканер QR с названием сверху: ' + JSON.stringify(lk));
+  // «Настройка»: короткое нажатие — ничего; долгое (2 с) — галочки у всех, по умолчанию сняты
+  const hold = (ms) => app.evaluate((ms) => new Promise((res) => { const el = document.querySelector('#tab-menu .sec[data-sec=cfg]');
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); const w = el.classList.contains('hold');
+    setTimeout(() => { const e2 = document.querySelector('#tab-menu .sec[data-sec=cfg]'); e2.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); res(w); }, ms); }), ms);
+  const fillOn = await hold(600);
+  ok(fillOn && !(await app.evaluate(() => window.sgPlayer.P.invCfg())), 'П46 (834 (2)): «Настройка» — заливка, пока держишь; отпустил раньше 2 с — режима нет');
+  await hold(2300);
+  const cf = await app.evaluate(() => ({ on: window.sgPlayer.P.invCfg(), boxes: document.querySelectorAll('#tab-menu .pin-box').length, checked: document.querySelectorAll('#tab-menu .pin-box.on').length,
+    n: document.querySelectorAll('#tab-menu .sec').length }));
+  ok(cf.on && cf.boxes === cf.n - 1 && cf.checked === 0, 'П46 (834 (3)): долгое нажатие 2 с — галочки у всех предметов, сняты: ' + JSON.stringify(cf));
+  await app.screenshot({ path: `${shots}/app-2g-inv-cfg.png` });
+  await app.locator('#tab-menu .sec[data-sec=use]').click();
+  await app.locator('#tab-menu .sec[data-sec=look]').click();
+  const pn = await app.evaluate(() => ({ top: [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => b.dataset.top), pins: window.sgPlayer.P.pins(),
+    scan: document.getElementById('scanlay').classList.contains('on'), svg: !!document.querySelector('#menu button[data-top=pin-look] .mi svg path') }));
+  ok(pn.top.slice(-3).join(' ') === 'kod pin-look pin-use' && !pn.scan && pn.svg && pn.pins.join() === 'use,look',
+    'П46 (834 (3)): отмеченные — сразу вкладками справа от КОД, по порядку ИНВ; в режиме нажатие — галочка, не сканер: ' + JSON.stringify(pn));
+  await app.locator('#tab-menu .sec[data-sec=use]').click();
+  ok(await app.evaluate(() => window.sgPlayer.P.pins().join() === 'look' && !document.querySelector('#menu button[data-top=pin-use]')), 'П46: сняли галочку — вкладки нет');
+  await app.locator('#menu button[data-top=dok]').click();
+  ok(await app.evaluate(() => !window.sgPlayer.P.invCfg()), 'П46 (834 (4)): переход на другую вкладку — выход из «Настройки»');
+  const pt = await app.evaluate(() => { document.querySelector('#menu button[data-top=pin-look]').click();
+    const r = { on: document.getElementById('scanlay').classList.contains('on'), title: document.getElementById('scanlay-title').textContent }; window.sgPlayer.P.closeTop(); return r; });
+  ok(pt.on && pt.title === 'ОСМОТРЕТЬ', 'П46: закреплённая вкладка — сразу предмет: ' + JSON.stringify(pt));
+  await app.locator('#menu button[data-top=inv]').click();
+  await hold(2300);
+  await app.locator('#tab-menu .sec[data-sec=look]').click();
+  await hold(2300);
+  ok(await app.evaluate(() => !window.sgPlayer.P.invCfg() && !window.sgPlayer.P.pins().length && !document.querySelector('#menu button[data-top^=pin]')), 'П46 (834 (4)): снова долгое нажатие — выход; галочки сняты — вкладок нет');
+  // П46 (06, 177; Т69-5 а; 833; 836): основные предметы и коды, отметка публикации, планшет
+  const bt = await app.evaluate(() => { const SG = window.SG;
+    const g = SG.normalize({ masterCode: 'MASTER1', accounts: [{ id: 'a1', name: 'Первый', login: 'A1' }], chapters: [{ name: 'Пролог' }, { name: 'Глава 1', code: 'G1' }, { name: 'Глава 2' }],
+      codes: [{ code: 'LAMP', app: 'look', answer: 'смотрит' }, { code: 'LAMP', answer: 'общий' }, { code: 'DOOR', answer: 'дверь' }],
+      blocks: [{ id: 'f1', title: 'Ф1', story: true, start: true, pub: 'now' }, { id: 'f2', story: true, start: true, pub: 'x' }, { id: 'f3', story: true, start: true, pub: 'no' },
+        { id: 'm1', story: true, mOf: 'f1', pub: 'now' }, { id: 't1', story: true, start: true, garble: 3 }, { id: 'n1', start: true, garble: 3 }] });
+    const st = (ch) => ({ account: 'a1', chapter: ch, vars: {}, unlocked: [], received: [] });
+    const k = (code, app) => { const r = SG.resolveCode(g, st(1), code, app); return r.kind + (r.code ? ':' + r.code.answer : ''); };
+    const vis = (ch) => SG.visibleBlocks(g, st(ch)).map((b) => b.id).join(), tab = (ch) => SG.tabletBlocks(g, st(ch)).map((b) => b.id).join();
+    return { codes: [k('LAMP', 'look'), k('LAMP', 'use'), k('LAMP', ''), k('DOOR', 'spec'), k('MASTER1', 'look'), k('G1', 'look')].join(' '),
+      prob: SG.problems(g, {}).some((x) => /прибор удалён/.test(x.text)), pub: g.blocks.map((b) => b.pub).join(','), vis1: vis(1), tab1: tab(1), vis3: vis(3), tab3: tab(3) };
+  });
+  ok(bt.codes === 'code:смотрит code:общий code:общий code:дверь wrong wrong' && !bt.prob,
+    'П46 (06, 177): код с прибором «осмотреть» — только у него, общий — у любого из трёх; мастерский и главы — только в КОД: ' + bt.codes);
+  ok(bt.pub === 'now,,no,,,', 'П46 (06, 833; twine2/05, 26): pub — «»/now/no, иное и у «М» — «»: ' + bt.pub);
+  ok(bt.vis1 === 'f1,f2,f3,m1,n1' && bt.tab1 === 't1' && bt.vis3 === 'f1,f2,f3,m1,t1,n1' && bt.tab3 === '',
+    'П46 (06, 836): искажённый сюжетный файл — не в «Документах», в ИНВ планшетом; расшифрован — в «Документах»: ' + JSON.stringify(bt));
   // П40 (06, 791): код настроек один у всех (0000), во всех главах; свои коды и settingsCodeTo (П39) не действуют — подсказка в «Проверке»
   const sc = await app.evaluate(() => { const SG = window.SG;
     const g = SG.normalize({ settingsCode: '0000', settingsCodeTo: 1, accounts: [{ id: 'a1', name: 'Первый', login: 'A1', settingsCode: '1111' }, { id: 'a2', name: 'Второй', login: 'A2', settingsCode: '2222' }],
@@ -1077,13 +1124,19 @@ await app.locator('#first [data-kbd=own]').click();
 ok(await app.locator('#first.on').count() === 0 && await cssVar('--text') === '#33ff66', 'медик: первый вход без выбора цвета, интерфейс главы (зелёный)');
 ok(!(await app.locator('#bar-color').isVisible()), 'у медика нет кнопки ◐');
 
-// сканер: QR 4242 у медика — нет доступа + описание повреждения
-await goTab(app, 'scan');
+// сканер: QR 4242 у медика — нет доступа + описание повреждения (П46: КОД → «СКАНИРОВАТЬ QR»)
+await goTab(app, 'code');
+await app.locator('#code-scan').click();
 await app.locator('#dlg.on').waitFor({ timeout: 15000 });
 ok(await app.locator('#dlg.on .dlg-title', { hasText: 'НЕТ ДОСТУПА' }).count() === 1, 'зелёно-чёрный QR из редактора отсканирован: медику «нет доступа»');
 ok(await app.locator('#dlg-list .item', { hasText: 'Повреждённое устройство' }).count() === 1, 'медику открылось описание повреждения');
 await app.screenshot({ path: `${shots}/app-7-scan.png` });
 await app.locator('#dlg .btn').click();
+// П46 (06, 177): тот же общий код — и «осмотреть» в ИНВ (ответ — как у сканера)
+await app.evaluate(() => window.sgPlayer.P.useTool('look'));
+await app.locator('#dlg.on .dlg-title', { hasText: 'НЕТ ДОСТУПА' }).waitFor({ timeout: 15000 });
+ok(await app.locator('#scanlay.on #scanlay-title', { hasText: 'ОСМОТРЕТЬ' }).count() === 1, 'П46: «осмотреть» на общем QR — тот же ответ «НЕТ ДОСТУПА»');
+await app.evaluate(() => { window.sgPlayer.P.closeTop(); window.sgPlayer.P.closeTop(); });
 await goTab(app, 'data');
 ok(await app.locator('.item', { hasText: 'Журнал планшета' }).count() === 0, 'журнал инженера медику не виден');
 

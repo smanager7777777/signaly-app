@@ -11,8 +11,9 @@ console.log('Датчики: «держи ровно», «в руках» (П25,
 const motion = (p, x, y, z) => p.evaluate(([x, y, z]) => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x, y, z } })), [x, y, z]);
 await closeDlg(pB);
 const sh0 = await pB.evaluate(() => window.SGNet.state['var:shakes'] || 0);
-await goTab(pB, 'apps');
-await pB.locator('#tab-apps .item', { hasText: 'Пульсоксиметр' }).click();
+// П46 (06, 832 (2)): прибор — отдельный предмет ИНВ
+await pB.locator('#menu button[data-top=inv]').click();
+await pB.locator('#tab-menu.on .sec.inv-item', { hasText: 'Пульсоксиметр' }).click();
 await pB.locator('#scanlay.on').waitFor();
 await pB.evaluate(() => window.sgPlayer.P.appScanned('BADGE-A'));
 ok(await waitFor(async () => /ИЗМЕРЕНИЕ/.test(await pB.locator('#scanlay-hint').textContent())), 'прибор: после QR — «ИЗМЕРЕНИЕ…», полоса');

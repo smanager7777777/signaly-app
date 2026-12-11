@@ -146,6 +146,17 @@
     }
     b.style.display = P.state && P.state.masterDev ? '' : 'none';
   });
+  /* П46 (Т68-3 в — П-132): о раскрытии файла знает только мастер — строка в журнале «ПЕРЕПИСКИ» (ключ reveal: центра). */
+  var revSeen = {};
+  function revLog(key, v) {
+    if (!/^reveal:/.test(key) || !v || revSeen[key]) return;
+    revSeen[key] = 1;
+    log.push({ kind: 'reveal', at: v.at, from: { acc: v.acc }, body: v });
+    if (log.length > 500) log.shift();
+    if (tab === 'log' && $('console').classList.contains('on') && !typing()) render();
+  }
+  Net.on('state', revLog);
+  Net.on('welcome', function () { Object.keys(Net.state || {}).forEach(function (k) { revLog(k, Net.state[k]); }); });
   P.on('msg', function (o) {
     if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new') {
       log.push(o);
@@ -211,7 +222,7 @@
         ip ? h('div', { class: 'cqr' }, P.qr('SGNET:' + centerUrl(ip), 300), h('div', { class: 'big', text: ip + ':' + center.port })) :
           h('p', { class: 'warn', text: 'Нет адреса Wi-Fi: включите Wi-Fi или точку доступа.' }),
         (center.ips || []).length > 1 ? h('p', { class: 'hint', text: 'Другие адреса: ' + center.ips.slice(1).join(', ') }) : null,
-        h('p', { class: 'hint', text: 'Игроки сканируют этот QR на экране входа («СКАНЕР QR») или вкладкой «СКАНЕР». QR можно сохранить снимком экрана и распечатать.' }),
+        h('p', { class: 'hint', text: 'Игроки сканируют этот QR на экране входа («СКАНЕР QR») или кнопкой «СКАНИРОВАТЬ QR» во вкладке КОД. QR можно сохранить снимком экрана и распечатать.' }),
         ip ? h('p', { class: 'hint', text: 'Проверка сети: на другом телефоне откройте в Chrome http://' + ip + ':' + center.port + ' — должно показаться SIGNALY CENTER OK.' }) : null,
         h('p', { class: 'hint', text: 'На игре: на этом телефоне включена точка доступа, все телефоны и терминал подключены к ней (11 устройств — проверьте в настройках точки «максимум устройств»). Если точку выключили и включили — телефоны переподключатся сами; адрес сменился — найдут центр по шлюзу сети.' }),
         btn('Не гасить экран (телефон на зарядке)', function () { plugin.keepScreen({ on: true }); done('ЭКРАН НЕ ГАСНЕТ'); }, 'dim'),
@@ -672,7 +683,7 @@
         f.role === 'master' && b.as ? b.as.name + ' (мастер)' : accName(f.acc) + (b.anon ? ' (анонимно)' : '');
       var d = new Date((o.at || Date.now()) - Net.offset);
       var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
-        o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
+        o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'reveal' ? '[раскрыт файл] «' + (b.title || b.id || '') + '»' + (b.auto ? ' — сразу после прочтения' : '') : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
         o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :
         o.kind === 'game' ? '[мини-игра] ' + (b.name || '') + ': ' + (b.fork ? 'исход «' + (b.branchName || '') + '»' : (b.res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ') + (b.branches && b.branches.length ? ' («' + b.branches.join('», «') + '»)' : '')) :
         '[итог голосования] ' + (b.id || '');

@@ -320,9 +320,11 @@ ok(await waitFor(async () => (await title(pA)) === 'ПОДТВЕРЖДЕНО'), 
 await closeDlg(pA); await closeDlg(pB);
 
 console.log('Приборы');
-ok(await hasTab(pB, 'apps') && !(await hasTab(pA, 'apps')), 'градусник есть у Медика, у Инженера приборов нет');
-await goTab(pB, 'apps');
-await pB.locator('.item.app', { hasText: 'Градусник' }).click();
+// П46 (06, 832 (2)): папки «ПРИБОРЫ» нет — каждый прибор отдельным предметом ИНВ (data-sec = «app-<id>»)
+const invApps = (p) => p.evaluate(() => window.sgPlayer.P.invItems().filter((k) => /^app-/.test(k)));
+const openItem = async (p, name) => { await p.locator('#menu button[data-top=inv]').click(); await p.locator('#tab-menu.on .sec.inv-item', { hasText: name }).click(); };
+ok((await invApps(pB)).length > 0 && !(await invApps(pA)).length, 'градусник есть у Медика, у Инженера приборов нет');
+await openItem(pB, 'Градусник');
 await pB.locator('#scanlay.on').waitFor();
 ok((await pB.locator('#scanlay-title').textContent()) === 'ТЕРМОМЕТР ТМ-3' && await pB.locator('#scanlay input').count() === 0, 'прибор: только камера, без ручного ввода');
 const scanB = (c) => pB.evaluate((x) => window.sgPlayer.P.scanCb()(x), c);
@@ -346,8 +348,7 @@ await closeDlg(pB);
 await enter(pA, '7001');
 ok(await waitFor(async () => (await title(pA)) === 'ДОСТУПЕН ПРИБОР'), 'Инженеру код открыл детектор лжи');
 await closeDlg(pA);
-await goTab(pA, 'apps');
-await pA.locator('.item.app', { hasText: 'Детектор лжи' }).click();
+await openItem(pA, 'Детектор лжи');
 const lie = new Set();
 for (let i = 0; i < 8; i++) { await pA.evaluate(() => window.sgPlayer.P.scanCb()('BADGE-A')); lie.add(await text(pA)); await closeDlg(pA); }
 ok(lie.has('ПРАВДА') && lie.has('ЛОЖЬ'), 'детектор лжи: случайно правда или ложь (' + [...lie].join(', ') + ')');
@@ -905,12 +906,15 @@ await enter(pT, 'CAM');
 ok(await waitFor(async () => (await hasTab(pT, 'photo')) && (await pT.locator('#tab-photo.on').count()) === 1, 3000), 'код CAM открыл скрытую программу');
 await goTab(pT, 'data');
 ok(await waitFor(async () => (!(await hasTab(pT, 'photo'))), 2000), 'ушёл на другую вкладку — программа снова скрыта');
-ok(await (!(await hasTab(pT, 'apps'))), 'скрытый прибор — вкладки «ПРИБОРЫ» нет');
+ok(!(await invApps(pT)).includes('app-pS'), 'П46 (Т69-5 а): скрытый прибор — в ИНВ не виден');
 await pT.evaluate(() => window.sgPlayer.P.voiceHeard('шпион на связи', false));
 ok(await waitFor(async () => (await pT.locator('#scanlay.on').count()) === 1 && /СКАНЕР ШПИОНА/.test(await pT.locator('#scanlay-title').textContent()), 3000), 'голосом «шпион на связи» — скрытый прибор сразу на экране');
 await pT.evaluate(() => window.sgPlayer.P.closeTop());
 await sleep(300);
-ok(await (!(await hasTab(pT, 'apps'))), 'после выхода прибор снова не виден');
+await pT.locator('#menu button[data-top=inv]').click();
+ok((await invApps(pT)).includes('app-pS'), 'П46 (Т69-5 а): открытый голосом скрытый прибор — в ИНВ (скрытый инвентарь)');
+await goTab(pT, 'data');
+ok(!(await invApps(pT)).includes('app-pS'), 'П46: ушёл из ИНВ — прибор снова скрыт');
 // П19 (замечание 2): код SPY набран — прибор без окна «ДОСТУП ОТКРЫТ»; одно нажатие «назад» — снова ввод кода
 await enter(pT, 'SPY');
 ok(await waitFor(async () => (await pT.locator('#scanlay.on').count()) === 1, 3000) && (await pT.locator('#dlg.on').count()) === 0, 'код SPY — сразу «СКАНЕР ШПИОНА», окна ответа нет');
@@ -1020,8 +1024,8 @@ await goTab(pA, 'chat');
 ok(!(await pA.locator('#tab-chat .chan-radio, #tab-chat [data-ch=radio]').count()), 'П44 (06, 830): в СВЗ строки «РАДИО» больше нет');
 await pA.evaluate(() => window.sgPlayer.P.showMenu('inv'));
 const rStat = (p) => p.evaluate(() => window.sgPlayer.P.radioStat());
-ok(await pA.evaluate(() => { const f = document.querySelector('#tab-menu .sec'); return !!f && f.matches('.sec-radio.off') && !!f.querySelector('.rdo-static'); }),
-  'П44 (Т64-4 а): «РАДИО» первой строкой ИНВ — до ремонта серая, вместо надписи — плашка с помехами');
+ok(await pA.evaluate(() => { const f = document.querySelectorAll('#tab-menu .sec')[3]; return !!f && f.matches('.sec-radio.off') && !!f.querySelector('.rdo-static'); }),
+  'П46 (Т69-1 а): «РАДИО» в ИНВ сразу за тремя основными; П44 (Т64-4 а) — до ремонта серая, вместо надписи — плашка с помехами');
 await pA.locator('#tab-menu .sec-radio').click();
 await sleep(200);
 ok(!(await pA.locator('#radioview.on').count()) && (await rStat(pA)).level === 0, 'П43: до ремонта радио не открывается');

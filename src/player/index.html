@@ -57,9 +57,7 @@
     <nav id="tabs" hidden>
       <button data-tab="data" class="on">ФАЙЛЫ</button>
       <button data-tab="code">КОД</button>
-      <button data-tab="scan">СКАНЕР</button>
       <button data-tab="chat" hidden>СВЯЗЬ</button>
-      <button data-tab="apps" hidden>ПРИБОРЫ</button>
       <button data-tab="sstv" hidden>СИГНАЛ</button>
       <button data-tab="photo" hidden>КАМЕРА</button>
       <button data-tab="notes" hidden>ЗАМЕТКИ</button>
@@ -77,15 +75,7 @@
     <main id="tab-code" class="tab">
       <p class="tab-title">ВВОД КОДА</p>
       <div class="codebox" data-pad="main"></div>
-    </main>
-    <main id="tab-scan" class="tab">
-      <p class="tab-title">СКАНЕР</p>
-      <div class="scanbox">
-        <video id="scan-video" playsinline muted></video>
-        <div class="scan-frame"><i></i><i></i><i></i><i></i><b class="scan-line"></b></div>
-        <p class="scan-msg" id="scan-msg">НАЖМИТЕ «ВКЛЮЧИТЬ»</p>
-      </div>
-      <button class="btn" id="scan-toggle">ВКЛЮЧИТЬ КАМЕРУ</button>
+      <button class="btn" id="code-scan">СКАНИРОВАТЬ QR</button>
     </main>
     <main id="tab-sstv" class="tab">
       <p class="tab-title">ПРИЁМ СИГНАЛОВ</p>
@@ -101,7 +91,6 @@
       <div class="sstv-got" id="sstv-got"></div>
     </main>
     <main id="tab-chat" class="tab"></main>
-    <main id="tab-apps" class="tab"></main>
     <main id="tab-photo" class="tab">
       <p class="tab-title">КАМЕРА</p>
       <div class="scanbox photo-box"><video id="photo-video" playsinline muted></video><canvas id="photo-canvas"></canvas></div>

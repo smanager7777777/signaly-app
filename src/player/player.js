@@ -59,8 +59,8 @@
     var id = state.account;
     if (!state.byAccount[id]) state.byAccount[id] = { unlocked: [], seen: [] };
     var m = state.byAccount[id];
-    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
-    ['apps', 'chat', 'notes', 'photos', 'received'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
+    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed', 'invAt'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
+    ['apps', 'chat', 'notes', 'photos', 'received', 'pins'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
     packNotes(m);
     return m;
   }
@@ -885,7 +885,9 @@
     app = app || '';
     var r = SG.resolveCode(game, flatState(), raw, app);
     var T = game.texts;
-    var ap = app ? SG.byId(game.apps, app) : null;
+    var ap = SG.toolOf(game, app);
+    // П46 (06, 177): основной предмет нашёл общий код (без прибора) — ответ как прежде у «СКАНЕРА»
+    if (ap && SG.baseTool(app) && r.code && !r.code.app) ap = null;
     if (r.kind === 'master') { master(); return true; }
     if (r.kind === 'settings') { P.settings(); return true; }
     // П25 (06, 146): шпионаж текстом — «код прослушки», проверка линии, прервать
@@ -1159,11 +1161,13 @@
       var ap = SG.byId(game.apps, b.id);
       if (ap && ap.hidden && SG.allowed(ap.who, state.account)) {
         // П17: скрытый прибор — сразу на экране. П19: открыт кодом — без окна ответа (или после него), см. finish()
+        // П46 (Т69-5 а): скрытый инвентарь — открытый кодом предмет виден в ИНВ, пока игрок не уйдёт из ИНВ
+        if (shownApps.indexOf(ap.id) < 0) shownApps.push(ap.id);
         if (finishing) { finishing.app = ap; return; }
         setTimeout(function () { if (P.openApp) P.openApp(ap); }, 350);
         return;
       }
-      if (ap && SG.allowed(ap.who, state.account)) { P.sound('note'); dialog({ title: 'ДОСТУПЕН ПРИБОР', text: '**' + ap.name + '**\n\nВкладка «ПРИБОРЫ».' }); }
+      if (ap && SG.allowed(ap.who, state.account)) { P.sound('note'); dialog({ title: 'ДОСТУПЕН ПРИБОР', text: '**' + ap.name + '**\n\nВкладка «ИНВ».' }); }
     } else if (o.kind === 'signed') {
       var p = m.pendingSign[b.key];
       if (!p) return;
@@ -1171,7 +1175,7 @@
       var code = SG.byId(game.codes, p.code);
       if (!code) return;
       var r = { kind: 'code', code: code, ok: true, variant: SG.pickVariant(code, flatState()) };
-      finish(r, 1, { ok: true, signers: b.signers }, code.app ? SG.byId(game.apps, code.app) : null);
+      finish(r, 1, { ok: true, signers: b.signers }, SG.toolOf(game, code.app));
     } else hook('kind:' + o.kind, b, o);
   }
 
@@ -1410,15 +1414,8 @@
     hook('camOff', scan.owner);
     scan.owner = '';
   }
-  function startScan() {
-    startCam($('scan-video'), $('scan-msg'), function (code) { found(code); }, 'tab');
-    $('scan-toggle').textContent = 'ВЫКЛЮЧИТЬ КАМЕРУ';
-  }
-  function stopScan() {
-    stopCam('tab');
-    $('scan-toggle').textContent = 'ВКЛЮЧИТЬ КАМЕРУ';
-    if (!scan.stream) $('scan-msg').textContent = 'НАЖМИТЕ «ВКЛЮЧИТЬ»';
-  }
+  // П46 (Т69-2 а): раздела «СКАНЕР» нет — общий скан QR кнопкой во вкладке КОД (поверх, как на экране входа)
+  function stopScan() { stopCam('tab'); }
   function tick() {
     var v = scan.video;
     if (!scan.cb || scan.busy || !v || !v.videoWidth || $('dlg').classList.contains('on')) return;
@@ -1443,13 +1440,18 @@
     }
   }
   var lastCode = { v: '', t: 0 };
+  $('code-scan').addEventListener('click', function () {
+    P.sound('key');
+    scanOverlay('СКАНЕР', 'QR «СЕТЬ», мастерский код или код с места', function (code) {
+      closeTop();
+      setTimeout(function () { found(code); }, 60);
+    });
+  });
   function found(text) {
-    var code = text.replace(/^SG:/i, '');
+    var code = String(text).replace(/^SG:/i, '');
     hook('scan', code);   // П16: событие телефона «отсканирован QR»
-    if (acc()) enter(code, 'scan');
-    else { stopScan(); enter(code, 'scan'); }
+    enter(code, 'scan');
   }
-  $('scan-toggle').addEventListener('click', function () { scan.owner === 'tab' && scan.stream ? stopScan() : startScan(); });
 
   /* Сканер поверх (экран входа: QR «СЕТЬ», код входа, мастер; приборы — только камера). */
   function scanOverlay(title, hint, cb, cls) {
@@ -1639,7 +1641,8 @@
     if (sst) nav.appendChild(sst);
     DOCSECS.forEach(function (t) { nav.appendChild(nav.querySelector('button[data-tab=' + t + ']')); });   // П44: после ЗАМЕТОК
     nav.appendChild(nav.querySelector('button[data-tab=tasks]'));   // П37: ЗДН — не в game.menu, в конце (первой не открывается)
-    ['data', 'code', 'scan'].forEach(function (id) { nav.querySelector('button[data-tab=' + id + ']').hidden = menuHidden(id); });
+    ['data', 'code'].forEach(function (id) { nav.querySelector('button[data-tab=' + id + ']').hidden = menuHidden(id); });
+    $('code-scan').hidden = menuHidden('scan');   // П46: «Сканер» скрыт в меню пакета — нет и кнопки в КОД
   }
   function firstTab() {
     var b = Array.prototype.filter.call(document.querySelectorAll('#tabs button'), function (x) { return !x.hidden; })[0];
@@ -1654,8 +1657,6 @@
       b.hidden = st === 'hidden' || menuHidden(id) || (secretOf(id) && P.secretTab !== id);
       b.classList.toggle('broken', st === 'broken' || st === 'denied');
     });
-    var apps = SG.appsFor(game, state.account, state.chapter, mine().apps).filter(function (x) { return !x.hidden; });   // П17: скрытые — только кодом
-    document.querySelector('#tabs button[data-tab=apps]').hidden = !apps.length || menuHidden('apps');
     document.querySelector('#tabs button[data-tab=tasks]').hidden = false;   // П37: ЗДН есть у всех
     menuSync();
     var cur = document.querySelector('#tabs button.on');
@@ -1666,7 +1667,7 @@
   }
 
   /* ---------- вкладки ---------- */
-  var TABS = ['data', 'tasks', 'code', 'scan', 'chat', 'apps', 'sstv', 'photo', 'notes', 'news', 'agit', 'video', 'spy', 'hack', 'off', 'menu'];
+  var TABS = ['data', 'tasks', 'code', 'chat', 'sstv', 'photo', 'notes', 'news', 'agit', 'video', 'spy', 'hack', 'off', 'menu'];
   /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню #menu — 5 вкладок (SG.MENU_GROUPS); прежние вкладки — разделы.
      П39 (К3-б; П-120, П-121): разделы вкладки — отдельный экран-меню #tab-menu вместо полосы: «иконки» — сетка шириной 3
      (иконка 9×9 и короткое название, новое — точка в углу, Т57-3 в) или «классика» — строками, как папки (Т57-4 а);
@@ -1674,8 +1675,12 @@
      доступным разделом открывает его сразу (Т57-1 в). #tabs — только список разделов (скрыт): у кнопки раздела hidden —
      «раздел недоступен», data-n — счётчик. Над разделом — строка пути #secbar «‹ ДОК / ФАЙЛЫ / Схемы» (папки ФАЙЛОВ —
      тем же путём, Т57-4 а): «‹» — на уровень выше, имя вкладки — к экрану-меню.
-     Т56-5 а: СКАНЕР, ПРИБОРЫ, КАМЕРА игрок может вынести вкладкой справа от КОД (state.outTabs — в настройках игрока). */
-  var OUTABLE = ['scan', 'apps', 'photo'];
+     П46 (К4-а; 06, 832, 834, 835; Т69 — П-132): у ИНВ не разделы, а предметы (invItems): три основных («осмотреть»,
+     «использовать», «особое» — 177) → радио → остальные по порядку появления (камера, приборы, планшеты — 836) →
+     «Настройка» (последняя, серая). «Настройка» — долгое нажатие 2 с (заливка слева направо): у всех предметов галочки
+     (по умолчанию сняты); отмеченный — сразу вкладкой справа от КОД (mine().pins, по порядку ИНВ); выход — другая
+     вкладка или снова долгое нажатие. «Отдельные вкладки» (Т56-5 а, state.outTabs) отменены 834 и не читаются (Т69-У3). */
+  var cfgMode = false, shownApps = [], HOLD_MS = 2000;
   var curGroup = 'dok', onMenu = false;
   /* П39 (К3-б2; Т56-6 б): ПЕРЕХВАТ или ВЗЛОМ, открытый из настроек (или кодом, сеансом), — временная вкладка справа;
      переход на другую вкладку её убирает. */
@@ -1691,16 +1696,68 @@
   /* П40 (Т59-7 б): пока идёт сеанс программы, временная вкладка остаётся; кончился — пропадает (если не открыта). */
   function progBusy(t) { return t === 'spy' ? !!(P.spyBusy && P.spyBusy()) : t === 'hack' ? !!(P.hackBusy && P.hackBusy()) : false; }
   setInterval(function () { if (tempTab && P.tabName !== tempTab && !progBusy(tempTab)) { tempTab = null; menuSync(); } }, 1500);
-  function outTabs() {
-    var o = state && Array.isArray(state.outTabs) ? state.outTabs : [];
-    return o.filter(function (t, i) { return OUTABLE.indexOf(t) >= 0 && o.indexOf(t) === i; });
-  }
   function secLabel(t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b ? b.textContent : t; }
-  function groups() {
-    var out = outTabs();
-    return SG.MENU_GROUPS.map(function (g) { return [g[0], g[1], g[2].filter(function (t) { return out.indexOf(t) < 0; })]; })
-      .concat(out.map(function (t) { return [t, secLabel(t), [t]]; }), tempTab ? [[tempTab, secLabel(tempTab), [tempTab]]] : []);
+  /* Предметы ИНВ: {key, label, icon, act, tab (у камеры — экран), cls, cnt, color, radio, cfg}. */
+  function invItems() {
+    if (!game || !acc()) return [];
+    var m = mine(), at = m.invAt, now = Date.now(), ch = false, rest = [];
+    var base = SG.BASE_TOOLS.map(function (t) { return { key: t.id, label: t.name, icon: t.id, act: function () { useTool(t); } }; });
+    var pb = document.querySelector('#tabs button[data-tab=photo]');
+    if (pb && !pb.hidden) rest.push({ key: 'photo', label: pb.textContent, icon: 'photo', tab: 'photo', cls: pb.classList.contains('broken') ? ' broken' : '',
+      act: function () { setTab('photo'); } });
+    (P.appList ? P.appList(shownApps) : []).filter(function (a) { return !menuHidden('apps') || shownApps.indexOf(a.id) >= 0; }).forEach(function (a) {
+      rest.push({ key: 'app-' + a.id, label: a.name, icon: 'apps', color: a.color || '', cnt: P.appLeftText ? P.appLeftText(a) : '', act: function () { P.openApp(a); } });
+    });
+    SG.tabletBlocks(game, flatState()).forEach(function (b) {
+      rest.push({ key: 'tab-' + b.id, label: 'ПЛАНШЕТ', icon: 'tab', act: function () { openTablet(b); } });
+    });
+    rest.forEach(function (x, i) { x.i = i; if (!at[x.key]) { at[x.key] = now; ch = true; } });
+    if (ch) saveSoon();
+    rest.sort(function (a, b) { return at[a.key] - at[b.key] || a.i - b.i; });
+    var rdo = P.radioHas && P.radioHas() ? [{ key: 'radio', label: 'РАДИО', radio: true, act: function () { P.radioTap(); } }] : [];
+    return base.concat(rdo, rest, [{ key: 'cfg', label: 'НАСТРОЙКА', icon: 'cfg', cfg: true }]);
   }
+  // иконка предмета: своя из пакета (game.menuIcons['app-<id>'] — конструктор Twine), иначе по виду предмета
+  function itemIcon(x) { return game ? SG.menuIcon(game, x.key) || SG.menuIcon(game, x.icon) : null; }
+  P.invItems = function () { return invItems().map(function (x) { return x.key; }); };
+  function pins() { return acc() && Array.isArray(mine().pins) ? mine().pins : []; }
+  // закреплённые предметы, которые сейчас есть в ИНВ, — по порядку ИНВ
+  function pinned() { var p = pins(); return invItems().filter(function (x) { return !x.cfg && p.indexOf(x.key) >= 0; }); }
+  function pinTop(x) { return 'pin-' + x.key; }
+  function groups() {
+    return SG.MENU_GROUPS.map(function (g) { return [g[0], g[1], g[2].slice()]; })
+      .concat(pinned().map(function (x) { return [pinTop(x), x.label, x.tab ? [x.tab] : [], x]; }), tempTab ? [[tempTab, secLabel(tempTab), [tempTab]]] : []);
+  }
+  function groupItem(g) { var x = groups().filter(function (y) { return y[0] === g; })[0]; return x && x[3] || null; }
+  /* Основной предмет (177): сканер QR с названием сверху; ответ — по коду с этим предметом, иначе по общему коду. */
+  function useTool(t) {
+    P.sound('key');
+    scanOverlay(t.name, 'Наведите камеру на QR-код', function (code) { hook('scan', code); enter(code, 'scan', t.id); }, 'instr');
+  }
+  P.useTool = function (id) { var t = SG.baseTool(id); if (t) useTool(t); };
+  /* Планшет (836): искажённый сюжетный файл — только текст, со сбоями, пока не расшифрован (К12 — ремонт). */
+  function openTablet(b) {
+    P.sound('key');
+    dialog({ title: 'ПЛАНШЕТ', cls: 'tablet', html: renderItems((b.items || []).filter(function (it) { return it.type === 'text'; }), b) });
+  }
+  function setCfg(on) {
+    if (cfgMode === !!on) return;
+    cfgMode = !!on;
+    if (onMenu && curGroup === 'inv') renderSecMenu();
+    hook('invCfg', cfgMode);
+  }
+  P.invCfg = function (on) { if (on === undefined) return cfgMode; setCfg(on); };
+  function togglePin(x) {
+    var p = pins().slice(), i = p.indexOf(x.key);
+    if (i >= 0) p.splice(i, 1); else p.push(x.key);
+    mine().pins = p;
+    save();
+    P.sound('key');
+    menuSync();
+    renderSecMenu();
+  }
+  P.pins = function () { return pins().slice(); };
+  P.invRefresh = function () { if (onMenu && curGroup === 'inv') renderSecMenu(); };
   function groupOf(tab) {
     var g = groups().filter(function (x) { return x[2].indexOf(tab) >= 0; })[0];
     return g ? g[0] : 'dok';
@@ -1712,9 +1769,8 @@
     return Array.prototype.filter.call(document.querySelectorAll('#tabs button'), function (b) { return groupOf(b.dataset.tab) === g; });
   }
   function visSecs(g) { return secBtns(g).filter(function (b) { return !b.hidden; }); }
-  /* П44 (06, 830): «РАДИО» — первой строкой ИНВ (не вкладка: открывает экран радио поверх). */
-  function radioIn(g) { return g === 'inv' && !!(P.radioHas && P.radioHas()) ? 1 : 0; }
-  function secCount(g) { return visSecs(g).length + radioIn(g); }
+  /* У ИНВ — предметы (всегда есть три основных и «Настройка» — экран-меню); у закреплённой вкладки — один предмет. */
+  function secCount(g) { return g === 'inv' ? invItems().length : groupItem(g) ? 1 : visSecs(g).length; }
   function hasMenu(g) { return secCount(g) > 1; }
   function iconSvg(rows) {
     var n = rows.length, d = '';
@@ -1728,9 +1784,12 @@
       var b = document.createElement('button');
       b.setAttribute('data-top', g[0]);
       b.setAttribute('aria-label', g[1]);
-      var rows = game ? SG.menuIcon(game, g[0]) : SG.MENU_ICONS[g[0]];
-      b.innerHTML = '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml">' + SG.esc(g[1]) + '</span>';
+      var x = g[3];
+      if (x) b.className = 'pin' + (x.cls || '');
+      var rows = x ? (x.radio ? P.radioIcon : itemIcon(x)) : game ? SG.menuIcon(game, g[0]) : SG.MENU_ICONS[g[0]];
+      b.innerHTML = '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml">' + SG.esc(x ? x.label.slice(0, 3) : g[1]) + '</span>';   // П46: у закреплённого — три буквы, как у основных
       b.addEventListener('click', function () {
+        if (x) { if (!x.radio) P.sound('key'); x.act(); return; }   // П46: закреплённый предмет — сразу он
         P.sound('key');
         var list = visSecs(g[0]);
         if (!secCount(g[0])) return;
@@ -1759,8 +1818,8 @@
     box.appendChild(title);
     var wrap = document.createElement('div');
     wrap.className = classic ? 'sec-list' : 'sec-grid';
-    var rdo = radioIn(g) ? P.radioSec(classic, iconSvg) : null;
-    if (rdo) wrap.appendChild(rdo);
+    box.classList.toggle('inv-cfg', g === 'inv' && cfgMode);
+    if (g === 'inv') { invMenu(wrap, classic); box.appendChild(wrap); return; }
     visSecs(g).forEach(function (b) {
       var t = b.dataset.tab, el = document.createElement('button');
       var rows = SG.menuIcon(game, t), dot = secNew(t) ? '<span class="sec-dot"></span>' : '';
@@ -1778,7 +1837,60 @@
     });
     box.appendChild(wrap);
   }
+  function invMenu(wrap, classic) {
+    var p = pins();
+    invItems().forEach(function (x) {
+      var el = x.radio ? P.radioSec(classic, iconSvg) : document.createElement('button');
+      if (!x.radio) {
+        var rows = itemIcon(x);
+        el.className = 'sec inv-item' + (classic ? ' item folder' : '') + (x.cls || '') + (x.cfg ? ' inv-cfg-item' : '');
+        el.innerHTML = classic ? '<span class="ic">' + (x.cfg ? '⚙' : '▸') + '</span><span class="t"></span>' + (x.cnt ? '<span class="cnt"></span>' : '')
+          : '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml"></span>' + (x.cnt ? '<span class="cnt"></span>' : '');
+        el.querySelector(classic ? '.t' : '.ml').textContent = x.label;
+        if (x.cnt) el.querySelector('.cnt').textContent = x.cnt;
+        if (x.color && !x.cfg) el.style.color = x.color;
+      } else el.classList.add('inv-item');
+      el.setAttribute('data-sec', x.key);
+      if (x.cfg) cfgHold(el);
+      else {
+        if (cfgMode) {
+          var on = p.indexOf(x.key) >= 0, ck = document.createElement('span');
+          ck.className = 'pin-box' + (on ? ' on' : '');
+          ck.textContent = on ? '✓' : '';
+          el.appendChild(ck);
+          el.classList.toggle('pinned', on);
+        }
+        // в режиме «Настройки» нажатие — галочка (у радио — тоже: перехватываем до его обработчика)
+        el.addEventListener('click', function (e) {
+          if (!cfgMode) { if (!x.radio) x.act(); return; }
+          e.stopImmediatePropagation();
+          togglePin(x);
+        }, true);
+      }
+      wrap.appendChild(el);
+    });
+  }
+  /* «Настройка» (834 (2), (4)): долгое нажатие 2 с — пока держишь, строка (иконка) заливается слева направо. */
+  function cfgHold(el) {
+    var fill = document.createElement('span'), t = null;
+    fill.className = 'hold-fill';
+    el.appendChild(fill);
+    if (cfgMode) el.classList.add('on');
+    function stop() { clearTimeout(t); t = null; el.classList.remove('hold'); }
+    el.addEventListener('pointerdown', function () {
+      stop();
+      void fill.offsetWidth;
+      el.classList.add('hold');
+      t = setTimeout(function () { t = null; el.classList.remove('hold'); P.sound('ok'); setCfg(!cfgMode); }, HOLD_MS);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.addEventListener(ev, stop); });
+    el.addEventListener('click', function () { if (!cfgMode && !el.classList.contains('hold')) P.sound('err'); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  // П46: ушли из ИНВ — режим «Настройки» выключен (834 (4)), открытые кодом скрытые предметы снова скрыты (Т69-5 а)
+  function leaveInv(g) { if (g === 'inv') return; setCfg(false); if (curGroup === 'inv') shownApps = []; }
   function showMenu(g) {
+    leaveInv(g);
     if (P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
     if (tempTab && g !== tempTab && !progBusy(tempTab)) tempTab = null;
     curGroup = g;
@@ -1832,18 +1944,19 @@
     return false;
   }
   function menuSync() {
-    var key = (game ? game.title + ':' + (game.menuIcons ? JSON.stringify(game.menuIcons).length : 0) : '') + '|' + outTabs().join(',') + '|' + (tempTab || '');
+    var key = (game ? game.title + ':' + (game.menuIcons ? JSON.stringify(game.menuIcons).length : 0) : '') + '|' +
+      groups().map(function (x) { return x[0] + (x[3] ? ':' + x[3].label + (x[3].cls || '') : ''); }).join(',');
     if (menuOf !== game || menuKey !== key || !$('menu').children.length) { menuOf = game; menuKey = key; buildMenu(); }
-    // вынесли раздел вкладкой или вернули (Т56-5 а) — вкладка раздела другая
+    // закрепили предмет вкладкой или сняли (834) — вкладка раздела другая
     if (!onMenu && P.tabName) curGroup = groupOf(P.tabName);
     else if (onMenu && !groups().some(function (x) { return x[0] === curGroup; })) { onMenu = false; setTab(firstTab()); return; }
     var g = curGroup;
     var nav = $('menu');
     nav.classList.toggle('classic', !!(state && state.menuLook === 'classic'));
     groups().forEach(function (x) {
-      var tb = nav.querySelector('button[data-top=' + x[0] + ']');
+      var tb = Array.prototype.filter.call(nav.children, function (e) { return e.getAttribute('data-top') === x[0]; })[0];
       if (!tb) return;
-      var list = visSecs(x[0]);
+      var list = x[0] === 'inv' ? [] : visSecs(x[0]);   // П46: у ИНВ разделов нет — камера сломана, а ИНВ — нет
       tb.hidden = !secCount(x[0]);
       tb.classList.toggle('on', x[0] === g);
       tb.classList.toggle('broken', list.length > 0 && list.every(function (b) { return b.classList.contains('broken'); }));
@@ -1854,7 +1967,7 @@
     secbarSync();
     if (onMenu) {
       var vis = visSecs(g);
-      if (secCount(g) > 1 || (vis.length === 0 && radioIn(g))) renderSecMenu();
+      if (g === 'inv' || secCount(g) > 1) renderSecMenu();
       else if (vis.length === 1) setTab(vis[0].dataset.tab);   // разделов осталось один — сразу он
       else setTab(firstTab());
       return;
@@ -1876,6 +1989,7 @@
   function setTab(name) {
     if (name !== 'tasks') zdnSub = '';   // П35 → П37: список непрочитанных («Новые файлы», ЗДН) — до ухода с ЗДН
     if (P.secretTab && name !== P.secretTab) { P.secretTab = null; setTimeout(renderModules, 0); }
+    leaveInv(groupOf(name));
     var show = name;
     var st = MODTABS.indexOf(name) >= 0 ? modState(name) : 'on';
     if (st !== 'on') {
@@ -1893,8 +2007,7 @@
     menuSync();
     if (show === 'tasks') renderTasks();
     if (DOCSECS.indexOf(show) >= 0) renderDocSec(show);
-    if (show !== 'scan') stopScan();
-    else startScan();
+    stopScan();
     if (show !== 'sstv') stopRadio();
     else startRadio();
     hook('tab', show);

@@ -394,14 +394,7 @@
     // П41 (К3-г (3); Т44-2 в — П-115): порядок чатов в СВЗ
     if (P.acc() && P.modState('chat') !== 'hidden') setRow(box, 'corder', 'Порядок чатов', 'Система, общий, персонажи по порядку — или сверху чат с последним сообщением.',
       [['def', 'ПО ПОРЯДКУ'], ['last', 'ПО ПОСЛЕДНЕМУ']], st.chatOrder === 'last' ? 'last' : 'def', function (v) { st.chatOrder = v === 'last' ? 'last' : ''; if (P.renderChat) P.renderChat(); });
-    var outs = ['scan', 'apps', 'photo'].filter(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b && !b.hidden; });
-    if (outs.length) {   // Т56-5 а
-      var o = function () { return Array.isArray(st.outTabs) ? st.outTabs : []; };
-      setRow(box, 'out', 'Отдельные вкладки', 'Вынести раздел инвентаря вкладкой справа от КОД (нажмите ещё раз — вернуть).',
-        outs.map(function (t) { return [t, document.querySelector('#tabs button[data-tab=' + t + ']').textContent]; }),
-        function (t) { return o().indexOf(t) >= 0; },
-        function (t) { st.outTabs = o().indexOf(t) >= 0 ? o().filter(function (x) { return x !== t; }) : o().concat([t]); });
-    }
+    // П46 (06, 834): строки «Отдельные вкладки» (Т56-5 а) нет — закрепление вкладкой предметом «Настройка» в ИНВ
     // П40 (06, 544): «Правила» — «Общие правила» (игры) и «Личные правила» (персонажа)
     var me = P.acc(), rl = [['all', 'ОБЩИЕ ПРАВИЛА', String(g.rulesText || '')], ['me', 'ЛИЧНЫЕ ПРАВИЛА', me ? String(me.rulesText || '') : '']]
       .filter(function (x) { return x[2].trim(); });
@@ -555,7 +548,6 @@
     bar.textContent = heavy.map(function (a) {
       return (a.g.state ? '◆ ' : '⚠ ') + a.g.name.toUpperCase() + (a.g.fix === 'shake' ? ' — ВСТРЯХНИТЕ ТЕЛЕФОН' : a.g.fix === 'code' ? ' — НУЖЕН КОД РЕМОНТА' : '');
     }).join(' · ');
-    if (P.tab === 'scan' && P.scanBlocked()) $('scan-msg').textContent = P.game.texts.scanFail;
   }
   P.paintGlitches = paint;
   /* П25 (06, 141): сбои «0/1» (везде или только в чатах) и «не те буквы» — доля растёт со временем сбоя. */
@@ -805,7 +797,7 @@
     box.appendChild(P.qr('SGB:' + b.id));
     var p = document.createElement('p');
     p.className = 'hint';
-    p.textContent = 'Пусть другой игрок отсканирует этот код вкладкой «СКАНЕР».';
+    p.textContent = 'Пусть другой игрок отсканирует этот код: КОД → «СКАНИРОВАТЬ QR».';
     box.appendChild(p);
     P.dialog({ title: 'ПЕРЕДАТЬ: ' + (b.title || ''), html: box });
   };

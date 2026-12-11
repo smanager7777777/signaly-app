@@ -50,12 +50,15 @@
     el.innerHTML = classic ? '<span class="ic">⌁</span><span class="t"><span class="cn">РАДИО</span>' + sub + '</span>'
       : '<span class="mi">' + iconSvg(ICON) + '</span><span class="ml">РАДИО</span>' + sub;
     if (lv) el.querySelector('.lm').textContent = pendingText(n) || 'ЭФИР';
-    el.addEventListener('click', function () {
-      if (!net().level) { P.sound('err'); return; }
-      openRadio();
-    });
+    el.addEventListener('click', function () { if (!(P.invCfg && P.invCfg())) P.radioTap(); });   // П46: в «Настройке» — галочка
     return el;
   };
+  // П46 (06, 832 (3)): радио — предмет ИНВ; закреплённое вкладкой — то же нажатие; до ремонта — не открывается
+  P.radioTap = function () {
+    if (!net().level) { P.sound('err'); return; }
+    openRadio();
+  };
+  P.radioIcon = ICON;
   function pendingText(n) {
     var own = n.tx.filter(function (t) { return !t.only && t.text; })[0];
     if (!n.tx.some(function (t) { return !t.only; })) return '';
