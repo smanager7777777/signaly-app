@@ -100,6 +100,42 @@
       h('p', { class: 'hint', text: 'У каждого персонажа своё значение (видят центр, пульт и терминал). Через «·» — сумма прибавлений за окно «за N мин». В текстах: {{имя}} — своё, {{имя@Имя персонажа}} или {{имя@#номер}} — чужое.' }),
       h('div', { class: 'ct2', text: 'ИЗМЕНЕНИЯ (последние ' + log.length + ')' }), log.length ? log : h('p', { class: 'hint', text: 'Пока нет.' }));
   }
+  /* П47 (К6-а; 06, 352, 600): задания текущей главы на пульте. Назначить — ключ taskasg:<id> (кандидатов больше одного);
+     «Выполнено» — ключ task:<id> (у each — у всех кандидатов, кто не выполнил) без rw: награду выдаст телефон исполнителя;
+     «Открыть» — taskopen:<id> (задание ждёт события, времени или действия). */
+  var taskPick = {};
+  function tasksCard(g) {
+    var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
+    var rows = g.tasks.map(SG.taskNorm).filter(function (t) { return t.chapter === ch; }).map(function (t) {
+      var cands = SG.taskCands(g, t), asg = SG.taskAssignee(g, t, s), isOpen = SG.taskIsOpen(g, t, s, '');
+      var doneBy = t.mode === 'each' ? cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'done'; })
+        : (s[SG.taskKey(t.id)] && s[SG.taskKey(t.id)].st === 'done' ? [s[SG.taskKey(t.id)].acc || asg || ''] : []);
+      var allDone = t.mode === 'each' ? doneBy.length === cands.length && cands.length > 0 : doneBy.length > 0;
+      var stTxt = allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
+        !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + accName(asg) : 'ЖДЁТ НАЗНАЧЕНИЯ') :
+        t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
+      var btns = [];
+      if (!allDone && t.open && !s['taskopen:' + t.id]) btns.push(btn('Открыть', function () { if (!need()) return; Net.set('taskopen:' + t.id, { at: Net.now() }); done('ОТКРЫТО'); }, 'dim'));
+      if (!allDone && t.mode === 'one' && cands.length > 1) {
+        var ps = sel(cands.map(function (id) { return [id, accName(id)]; }), taskPick[t.id] || asg || cands[0]);
+        ps.addEventListener('change', function () { taskPick[t.id] = ps.value; });
+        btns.push(ps, btn(asg ? 'Переназначить' : 'Назначить', function () {
+          if (!need()) return;
+          Net.set('taskasg:' + t.id, { acc: ps.value, at: Net.now(), by: 'master' });
+          done('НАЗНАЧЕНО');
+        }, 'dim'));
+      }
+      if (!allDone) btns.push(btn('Выполнено', function () {
+        if (!need()) return;
+        var ids = t.mode === 'each' ? cands.filter(function (id) { return doneBy.indexOf(id) < 0; }) : [''];
+        ids.forEach(function (id) { Net.set(SG.taskKey(t.id, id), { st: 'done', acc: id || asg || '', at: Net.now(), by: 'master' }); });
+        done('ВЫПОЛНЕНО');
+      }, 'dim'));
+      return h('div', { class: 'ctask', 'data-task': t.id }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
+        btns.length ? h('div', { class: 'tbtns' }, btns) : null);
+    });
+    return card('ЗАДАНИЯ — ГЛАВА ' + ch, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
+  }
   function fmtVar(x) { return x === true ? 'да' : x === false ? 'нет' : x == null ? '—' : String(x); }
   function card(title) { return h('div', { class: 'ccard' }, h('div', { class: 'ct', text: title }), Array.prototype.slice.call(arguments, 1)); }
   function btn(label, fn, cls) { return h('button', { class: 'btn ' + (cls || ''), text: label, on: { click: fn } }); }
@@ -169,6 +205,7 @@
   Net.on('later', function () { if ($('console').classList.contains('on') && tab === 'log' && !typing()) render(); });
   Net.on('peers', function () { if ($('console').classList.contains('on') && (tab === 'net' || tab === 'phones') && !typing()) { render(); refreshCenter(); } });
   Net.on('state', function (k) { if ((k === 'probe' || k === 'handsProbe' || /^spyk:/.test(k)) && $('console').classList.contains('on') && tab === 'phones' && !typing()) render(); });
+  Net.on('state', function (k) { if (/^task(open|asg)?:/.test(k) && $('console').classList.contains('on') && tab === 'game' && !typing()) render(); });   // П47
   // П16: проба голоса — что услышал каждый телефон (центр шлёт только мастеру)
   var heardLog = [];
   Net.on('heard', function (o) {
@@ -593,6 +630,9 @@
             btn('+1', function () { if (!need()) return; P.doActions([{ type: 'term', name: v.name, op: 'add', value: 1 }]); done(); }, 'dim')) : null);
       }), h('p', { class: 'hint', text: 'Видят и меняют терминал, коды телефонов и пульт. В текстах блоков, ответов и уведомлений — {{имя}}. Правила «общая переменная» — в редакторе («Сеть и события» → «Правила»).' })));
     }
+
+    // П47 (К6-а): задания главы — состояние, открыть, назначить (пока нет запроса Капитану — К6-б), выполнено
+    if ((g.tasks || []).length) box.appendChild(tasksCard(g));
 
     // П20 (Т17-1 А): личные переменные — таблица «персонаж × переменная» (значение у центра, Т17-2 А: и у тех, кто не в сети),
     // окна «за N мин» — в той же ячейке; «выбранным» −1 / +1 / записать; журнал последних 50 изменений (Т17-3 Б)

@@ -42,6 +42,7 @@ const MIN = {
   votes: { id: 'v_rawmin', name: 'Сырое голосование', options: ['а', 'б'], to: [] },
   alarms: { id: 'r_rawmin', name: 'Сырая авария', title: 'А', text: '' },
   glitches: { id: 'g_rawmin', name: 'Сырой сбой', kind: 'visual', fx: [] },
+  tasks: { id: 't_rawmin', title: 'Сырое задание' },   // П47 (К6-а)
 };
 /* Полный пакет (normalize) + сырые объекты без normalize. */
 function withRaw(src, added) {

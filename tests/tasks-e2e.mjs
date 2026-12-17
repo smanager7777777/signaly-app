@@ -1,0 +1,192 @@
+// СИГНАЛЫ — П47, блок К6, часть К6-а: задания ЗДН — настоящий центр (Java) + «телефоны» и пульт мастера в Chromium.
+// Проверяет (06, 299, 352, 417, 551, 600; Т72-30 б, Т72-36 а): группы «ТЕКУЩИЕ» / «ЖДУТ НАЗНАЧЕНИЯ» / «ВЫПОЛНЕННОЕ»;
+// один кандидат — сразу ему; несколько — ждёт назначения, пульт назначает, у других пропадает; цепочка «после заданий»;
+// открытие по событию и «не позже» N мин от начала главы (правила центра); «каждому своё»; «вместе» и выполнено по событию —
+// награду выдаёт телефон первого кандидата один раз (rw); «Выполнено» чужим кодом не засчитывается; серые плашки (вид
+// задания); окна «НОВОЕ ЗАДАНИЕ» и «ЗАДАНИЕ ВЫПОЛНЕНО»; жёлтый «!»; «Проверка» (круг, удалённое в «после»).
+// node tests/tasks-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, python3)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync, rmSync, existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildJava, startCenter } from './net-test.mjs';
+import { g, makePack } from './net-pack.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.argv[2] || 'playwright');
+const shots = resolve(process.argv[3] || '/tmp/sg-shots');
+const tmp = '/tmp/sg-tasks';
+mkdirSync(shots, { recursive: true });
+mkdirSync(tmp, { recursive: true });
+let passed = 0, failed = 0;
+function ok(c, what) { if (c) { passed++; console.log('  ✓', what); } else { failed++; console.log('  ✗', what); } }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// задания главы 1 (нейтральные): A — aA, B — aB, C — aC
+const game = JSON.parse(JSON.stringify(g));
+const tk = (o) => Object.assign({ chapter: 1, who: [], mode: 'one', view: 'open', after: [], open: '', openEvent: '', openMin: 0, doneEvent: '', actions: [], text: '', reward: '', note: '' }, o);
+game.tasks = [
+  tk({ id: 't1', title: 'Проверить шлюз', who: ['aA'], view: 'hideReward', text: 'Осмотреть шлюз 2.', reward: 'доступ к складу',
+    actions: [{ type: 'notify', title: 'НАГРАДА ОДИН', text: 'выдано', to: 'self' }] }),
+  tk({ id: 't2', title: 'Починить насос', who: ['aA', 'aB'], view: 'closed', after: ['t1'], text: 'Насос в отсеке 4.', reward: 'запчасть' }),
+  tk({ id: 't3', title: 'Сверить журнал', who: ['aA', 'aB'], mode: 'each', open: 'event', openEvent: 'ev3' }),
+  tk({ id: 't4', title: 'Запустить генератор', who: ['aB', 'aC'], mode: 'team', doneEvent: 'ev4',
+    actions: [{ type: 'notify', title: 'НАГРАДА ЧЕТЫРЕ', text: 'выдано', to: 'self' }] }),
+  // «не позже» 3 с: открывается, хотя «после» (t6) не выполнено и не откроется
+  tk({ id: 't5', title: 'Обход по таймеру', who: ['aC'], after: ['t6'], openMin: 0.05 }),
+  tk({ id: 't6', title: 'Никогда', who: ['aC'], open: 'manual' }),
+];
+game.codes.push(
+  { id: 'kT6', code: 'T6DONE', actions: [{ type: 'task', task: 't6', op: 'done' }] },
+  { id: 'kT5', code: 'T5DONE', actions: [{ type: 'task', task: 't5', op: 'done' }] },
+  { id: 'kT1', code: 'T1DONE', actions: [{ type: 'task', task: 't1', op: 'done' }] },
+  { id: 'kT2', code: 'T2DONE', actions: [{ type: 'task', task: 't2', op: 'done' }] },
+  { id: 'kT3', code: 'T3DONE', actions: [{ type: 'task', task: 't3', op: 'done' }] },
+  { id: 'kE3', code: 'EV3', actions: [{ type: 'event', name: 'ev3' }] },
+  { id: 'kE4', code: 'EV4', actions: [{ type: 'event', name: 'ev4' }] });
+const pack = await makePack(game);
+
+buildJava();
+const centerFile = tmp + '/center.json';
+if (existsSync(centerFile)) rmSync(centerFile);
+const PORT = 18816;
+const center = await startCenter(PORT, centerFile);
+const NET = 'SGNET:ws://127.0.0.1:' + PORT;
+const web = spawn('python3', ['-m', 'http.server', '8769', '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist/www'), stdio: 'ignore' });
+await sleep(700);
+const browser = await chromium.launch();
+const errors = [];
+async function phone(name) {
+  const ctx = await browser.newContext({ viewport: { width: 400, height: 800 }, deviceScaleFactor: 1, hasTouch: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(name + ': ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_CONNECTION|navigator.vibrate/.test(m.text())) errors.push(name + ' console: ' + m.text()); });
+  await p.goto('http://127.0.0.1:8769/');
+  await p.locator('#scr-boot.on').waitFor();
+  await p.setInputFiles('#file', { name: 'test.sgpack', mimeType: 'application/zip', buffer: pack });
+  await p.locator('#scr-login.on').waitFor();
+  return p;
+}
+const enter = (p, code) => p.evaluate((c) => window.sgPlayer.enter(c, 'pad'), code);
+const waitFor = async (fn, ms = 6000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await fn()) return true; await sleep(100); } return false; };
+// окна по одному (верхнее), до пустого (14, ошибка 10)
+const closeDlg = async (p) => { for (let i = 0; i < 12 && await p.locator('#dlg.on').count(); i++) { await p.evaluate(() => { const b = document.querySelectorAll('#dlg .dlg-btns .btn'); b[b.length - 1].click(); }); await sleep(120); } };
+const titles = (p) => p.evaluate(() => (window.__dlgLog || []).slice());
+const ids = (p, kind) => p.evaluate((k) => window.sgPlayer.P['tasks' + k]().map((t) => t.id).join(','), kind);
+const tst = (p) => p.evaluate(() => window.sgPlayer.P.taskState());
+
+console.log('Задания ЗДН (П47, К6-а: 06 — 299, 352, 417, 551, 600; Т72-30 б, Т72-36 а)');
+// журнал заголовков окон — без ожиданий по времени
+const logDlg = (p) => p.evaluate(() => {
+  window.__dlgLog = [];
+  const P = window.sgPlayer.P, d0 = P.dialog;
+  if (d0.__log) return;   // уже обёрнуто — только новый журнал
+  P.dialog = function (o) { window.__dlgLog.push((o && o.title) || ''); return d0.apply(this, arguments); };
+  P.dialog.__log = true;
+});
+const pM = await phone('M'), pA = await phone('A'), pB = await phone('B'), pC = await phone('C');
+await enter(pM, NET); await closeDlg(pM);
+await enter(pM, '98765432');
+await pM.locator('#dlg .btn', { hasText: 'Пульт мастера' }).click();
+await pM.locator('#console.on').waitFor();
+await pM.locator('label', { hasText: 'Этот телефон — мастерский' }).locator('input').check();
+for (const [p, login] of [[pA, '111111'], [pB, '222222'], [pC, '333333']]) {
+  await logDlg(p);
+  await enter(p, NET); await closeDlg(p);
+  await enter(p, login);
+  await p.locator('#scr-main.on').waitFor();
+}
+ok(await waitFor(async () => (await pM.locator('.peer.on').count()) >= 3, 8000), 'пульт видит телефоны');
+// глава 1 — старт таймеров центра (задание t5 — через 3 с)
+await pM.evaluate(() => window.sgPlayer.net.set('chapter', { n: 1, at: window.sgPlayer.net.now(), force: true }));
+
+// 1. один кандидат — сразу ему; окно «НОВОЕ ЗАДАНИЕ»; жёлтый «!»
+ok(await waitFor(async () => (await ids(pA, 'Open')) === 't1'), 'A: «Проверить шлюз» в «Текущих» (кандидат один — сразу ему)');
+ok(await waitFor(async () => (await titles(pA)).includes('НОВОЕ ЗАДАНИЕ')), 'A: окно «НОВОЕ ЗАДАНИЕ»');
+await closeDlg(pA);
+ok(await pA.evaluate(() => window.sgPlayer.P.alertKind()) === 'yellow', 'A: «!» жёлтый — невыполненное задание');
+ok((await ids(pA, 'Wait')) === '' && (await ids(pB, 'Open')) === 't4', 'A: «Починить насос» скрыто до «Проверить шлюз» (цепочка); B: «вместе» — сразу');
+await pA.evaluate(() => window.sgPlayer.P.setTab('tasks'));
+ok(await pA.locator('#tab-tasks .section.zdn-now').textContent() === 'ТЕКУЩИЕ' && await pA.locator('#tab-tasks .item.task[data-task=t1]').count() === 1, 'ЗДН: группа «ТЕКУЩИЕ» с заданием');
+await pA.evaluate(() => document.querySelector('#tab-tasks .item.task[data-task=t1]').click());
+ok(await waitFor(async () => /Осмотреть шлюз 2\./.test(await pA.locator('#dlg.on .dlg-text').textContent()) && /▒▒▒/.test(await pA.locator('#dlg.on .dlg-text').textContent())),
+  'окно задания: текст открыт, награда — серой плашкой до выполнения (вид «награда после выполнения»)');
+await pA.screenshot({ path: `${shots}/tasks-1-open.png` });
+await closeDlg(pA);
+
+// 2. чужой код «выполнено» не засчитывается; свой — выполнено, награда себе, окно, цепочка открыла «Починить насос»
+await enter(pB, 'T1DONE'); await sleep(300); await closeDlg(pB);
+ok(!((await tst(pA))['task:t1']), 'B ввёл «выполнено» чужого задания — не засчитано');
+await enter(pA, 'T1DONE');
+// окна идут очередью (P.later): закрывать по одному, пока не появятся оба
+ok(await waitFor(async () => { await closeDlg(pA); const t = await titles(pA); return t.includes('ЗАДАНИЕ ВЫПОЛНЕНО') && t.includes('НАГРАДА ОДИН'); }), 'A: выполнено — окно «ЗАДАНИЕ ВЫПОЛНЕНО» и награда (действие «себе»)');
+ok(await waitFor(async () => { const v = (await tst(pM))['task:t1'] || (await pM.evaluate(() => window.sgPlayer.net.state['task:t1'])); return v && v.st === 'done' && v.acc === 'aA' && v.rw; }), 'центр: task:t1 — выполнено A, награда выдана (rw)');
+await closeDlg(pA);
+ok(await waitFor(async () => (await ids(pA, 'Wait')) === 't2' && (await ids(pB, 'Wait')) === 't2'), 'цепочка: «Починить насос» — «ЖДУТ НАЗНАЧЕНИЯ» у A и B');
+ok((await ids(pA, 'Done')) === 't1' && (await ids(pA, 'Open')) === '', 'A: «Проверить шлюз» — в «Выполненном»');
+await pA.evaluate(() => window.sgPlayer.P.renderTasks());
+ok(await pA.locator('#tab-tasks .section.zdn-wait').textContent() === 'ЖДУТ НАЗНАЧЕНИЯ' && await pA.locator('#tab-tasks .item.task.wait[data-task=t2]').count() === 1, 'ЗДН: группа «ЖДУТ НАЗНАЧЕНИЯ»');
+await pA.evaluate(() => document.querySelector('#tab-tasks .item.task[data-task=t2]').click());
+ok(await waitFor(async () => { const x = await pA.locator('#dlg.on .dlg-text').textContent(); return !/Насос в отсеке/.test(x) && /▒▒▒/.test(x); }), 'вид «закрыто всё»: до назначения текст — серой плашкой');
+await pA.screenshot({ path: `${shots}/tasks-2-wait.png` });
+await closeDlg(pA);
+
+// 3. пульт: назначить B — у A пропадает, у B «Текущие» и текст открыт
+await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+const card = pM.locator('.ctask[data-task=t2]');
+ok(await waitFor(async () => /ЖДЁТ НАЗНАЧЕНИЯ/.test(await card.textContent())), 'пульт: «Починить насос» — ЖДЁТ НАЗНАЧЕНИЯ');
+await card.locator('select').selectOption('aB');
+await card.locator('button', { hasText: 'Назначить' }).click();
+ok(await waitFor(async () => (await ids(pB, 'Open')).split(',').includes('t2') && (await ids(pA, 'Wait')) === ''), 'назначено B: у B — «Текущие», у A пропало');
+await pM.screenshot({ path: `${shots}/tasks-3-console.png` });
+ok(await pB.evaluate(() => { const t = window.sgPlayer.P.tasksOpen().find((x) => x.id === 't2'); return window.SG.taskShown(t, 'now').text; }), 'B: после назначения текст задания открыт');
+await enter(pA, 'T2DONE'); await sleep(300); await closeDlg(pA);
+ok(!((await tst(pB))['task:t2']), 'A (не назначен) ввёл «выполнено» — не засчитано');
+await enter(pB, 'T2DONE');
+ok(await waitFor(async () => (await ids(pB, 'Done')).split(',').includes('t2')), 'B: «Починить насос» выполнено');
+await closeDlg(pB);
+
+// 4. по событию — «каждому своё»
+ok((await ids(pA, 'Open')) === '' && !(await ids(pB, 'Open')).includes('t3'), '«Сверить журнал» закрыто до события');
+await enter(pC, 'EV3'); await closeDlg(pC);
+ok(await waitFor(async () => (await ids(pA, 'Open')) === 't3' && (await ids(pB, 'Open')).includes('t3')), 'событие → открыто у A и B (каждому своё)');
+await enter(pA, 'T3DONE');
+ok(await waitFor(async () => (await ids(pA, 'Done')).includes('t3')), 'A выполнил своё');
+ok((await ids(pB, 'Open')).includes('t3') && !!(await tst(pB))['task:t3@aA'] && !(await tst(pB))['task:t3@aB'], 'у B своё ещё в «Текущих» (ключи task:t3@aA / @aB)');
+await closeDlg(pA);
+
+// 5. «вместе», выполнено событием центра — награду выдаёт телефон первого кандидата (B) один раз
+await logDlg(pC); await logDlg(pB);
+await enter(pC, 'EV4'); await closeDlg(pC);
+ok(await waitFor(async () => (await ids(pB, 'Done')).includes('t4') && (await ids(pC, 'Done')).includes('t4')), '«вместе» выполнено событием — у B и C в «Выполненном»');
+ok(await waitFor(async () => { const v = await pM.evaluate(() => window.sgPlayer.net.state['task:t4']); return v && v.rw === true && v.by === 'rule'; }), 'центр: награда выдана (rw) после правила');
+await waitFor(async () => { await closeDlg(pB); await closeDlg(pC); return (await titles(pB)).includes('НАГРАДА ЧЕТЫРЕ'); });
+await sleep(500); await closeDlg(pB); await closeDlg(pC);
+const nB = (await titles(pB)).filter((t) => t === 'НАГРАДА ЧЕТЫРЕ').length, nC = (await titles(pC)).filter((t) => t === 'НАГРАДА ЧЕТЫРЕ').length;
+ok(nB === 1 && nC === 0, 'награда — один раз, у первого кандидата (B: ' + nB + ', C: ' + nC + ')');
+ok((await titles(pC)).includes('ЗАДАНИЕ ВЫПОЛНЕНО'), 'C: окно «ЗАДАНИЕ ВЫПОЛНЕНО» и без своего действия (Т72-36 а)');
+await closeDlg(pB); await closeDlg(pC);
+
+// 6. «не позже» N мин от начала главы (правило центра)
+ok(await waitFor(async () => (await ids(pC, 'Open')) === 't5', 8000), '«не позже 3 с»: «Обход по таймеру» открылся у C, хотя «после» не выполнено (551, 630)');
+await closeDlg(pC);
+// пульт: «Выполнено» за C — без rw, награды нет, у C — в «Выполненном»
+await pM.locator('.ctask[data-task=t5] button', { hasText: 'Выполнено' }).click();
+ok(await waitFor(async () => (await ids(pC, 'Done')).includes('t5')), 'пульт «Выполнено» → у C в «Выполненном»');
+
+// 7. «Проверка»: круг и удалённое в «после»
+const probs = await pA.evaluate(() => {
+  const G = JSON.parse(JSON.stringify(window.sgPlayer.P.game));
+  G.tasks[0].after = ['t2']; G.tasks.push({ id: 'tx', title: 'Сирота', after: ['нет-такого'] });
+  return window.SG.problems(G, {}).map((p) => p.text).filter((t) => /Задание/.test(t));
+});
+ok(probs.some((t) => /круг/.test(t)) && probs.some((t) => /удалённое/.test(t)) && probs.some((t) => /Сирота.*нечем выполнить/.test(t)), '«Проверка»: круг, удалённое в «после», нечем выполнить');
+
+ok(errors.length === 0, 'без ошибок страниц' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+await browser.close();
+web.kill();
+center.kill();
+console.log(`\nИТОГ: ${passed} прошло, ${failed} упало`);
+process.exit(failed ? 1 : 0);

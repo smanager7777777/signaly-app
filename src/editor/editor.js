@@ -428,7 +428,8 @@
       (c.buttons || []).forEach(function (b) { b.steps.forEach(function (st) { strip(st.who); strip(st.opens); if (st.game === id) st.game = ''; st.actions.forEach(function (a) { if (Array.isArray(a.to)) strip(a.to); if (a.blocks) strip(a.blocks); }); }); });
       if (c.app === id) c.app = '';
     });
-    g.codes.concat(g.rules).forEach(function (c) { c.actions.forEach(function (a) { if (Array.isArray(a.to)) strip(a.to); if (a.blocks) strip(a.blocks); }); });
+    g.codes.concat(g.rules).concat(g.tasks || []).forEach(function (c) { (c.actions || []).forEach(function (a) { if (Array.isArray(a.to)) strip(a.to); if (a.blocks) strip(a.blocks); if (a.task === id) a.task = ''; }); });
+    (g.tasks || []).forEach(function (t) { strip(t.who || []); strip(t.after || []); });   // П47
     g.blocks.forEach(function (b) { b.who = b.who.filter(function (x) { return x !== id; }); });
     g.codes.forEach(function (c) {
       c.who = c.who.filter(function (x) { return x !== id; });
@@ -440,7 +441,7 @@
   /* ---------- вкладки ---------- */
   var TABS = [
     ['general', 'Общее'], ['chapters', 'Главы и стили'], ['accounts', 'Аккаунты'], ['header', 'Шапка и меню'], ['blocks', 'Блоки данных'],
-    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['events', 'Сеть и события'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
+    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
   ];
   function renderNav() {
     var nav = $('nav');
@@ -450,7 +451,7 @@
     var errs = probs.filter(function (p) { return p.level === 'error'; }).length;
     var counts = { chapters: g.chapters.length, accounts: g.accounts.length, blocks: g.blocks.length, codes: g.codes.length, apps: g.apps.length,
       voice: g.codes.filter(function (c) { return c.voice; }).length,
-      events: g.notices.length + g.alarms.length + g.glitches.length + g.rules.length + g.votes.length, games: (g.games || []).length,
+      events: g.notices.length + g.alarms.length + g.glitches.length + g.rules.length + g.votes.length, games: (g.games || []).length, tasks: (g.tasks || []).length,
       media: Object.keys(P.files).length, check: probs.length };
     TABS.forEach(function (t) {
       var c = counts[t[0]];
@@ -463,7 +464,7 @@
     var p = $('panel');
     var keepScroll = p.scrollTop;
     p.innerHTML = '';
-    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, events: pEvents, games: pGames, table: pTable, media: pMedia,
+    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
       check: pCheck, qr: pQr, sstv: pSstv, preview: pPreview }[ui.tab];
     add(p, f());
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
@@ -474,7 +475,7 @@
     var T = g.texts;
     var lab = {
       loginTitle: 'Экран входа', wrongCode: 'Неверный код', denied: 'Нет доступа (по умолчанию)', already: 'Код уже введён',
-      tooEarly: 'Код ещё не действует (глава не наступила)', inactive: 'Код с условием «когда»: «пока не активен»', opened: 'Код сработал', chapter: 'Переход главы (начало надписи)'
+      tooEarly: 'Код ещё не действует (глава не наступила)', inactive: 'Код с условием «когда»: «пока не активен»', opened: 'Код сработал', chapter: 'Переход главы (начало надписи)', taskNow: 'ЗДН: группа текущих заданий', taskWait: 'ЗДН: группа «ждут назначения»', taskNew: 'Окно нового задания', taskDone: 'Окно «задание выполнено»', taskReward: 'ЗДН: подпись награды'
     };
     return [h('h1', { text: 'Общее' }),
       h('p', { class: 'lead', text: 'Название игры, мастерский код и служебные надписи приложения. Пакет игры — это один файл .sgpack: в нём все тексты, коды и медиа. Его загружают в приложение на каждом телефоне.' }),
@@ -1123,6 +1124,11 @@
             txt('Текст окна у шпиона (пусто — «ОТКРЫТ НОВЫЙ КАНАЛ: …»)', a, 'text'),
             h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Действует со следующего подключения к цели.' })];
         case 'game': return [selF('Мини-игра', a, 'game', (g.games || []).map(function (x) { return [x.id, x.name]; })), txt('Уровень (1 — обычный; выше — труднее)', a, 'level', '1'), toEd(a)];   // П25
+        // П47 (К6-а): задание выполнено / открыть
+        case 'task': if (!a.op) a.op = 'done';
+          return [selF('Задание', a, 'task', (g.tasks || []).map(function (x) { return [x.id, 'гл.' + x.chapter + ' · ' + x.title]; })),
+            selF('Что сделать', a, 'op', [['done', 'выполнено'], ['open', 'открыть (если открывается действием)']]),
+            h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: self ? '«Выполнено» с телефона засчитывается, только если задание сейчас у этого персонажа в «Текущих»; награду выдаёт его телефон.' : 'Из правила: у задания «каждому своё» — всем кандидатам; награду выдаст телефон исполнителя.' })];
         case 'color': if (!a.mode) a.mode = 'offer';
           return [selF('Что сделать', a, 'mode', [['offer', 'предложить сменить цвет («Да» / «Нет»)'], ['set', 'поставить цвет'], ['any-on', 'разрешить менять в любое время (до конца главы)'], ['any-off', 'запретить менять в любое время (до конца главы)']], draw),
             a.mode === 'set' ? selF('Цвет', a, 'color', colorOptions('по умолчанию (из «Аккаунтов»)')) : null, toEd(a)];
@@ -1153,6 +1159,7 @@
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
         if (a.type === 'chapter') a.n = 2;
         if (a.type === 'countdown') { a.seconds = 600; a.on = true; }
+        if (a.type === 'task') { a.op = 'done'; if (g.tasks && g.tasks[0]) a.task = g.tasks[0].id; }
         list.push(a); changed(); draw();
       });
       wrap.appendChild(add);
@@ -1433,6 +1440,45 @@
     return [h('h1', { text: 'Сеть и события' }), nav, body];
   }
   /* П25 (06, 142, 147): мини-игры (М7). Первая — «два выбора голосом». */
+  /* ---------- П47 (К6-а; 06, 299, 352, 417, 551, 600; Т72-30 б, Т74-22 а): задания ЗДН ---------- */
+  function pTasks() {
+    var g = P.game;
+    g.tasks = g.tasks || [];
+    g.tasks.forEach(SG.normTask);   // сырые (Twine, проверки) — с умолчаниями на месте (14, ошибка 24)
+    function opts(arr) { return arr.map(function (x) { return [x[0], x[1]]; }); }
+    return [h('p', { class: 'lead', text: 'Задания раздела ЗДН. Задание живёт в своей главе; открывается с начала главы, по событию или действием; ' +
+      'может ждать другие задания («после заданий» — цепочка), а «не позже» N минут открывается само. Выполняется действием «Задание → выполнено» у кода, правила или мини-игры, событием или с пульта мастера. ' +
+      'Состояние ведёт центр сети: его видят все телефоны и терминал.' }),
+      twoCol({ key: 'tasks', items: g.tasks, label: function (t) { return t.title; },
+        small: function (t) { return whoShort(t.who) + (t.after.length ? ' · после ' + t.after.length : ''); },
+        group: function (t) { var c = g.chapters[t.chapter - 1]; return c ? c.name : 'Глава ' + t.chapter; },
+        add: function () { var t = SG.normTask({ chapter: ui.taskCh || 1 }); g.tasks.push(t); return t; },
+        form: function (t, drawList) {
+          var after = h('div', { class: 'checks' }, g.tasks.filter(function (x) { return x !== t && x.chapter <= t.chapter; }).map(function (x) {
+            var cb = h('input', { type: 'checkbox', checked: t.after.indexOf(x.id) >= 0 });
+            cb.addEventListener('input', function () { var k = t.after.indexOf(x.id); if (cb.checked && k < 0) t.after.push(x.id); if (!cb.checked && k >= 0) t.after.splice(k, 1); changed(); drawList(); });
+            return h('label', {}, cb, 'гл.' + x.chapter + ' · ' + x.title);
+          }));
+          return [moveDel(g.tasks, t, null), h('div', { class: 'card' },
+            fld('Название (видно игроку на плашке)', t, 'title', { after: drawList }),
+            fld('Текст задания', t, 'text', { area: true, rows: 4 }),
+            fld('Награда (текст)', t, 'reward', { area: true, rows: 2, hint: 'Что получит исполнитель (предмет, доступ, файл) — словами; выдают её действия ниже.' }),
+            fld('Заметка для мастера', t, 'note'),
+            h('div', { class: 'grid2' },
+              fld('Глава', t, 'chapter', { options: chapterOptions(), after: function () { t.chapter = +t.chapter || 1; ui.taskCh = t.chapter; drawList(); } }),
+              fld('Кому', t, 'mode', { options: opts(SG.TASK_MODES) })),
+            h('div', { class: 'f' }, h('label', { text: 'Кто (кандидаты; ничего не отмечено — все)' }), whoEditor(t.who, '', drawList)),
+            fld('Что видно', t, 'view', { options: opts(SG.TASK_VIEWS), hint: 'Скрытое — серой плашкой: текст задания — до назначения, награда — до выполнения.' }),
+            h('div', { class: 'grid2' },
+              fld('Когда открывается', t, 'open', { options: opts(SG.TASK_OPEN), after: function () { render(); } }),
+              t.open === 'event' ? fld('Событие', t, 'openEvent', { hint: 'Название события (код, терминал, правило).' }) : h('div', {})),
+            fld('Не позже, минут от начала главы (0 — нет)', t, 'openMin', { type: 'number', after: function () { t.openMin = Math.max(0, +t.openMin || 0); },
+              hint: 'Задание откроется само в это время, даже если «после заданий» не выполнены и события не было: медленный не держит остальных.' }),
+            h('div', { class: 'f' }, h('label', { text: 'После заданий (открывается, когда выполнены все отмеченные)' }), after),
+            fld('Выполнено по событию (необязательно)', t, 'doneEvent', { hint: 'Например, событие терминала. Иначе — действие «Задание → выполнено» у кода, правила или мини-игры, или пульт мастера.' })),
+            h('div', { class: 'card' }, h('h3', { text: 'Награда — действия (выполняет телефон исполнителя один раз)' }), actionsEditor(t.actions, true))];
+        } })];
+  }
   function pGames() {
     var g = P.game;
     if (!Array.isArray(g.games)) g.games = [];

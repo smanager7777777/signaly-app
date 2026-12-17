@@ -499,11 +499,13 @@
   /* П35 (Т50-3 в): список непрочитанных сюжетных файлов — из кнопки окна-напоминания; «‹» или другая вкладка — обычные «Данные». */
   /* ---------- ЗДН (П37; Т44-2 в, Т47-10 б — П-115): вверху «Новые файлы» (непрочитанные сюжетные — быстрый доступ) и
      «Выполненное» (по нажатию — «Данное задание уже выполнено», без описания), ниже — невыполненные задания (К6: заданий
-     в пакете пока нет — P.tasksOpen / P.tasksDone их дадут). Окна-напоминания ведут сюда (P.showUnread, Т50-3 в). ---------- */
+     в пакете пока нет — P.tasksOpen / P.tasksDone их дадут). Окна-напоминания ведут сюда (P.showUnread, Т50-3 в).
+     П47 (К6-а; Т72-30 б): ниже — группы «ТЕКУЩИЕ» (P.tasksOpen) и «ЖДУТ НАЗНАЧЕНИЯ» (P.tasksWait, если есть) — tasks.js. ---------- */
   var zdnSub = '';   // '' — начало ЗДН, 'new' — «Новые файлы», 'done' — «Выполненное»
   function unreadList() { return dataList().filter(function (b) { return b.story && isNewB(b); }); }
   function tasksOpen() { return P.tasksOpen ? P.tasksOpen() : []; }
   function tasksDone() { return P.tasksDone ? P.tasksDone() : []; }
+  function tasksWait() { return P.tasksWait ? P.tasksWait() : []; }
   function crumbsTo(box, title) {
     var crumbs = document.createElement('div');
     crumbs.className = 'crumbs';
@@ -528,10 +530,11 @@
     e.textContent = t;
     box.appendChild(e);
   }
-  function taskBtn(t, done) {
+  function taskBtn(t, done, wait) {
     var el = document.createElement('button');
-    el.className = 'item task' + (done ? ' done' : '');
-    el.innerHTML = '<span class="ic">' + (done ? '✓' : '□') + '</span><span class="t">' + SG.esc(t.title || '—') + '</span>';
+    el.className = 'item task' + (done ? ' done' : '') + (wait ? ' wait' : '');
+    el.setAttribute('data-task', t.id);
+    el.innerHTML = '<span class="ic">' + (done ? '✓' : wait ? '…' : '□') + '</span><span class="t">' + SG.esc(t.title || '—') + '</span>';
     el.addEventListener('click', function () {
       if (done) dialog({ title: t.title || 'ЗАДАНИЕ', text: 'Данное задание уже выполнено' });
       else if (P.taskOpen) P.taskOpen(t);
@@ -568,11 +571,19 @@
     box.appendChild(top);
     var sec = document.createElement('div');
     sec.className = 'section';
-    sec.textContent = 'ЗАДАНИЯ';
+    sec.className += ' zdn-now';
+    sec.textContent = game.texts.taskNow || 'ЗАДАНИЯ';
     box.appendChild(sec);
     var open = tasksOpen();
     if (!open.length) emptyP(box, 'НЕВЫПОЛНЕННЫХ ЗАДАНИЙ НЕТ');
     open.forEach(function (t) { box.appendChild(taskBtn(t, false)); });
+    var wl = tasksWait();
+    if (!wl.length) return;
+    var sw = document.createElement('div');
+    sw.className = 'section zdn-wait';
+    sw.textContent = game.texts.taskWait || '';
+    box.appendChild(sw);
+    wl.forEach(function (t) { box.appendChild(taskBtn(t, false, true)); });
   }
   P.renderTasks = renderTasks;
   function tasksUp() {

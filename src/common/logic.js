@@ -44,7 +44,13 @@
     alarm: 'АВАРИЙНЫЙ РЕЖИМ',
     scanFail: 'СКАНЕР НЕ ОТВЕЧАЕТ',
     busy: 'ЭТОТ ПЕРСОНАЖ УЖЕ В СЕТИ',
-    noPaste: 'ВСТАВКА НЕДОСТУПНА — НАБЕРИТЕ ВРУЧНУЮ'
+    noPaste: 'ВСТАВКА НЕДОСТУПНА — НАБЕРИТЕ ВРУЧНУЮ',
+    // П47 (К6-а; Т72-30 б, Т72-36 а): ЗДН — группы, окна заданий
+    taskNow: 'ТЕКУЩИЕ',
+    taskWait: 'ЖДУТ НАЗНАЧЕНИЯ',
+    taskNew: 'НОВОЕ ЗАДАНИЕ',
+    taskDone: 'ЗАДАНИЕ ВЫПОЛНЕНО',
+    taskReward: 'НАГРАДА'
   };
   /* Цвета интерфейса персонажей (П-50): палитра пакета. Из основного цвета выводятся фон, панели, приглушённый и выделение. */
   var DEFAULT_PALETTE = [
@@ -415,7 +421,106 @@
       v.chapters = Array.isArray(v.chapters) ? v.chapters : [];
       v.term = v.term || '';
     });
+    g.tasks = (Array.isArray(g.tasks) ? g.tasks : []).filter(function (t) { return t && typeof t === 'object'; }).map(normTask);
     return g;
+  }
+
+  /* ---------- П47 (К6-а; 06, 299, 307, 352, 417, 551, 600, 815; Т72-30 б, Т72-36 а): задания (ЗДН) ----------
+     Задание — в своей главе (chapter). Кто: who (пусто — все). mode: one — одному из кандидатов (один кандидат — сразу ему,
+     несколько — «ждёт назначения» до назначения: пульт мастера, потом Капитан — К6-б); team — всем из «кто» вместе (выполняет
+     любой); each — каждому своё. view — виды по видимости (352, 417): open — открыто всё; hideReward — награда после
+     выполнения; hideTask — текст задания после назначения; closed — текст после назначения, награда после выполнения.
+     open — когда открывается: '' — с начала главы (и после заданий after), event — по событию openEvent, manual — действием
+     «Задание → открыть» (код, правило, пульт). openMin — «не позже» (551, 630, 859): через N мин от начала главы задание
+     открывается само, даже если «после заданий» не выполнены и события не было (таймер центра, как у уведомлений; 0 — нет).
+     Выполнение — действием «Задание → выполнено» (у кода, правила, мини-игры) или событием doneEvent (правило центра).
+     actions — награда (действия «тому, кто выполнил»; их выполняет телефон исполнителя один раз), reward — текст награды.
+     Состояние — у центра: taskopen:<id> = {at}; taskasg:<id> = {acc, at, by}; task:<id> (у each — task:<id>@<персонаж>) =
+     {st: 'done', acc, at, by, rw} (rw — награда выдана). */
+  var TASK_MODES = [['one', 'одному (кандидат один — сразу ему; несколько — ждёт назначения)'], ['team', 'всем из «Кто» вместе (выполняет любой)'],
+    ['each', 'каждому из «Кто» своё']];
+  var TASK_VIEWS = [['open', 'открыто задание и награда'], ['hideReward', 'открыто задание, награда — после выполнения'],
+    ['hideTask', 'задание — после назначения, награда открыта'], ['closed', 'закрыто всё: задание — после назначения, награда — после выполнения']];
+  var TASK_OPEN = [['', 'с начала главы (и после заданий из списка)'], ['event', 'по событию'],
+    ['manual', 'действием «Задание → открыть» (код, правило, пульт)']];
+  function normTask(t) {
+    t.id = t.id || uid('t');
+    t.title = String(t.title || 'Задание');
+    t.text = String(t.text || '');
+    t.reward = String(t.reward || '');
+    t.note = String(t.note || '');
+    t.chapter = Math.max(1, parseInt(t.chapter, 10) || 1);
+    t.who = Array.isArray(t.who) ? t.who : [];
+    t.mode = TASK_MODES.some(function (x) { return x[0] === t.mode; }) ? t.mode : 'one';
+    t.view = TASK_VIEWS.some(function (x) { return x[0] === t.view; }) ? t.view : 'open';
+    t.after = Array.isArray(t.after) ? t.after.filter(function (x) { return typeof x === 'string' && x; }) : [];
+    t.open = t.open === 'min' ? 'manual' : TASK_OPEN.some(function (x) { return x[0] === t.open; }) ? t.open : '';
+    t.openEvent = String(t.openEvent || '');
+    t.openMin = Math.max(0, +t.openMin || 0);
+    t.doneEvent = String(t.doneEvent || '');
+    t.actions = Array.isArray(t.actions) ? t.actions : [];
+    return t;
+  }
+  /* П47 (14, ошибка 24): задание из пакета без SG.normalize (Twine, «+ Добавить», проверки) — читать через копию с умолчаниями */
+  function tn(t) { return t && Array.isArray(t.who) && Array.isArray(t.after) && Array.isArray(t.actions) && t.mode && t.view && t.chapter ? t : normTask(Object.assign({}, t)); }
+  function taskKey(id, acc) { return 'task:' + id + (acc ? '@' + acc : ''); }
+  function taskCands(game, t) {
+    t = tn(t);
+    var ids = accIds(game);
+    return t.who.length ? t.who.filter(function (id) { return ids.indexOf(id) >= 0; }) : ids;
+  }
+  function isDone(v) { return !!(v && v.st === 'done'); }
+  /* выполнено ли задание (для «после заданий»): у each — у этого персонажа, если он среди «кто», иначе — у кого-нибудь */
+  function taskDoneFor(game, id, st, accId) {
+    var t = byId(game.tasks || [], id);
+    if (!t) return true;
+    t = tn(t);
+    if (t.mode !== 'each') return isDone(st[taskKey(id)]);
+    if (accId && allowed(t.who, accId)) return isDone(st[taskKey(id, accId)]);
+    var pre = taskKey(id) + '@';
+    return Object.keys(st).some(function (k) { return k.indexOf(pre) === 0 && isDone(st[k]); });
+  }
+  function taskIsOpen(game, t, st, accId) {
+    t = tn(t);
+    var o = st['taskopen:' + t.id];
+    if (o && o.late) return true;   // «не позже» — открыто, что бы ни было
+    if (t.open && !o) return false;
+    return t.after.every(function (id) { return id === t.id || taskDoneFor(game, id, st, accId); });
+  }
+  /* исполнитель задания one: назначенный, единственный кандидат; '' — ждёт назначения */
+  function taskAssignee(game, t, st) {
+    t = tn(t);
+    if (t.mode !== 'one') return '';
+    var v = st['taskasg:' + t.id];
+    if (v && v.acc) return v.acc;
+    var c = taskCands(game, t);
+    return c.length === 1 ? c[0] : '';
+  }
+  /* что видит персонаж: '' — не видит; now — «Текущие»; wait — «Ждут назначения»; done — «Выполненное» */
+  function taskStatus(game, t, accId, st, chapter) {
+    st = st || {};
+    t = tn(t);
+    if (!accId || !allowed(t.who, accId)) return '';
+    var d = st[taskKey(t.id, t.mode === 'each' ? accId : '')];
+    var a = taskAssignee(game, t, st);
+    if (isDone(d)) { var by1 = a || d.acc || ''; return t.mode === 'one' && by1 && by1 !== accId ? '' : 'done'; }
+    if ((chapter || 1) !== t.chapter || !taskIsOpen(game, t, st, accId)) return '';
+    if (t.mode === 'one') return !a ? 'wait' : a === accId ? 'now' : '';
+    return 'now';
+  }
+  /* кто выдаёт награду, если выполнено не с телефона исполнителя (пульт, правило): назначенный / первый кандидат / свой у each */
+  function taskRewarder(game, t, st, key) {
+    t = tn(t);
+    if (t.mode === 'each') return key.split('@')[1] || '';
+    var v = st[key];
+    if (v && v.acc) return v.acc;
+    return taskAssignee(game, t, st) || taskCands(game, t)[0] || '';
+  }
+  /* показ: текст и награда скрыты серой плашкой до назначения / выполнения (352, 417) */
+  function taskShown(t, status) {
+    t = tn(t);
+    var asg = status === 'now' || status === 'done';
+    return { text: !((t.view === 'hideTask' || t.view === 'closed') && !asg), reward: !((t.view === 'hideReward' || t.view === 'closed') && status !== 'done') };
   }
 
   function normCode(c) {
@@ -1417,7 +1522,7 @@
     open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
-    torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)'
+    torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть)'
   };
   /* П16 (основа 2): события телефона — условие правила «на телефоне» (выполняет сам телефон). seconds — «дольше N с». */
   var PHONE_SENSORS = [['shake', 'встряхнули'], ['facedown', 'положили экраном вниз'], ['faceup', 'перевернули экраном вверх'], ['flip', 'перевернули (вниз или вверх)'],
@@ -1489,6 +1594,18 @@
         sk.forEach(function (id) { kinds.forEach(function (k) {
           out.net.push({ t: 'set', key: 'spyk:' + id + ':' + k, value: { on: a.on !== false, text: a.text || '', at: now }, local: id === ctx.self });
         }); });
+      }
+      else if (a.type === 'task') {
+        // П47 (К6-а): «Задание → открыть» — общий ключ taskopen:<id>; «→ выполнено» — с телефона: проверяет и пишет сам телефон
+        // (награду выдаёт он же); из правила центра / с пульта — ключ task:<id> (у each — у выбранных или у всех кандидатов),
+        // награду выдаст телефон исполнителя (taskRewarder)
+        var tk = byId(game.tasks || [], a.task);
+        if (tk) tk = tn(tk);
+        if (tk && a.op === 'open') out.net.push({ t: 'set', key: 'taskopen:' + tk.id, value: { at: now }, local: true });
+        else if (tk && ctx.self) out.local.push({ kind: 'task', body: { id: tk.id } });
+        else if (tk) (tk.mode === 'each' ? ((a.accs || []).length ? a.accs : taskCands(game, tk)) : ['']).forEach(function (id) {
+          out.net.push({ t: 'set', key: taskKey(tk.id, id), value: { st: 'done', acc: id || (ctx.hit || ''), at: now, by: ctx.by || 'rule' } });
+        });
       }
       else if (a.type === 'torch') route(a, 'torch', { n: Math.max(1, Math.min(20, +a.n || 3)) });   // П16: мигнуть вспышкой N раз
       else if (a.type === 'game') route(a, 'game', { id: a.game || '', level: Math.max(1, +a.level || 1) });   // П25 (06, 147): запустить мини-игру
@@ -1750,6 +1867,14 @@
     }
     function pvAccs(sv, only) { return sv && sv.personal ? (only ? [only] : accIds(game)) : ['']; }
     function watch(part, min) { var k = part + ':' + min; if (!watched[k]) watched[k] = { id: 'win-' + k, on: 'win', key: 'var:' + part, min: min, emit: [] }; }
+    // П47 (К6-а): задания — открыть по событию / через N мин от начала главы; выполнено по событию
+    (game.tasks || []).map(tn).forEach(function (t) {
+      var ok = { t: 'set', key: 'taskopen:' + t.id, value: { at: '{{now}}' } };
+      if (t.open === 'event' && t.openEvent) list.push({ id: 'tko-' + t.id, on: 'event', event: t.openEvent, chapters: [t.chapter], emit: [ok] });
+      if (t.openMin > 0) list.push({ id: 'tkm-' + t.id, on: 'state', key: 'chapter', n: t.chapter,
+        emit: delayAll([{ t: 'set', key: 'taskopen:' + t.id, value: { at: '{{now}}', late: true } }], t.openMin * 60000) });
+      if (t.doneEvent) list.push({ id: 'tkd-' + t.id, on: 'event', event: t.doneEvent, chapters: [t.chapter], emit: emit([{ type: 'task', task: t.id }]) });
+    });
     game.notices.forEach(function (n) {
       if (!n.chapter) return;
       list.push({ id: 'n-' + n.id, on: 'state', key: 'chapter', n: n.chapter,
@@ -2034,7 +2159,28 @@
       if (!sp.breakCode && !sp.breakShakes) warn('Шпионаж: жертва не может прервать прослушку (нет ни кода, ни встряхиваний)');
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
+    taskProblems(game, err, warn);
     return out;
+  }
+  /* П47 (К6-а): задания — ссылки «после», круг, открытие без события, выполнение без способа */
+  function taskProblems(game, err, warn) {
+    var T = (game.tasks || []).map(tn), used = JSON.stringify([game.codes, game.rules, game.games, game.apps, T]);
+    T.forEach(function (t) {
+      var nm = '«' + t.title + '»';
+      t.after.forEach(function (id) { if (!byId(T, id)) err('Задание ' + nm + ': в «после заданий» — удалённое задание.'); });
+      if (t.open === 'event' && !t.openEvent) err('Задание ' + nm + ': открывается по событию, но событие не указано.');
+      if (t.who.length && !taskCands(game, t).length) err('Задание ' + nm + ': в «Кто» нет ни одного персонажа пакета.');
+      if (!t.doneEvent && used.indexOf('"task":"' + t.id + '"') < 0) warn('Задание ' + nm + ': его нечем выполнить (нет действия «Задание → выполнено» у кода, правила, мини-игры и нет события) — только с пульта.');
+      var seen = {}, stack = [t.id];
+      while (stack.length) {
+        var x = byId(T, stack.pop());
+        if (!x) continue;
+        for (var i = 0; i < x.after.length; i++) {
+          if (x.after[i] === t.id) { err('Задание ' + nm + ': круг в «после заданий» — оно ждёт само себя.'); stack = []; break; }
+          if (!seen[x.after[i]]) { seen[x.after[i]] = 1; stack.push(x.after[i]); }
+        }
+      }
+    });
   }
 
   /* Простая разметка текста: # заголовок, **жирный**, _курсив_, ~~зачёркнутый~~, переводы строк. */
@@ -2338,6 +2484,8 @@
     voiceMatch: voiceMatch,
     MOD_OFF: MOD_OFF,
     ACTIONS: ACTIONS,
+    TASK_MODES: TASK_MODES, TASK_VIEWS: TASK_VIEWS, TASK_OPEN: TASK_OPEN, normTask: normTask, taskNorm: tn, taskKey: taskKey, taskCands: taskCands,
+    taskStatus: taskStatus, taskAssignee: taskAssignee, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
     normCode: normCode,
     normBtn: normBtn,
     normBtnStep: normBtnStep,

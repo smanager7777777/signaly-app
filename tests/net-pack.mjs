@@ -87,6 +87,11 @@ export const g = {
   codes: [
     // П32: сюжетные файлы тестировщика
     { id: 'kFiles', code: 'FILES', who: ['aT'], opens: ['bst1', 'bdos'], answer: 'Пришли сюжетные файлы.' },
+    // П47 (К6-а): задания тестировщика — закрыты, пока не введён ZDN1 (в других проверках окон «НОВОЕ ЗАДАНИЕ» нет)
+    { id: 'kZdn1', code: 'ZDN1', who: ['aT'], answer: 'Задания открыты.', actions: [{ type: 'task', task: 'tt1', op: 'open' }, { type: 'task', task: 'tt3', op: 'open' }] },
+    { id: 'kZdnOk1', code: 'ZDN1OK', answer: 'Проверено.', actions: [{ type: 'task', task: 'tt1', op: 'done' }] },
+    { id: 'kZdnOk2', code: 'ZDN2OK', answer: 'Отремонтировано.', actions: [{ type: 'task', task: 'tt2', op: 'done' }] },
+    { id: 'kZdnOk3', code: 'ZDN3OK', answer: 'Сверено.', actions: [{ type: 'task', task: 'tt3', op: 'done' }] },
     { id: 'kBadge', code: 'BADGE-A', answer: 'Инженер Тест' },
     { id: 'kOx', code: 'BADGE-A', app: 'pO', answer: 'SpO₂ 97 %, пульс 72' },
     // П25 (06, 149): HANDS — уведомление только тем, у кого телефон сейчас в руках
@@ -269,6 +274,13 @@ export const g = {
     { id: 'n4', name: 'Реклама 1', title: 'РЕКЛАМА', text: 'Консервы «Орбита» — вкус дома.', ticker: true, save: false },
     { id: 'n5', name: 'Реклама 2', title: 'РЕКЛАМА', text: 'Скафандры «Луч» — дышите свободно.', ticker: true, save: false }],
   ticker: { k: 3, adsEvery: 2, adsOrder: 'seq', ads: ['n4', 'n5'] },
+  // П47 (К6-а): задания ЗДН — для тестировщика (вымышленные; открываются кодом ZDN1)
+  tasks: [
+    { id: 'tt1', title: 'Проверить датчики', chapter: 1, who: ['aT'], mode: 'one', view: 'hideReward', open: 'manual', text: 'Обойти три датчика у шлюза.',
+      reward: 'файл о датчиках', actions: [{ type: 'notify', title: 'НАГРАДА', text: 'Вы получили доступ к журналу датчиков.', to: 'self' }] },
+    { id: 'tt2', title: 'Отремонтировать клапан', chapter: 1, who: ['aT', 'aA'], mode: 'one', view: 'closed', after: ['tt1'], text: 'Клапан у шлюза 2.', reward: 'запчасть' },
+    { id: 'tt3', title: 'Сверить журнал смены', chapter: 1, who: ['aT', 'aA'], mode: 'each', open: 'manual', text: 'Сверить записи за смену.' },
+  ],
   votes: [{ id: 'v1', name: 'Музыка', title: 'КАКУЮ МУЗЫКУ?', options: ['Альбом 1', 'Альбом 2'], seconds: 6, term: 'music' }],
   rules: [{ id: 'r1', name: 'Пробой', on: 'event', event: 'breach', actions: [{ type: 'notify', title: 'ПРОБОЙ', text: 'Пробой корпуса!', to: [] }] },
     { id: 'r2', name: 'Энергия в норме', on: 'var', var: 'power', op: '>=', value: '8', actions: [{ type: 'notify', title: 'ЭНЕРГИЯ НОРМА', text: 'Теперь {{power}}', to: [] }] },

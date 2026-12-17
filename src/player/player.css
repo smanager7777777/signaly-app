@@ -141,6 +141,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .zdn-top{display:flex;margin:0 -4px 14px}
 .zdn-top button{flex:1 1 0;margin:0 4px;padding:12px 6px;border:1px solid var(--dim);color:var(--accent);font-size:13px;letter-spacing:.08em}
 .zdn-top button .n{color:var(--dim);margin-left:6px}
+/* П47 (К6-а): «Ждут назначения» — приглушённо */
+.item.task.wait{opacity:.65}
 /* «М» (Т53-6 б, Т54-22 а): другим оттенком — цвет приложения светлее, без курсива и полужирного */
 .item.mfile .t,#view-body.mfile .story-main,#view-body.mfile .rich{filter:brightness(1.45) saturate(.7)}
 
@@ -364,6 +366,9 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .field.chk{display:flex;gap:8px;align-items:flex-start;color:var(--text)}
 .row2{display:flex;gap:8px}
 .row2>*{flex:1}
+/* П47 (К6-а): задание на пульте */
+.ctask{border-top:1px solid var(--dim);padding:8px 0}
+.ctask .tbtns{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 .cwho{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0;font-size:13px}
 .cwho label{display:flex;gap:6px;align-items:center}
 .cwho .hint{width:100%;margin:0}
