@@ -92,6 +92,9 @@ export const g = {
     { id: 'kZdnOk1', code: 'ZDN1OK', answer: 'Проверено.', actions: [{ type: 'task', task: 'tt1', op: 'done' }] },
     { id: 'kZdnOk2', code: 'ZDN2OK', answer: 'Отремонтировано.', actions: [{ type: 'task', task: 'tt2', op: 'done' }] },
     { id: 'kZdnOk3', code: 'ZDN3OK', answer: 'Сверено.', actions: [{ type: 'task', task: 'tt3', op: 'done' }] },
+    // П48 (К6-б): назначающий — тестировщик; запросы открываются кодами ZDN4…ZDN7
+    ...['4', '5', '6', '7'].map((n) => ({ id: 'kZdn' + n, code: 'ZDN' + n, who: ['aT'], answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt' + n, op: 'open' }] })),
+    { id: 'kZdnOk6', code: 'ZDN6OK', answer: 'Готово.', actions: [{ type: 'task', task: 'tt6', op: 'done' }] },
     { id: 'kBadge', code: 'BADGE-A', answer: 'Инженер Тест' },
     { id: 'kOx', code: 'BADGE-A', app: 'pO', answer: 'SpO₂ 97 %, пульс 72' },
     // П25 (06, 149): HANDS — уведомление только тем, у кого телефон сейчас в руках
@@ -278,9 +281,16 @@ export const g = {
   tasks: [
     { id: 'tt1', title: 'Проверить датчики', chapter: 1, who: ['aT'], mode: 'one', view: 'hideReward', open: 'manual', text: 'Обойти три датчика у шлюза.',
       reward: 'файл о датчиках', actions: [{ type: 'notify', title: 'НАГРАДА', text: 'Вы получили доступ к журналу датчиков.', to: 'self' }] },
-    { id: 'tt2', title: 'Отремонтировать клапан', chapter: 1, who: ['aT', 'aA'], mode: 'one', view: 'closed', after: ['tt1'], text: 'Клапан у шлюза 2.', reward: 'запчасть' },
+    { id: 'tt2', title: 'Отремонтировать клапан', chapter: 1, who: ['aT', 'aA'], mode: 'one', asgBy: 'master', view: 'closed', after: ['tt1'], text: 'Клапан у шлюза 2.', reward: 'запчасть' },
     { id: 'tt3', title: 'Сверить журнал смены', chapter: 1, who: ['aT', 'aA'], mode: 'each', open: 'manual', text: 'Сверить записи за смену.' },
+    // П48 (К6-б): запросы назначающему (тестировщику)
+    { id: 'tt4', title: 'Осмотреть трюм', chapter: 1, who: ['aA', 'aB'], mode: 'one', open: 'manual', text: 'Осмотреть трюм 2.' },
+    { id: 'tt5', title: 'Спорный ремонт', chapter: 1, who: ['aA', 'aB'], mode: 'one', open: 'manual', infKind: 'dispute', text: 'Двое хотят чинить одно.' },
+    { id: 'tt6', title: 'На двоих', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'one', picks: 2, open: 'manual', text: 'Работа вдвоём.',
+      actions: [{ type: 'notify', title: 'НАГРАДА', text: 'Выполнившему.', to: 'self' }, { type: 'notify', title: 'НАГРАДА УЧАСТНИКАМ', text: 'Каждому участнику.', to: 'self', co: true }] },
+    { id: 'tt7', title: 'Обделённым', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'one', open: 'manual', text: 'Кому меньше досталось.' },
   ],
+  taskBoss: 'aT',
   votes: [{ id: 'v1', name: 'Музыка', title: 'КАКУЮ МУЗЫКУ?', options: ['Альбом 1', 'Альбом 2'], seconds: 6, term: 'music' }],
   rules: [{ id: 'r1', name: 'Пробой', on: 'event', event: 'breach', actions: [{ type: 'notify', title: 'ПРОБОЙ', text: 'Пробой корпуса!', to: [] }] },
     { id: 'r2', name: 'Энергия в норме', on: 'var', var: 'power', op: '>=', value: '8', actions: [{ type: 'notify', title: 'ЭНЕРГИЯ НОРМА', text: 'Теперь {{power}}', to: [] }] },

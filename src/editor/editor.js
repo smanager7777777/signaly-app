@@ -1141,7 +1141,7 @@
         wrap.appendChild(h('div', { class: 'item-ed' },
           h('div', { class: 'ih' }, h('b', { text: (i + 1) + '. ' + (SG.ACTIONS[a.type] || a.type) }), h('span', { class: 'sp' }),
             h('button', { class: 'small danger', text: 'Удалить', on: { click: function () { list.splice(i, 1); changed(); draw(); } } })),
-          h('div', { class: 'grid2' }, body(a)), co ? check('У всех участников игры (иначе — только у выбравшего / запустившего)', a, 'co') : null));
+          h('div', { class: 'grid2' }, body(a)), co ? check(typeof co === 'string' ? co : 'У всех участников игры (иначе — только у выбравшего / запустившего)', a, 'co') : null));
       });
       var add = h('select', {}, h('option', { value: '', text: '+ Добавить действие…' }),
         Object.keys(SG.ACTIONS).map(function (k) { return h('option', { value: k, text: SG.ACTIONS[k] }); }));
@@ -1449,6 +1449,7 @@
     return [h('p', { class: 'lead', text: 'Задания раздела ЗДН. Задание живёт в своей главе; открывается с начала главы, по событию или действием; ' +
       'может ждать другие задания («после заданий» — цепочка), а «не позже» N минут открывается само. Выполняется действием «Задание → выполнено» у кода, правила или мини-игры, событием или с пульта мастера. ' +
       'Состояние ведёт центр сети: его видят все телефоны и терминал.' }),
+      bossCard(g),
       twoCol({ key: 'tasks', items: g.tasks, label: function (t) { return t.title; },
         small: function (t) { return whoShort(t.who) + (t.after.length ? ' · после ' + t.after.length : ''); },
         group: function (t) { var c = g.chapters[t.chapter - 1]; return c ? c.name : 'Глава ' + t.chapter; },
@@ -1466,8 +1467,15 @@
             fld('Заметка для мастера', t, 'note'),
             h('div', { class: 'grid2' },
               fld('Глава', t, 'chapter', { options: chapterOptions(), after: function () { t.chapter = +t.chapter || 1; ui.taskCh = t.chapter; drawList(); } }),
-              fld('Кому', t, 'mode', { options: opts(SG.TASK_MODES) })),
+              fld('Кому', t, 'mode', { options: opts(SG.TASK_MODES), after: function () { render(); } })),
             h('div', { class: 'f' }, h('label', { text: 'Кто (кандидаты; ничего не отмечено — все)' }), whoEditor(t.who, '', drawList)),
+            // П48 (К6-б; 06, 348, 352; Т72-33 а, Т72-42 а): кто назначает, сколько назначить, сколько влияния
+            t.mode === 'one' ? h('div', { class: 'grid3' },
+              fld('Назначает', t, 'asgBy', { options: [['', 'запрос назначающему (выбор кандидата)'], ['master', 'только мастер и правила (скрытое)']],
+                hint: 'Кандидатов больше, чем назначить, — запрос назначающему; нет ответа — выбирает система (меньше влияния).' }),
+              fld('Сколько назначить', t, 'picks', { type: 'number', after: function () { t.picks = Math.max(1, Math.min(8, parseInt(t.picks, 10) || 1)); render(); },
+                hint: '1 — одному; 2 — двоим по выбору (например, «на двоих»).' }),
+              fld('Влияние за назначение', t, 'infKind', { options: opts(SG.TASK_INF), hint: 'Сколько очков — в карточке «Назначение и влияние» выше.' })) : null,
             fld('Что видно', t, 'view', { options: opts(SG.TASK_VIEWS), hint: 'Скрытое — серой плашкой: текст задания — до назначения, награда — до выполнения.' }),
             h('div', { class: 'grid2' },
               fld('Когда открывается', t, 'open', { options: opts(SG.TASK_OPEN), after: function () { render(); } }),
@@ -1476,8 +1484,23 @@
               hint: 'Задание откроется само в это время, даже если «после заданий» не выполнены и события не было: медленный не держит остальных.' }),
             h('div', { class: 'f' }, h('label', { text: 'После заданий (открывается, когда выполнены все отмеченные)' }), after),
             fld('Выполнено по событию (необязательно)', t, 'doneEvent', { hint: 'Например, событие терминала. Иначе — действие «Задание → выполнено» у кода, правила или мини-игры, или пульт мастера.' })),
-            h('div', { class: 'card' }, h('h3', { text: 'Награда — действия (выполняет телефон исполнителя один раз)' }), actionsEditor(t.actions, true))];
+            h('div', { class: 'card' }, h('h3', { text: 'Награда — действия (выполняет телефон исполнителя один раз)' }),
+              // П48 (Т78-4 в): у задания вместе (и «одному» нескольким) — галочка «всем участникам»
+              actionsEditor(t.actions, true, t.mode === 'team' || (t.mode === 'one' && t.picks > 1) ? 'Всем участникам задания (иначе — только выполнившему)' : false))];
         } })];
+  }
+  /* П48 (К6-б; 06, 348, 352, 595, 599; Т72-31…35 а): кто назначает задания «одному» и числа влияния */
+  function bossCard(g) {
+    g.influence = SG.infCfg(g);
+    var I = g.influence;
+    function num(label, key, hint) { return fld(label, I, key, { type: 'number', hint: hint, after: function () { var v = +I[key]; I[key] = isFinite(v) && v >= 0 ? v : 0; } }); }
+    return h('div', { class: 'card boss-card' }, h('h3', { text: 'Назначение и влияние' }),
+      fld('Кто назначает задания «одному» (запрос с выбором кандидата)', g, 'taskBoss', { options: [['', '— никто: только пульт мастера']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })),
+        hint: 'Ему приходит окно с кандидатами; не ответил за время ниже — выбирает система (у кого меньше влияния). Игроки влияние не видят, мастер — на пульте.' }),
+      h('div', { class: 'grid3' }, num('Ждать ответа, мин', 'wait'), num('Задание', 'task', 'Очков влияния за назначение.'), num('Ресурс или доступ', 'res'),
+        num('Спор (двое хотят одно)', 'dispute'), num('Благодарность', 'thanks'), num('Порог, %', 'share', 'Доля «верхних» за главу, выше — перекос.'),
+        num('«Верхних»', 'top', 'Остальные (кроме назначающего) — «нижние».'), num('Считать с, очков', 'min', 'Меньше очков за главу — перекоса нет.')),
+      h('div', { class: 'hint', text: 'Перекос: в запросах можно выбрать только «нижних» (если их хватает). Влияние — в момент назначения, только по общим заданиям (кандидатов больше, чем назначить), за главу задания.' }));
   }
   function pGames() {
     var g = P.game;

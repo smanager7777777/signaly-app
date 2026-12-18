@@ -251,7 +251,7 @@
     else if (kind === 'glitch') B(90, 2400, 0.25, 'sawtooth', 0.03);
   }
   P.sounds = function () { var g = P.game; return !!(g && g.sounds && !(P.state && P.state.mute)); };
-  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok' }, own = null;   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
+  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok', task: 'note', ask: 'note' }, own = null;   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
   var LOUD = { loud: true };   // П40 (06, 540 (2)): громкий сигнал (провал взлома) — на максимуме, из динамика
   /* П41 (Т61-3 в): громкий звук в APK — переводится в 16 бит моно 22050 Гц и уходит в Java (динамик, громкость тревог на
      максимум); своё — до 10 с. Не вышло — встроенный громкий сигнал Java. */

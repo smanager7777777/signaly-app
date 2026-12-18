@@ -50,7 +50,12 @@
     taskWait: 'ЖДУТ НАЗНАЧЕНИЯ',
     taskNew: 'НОВОЕ ЗАДАНИЕ',
     taskDone: 'ЗАДАНИЕ ВЫПОЛНЕНО',
-    taskReward: 'НАГРАДА'
+    taskReward: 'НАГРАДА',
+    // П48 (К6-б; Т72-31 а, Т72-42 а): запрос «кому» тому, кто назначает (game.taskBoss)
+    taskAsk: 'НАЗНАЧЬТЕ ИСПОЛНИТЕЛЯ',
+    taskAskSec: 'НАЗНАЧИТЬ',
+    taskAskBtn: 'НАЗНАЧИТЬ',
+    taskAskLater: 'СВЕРНУТЬ'
   };
   /* Цвета интерфейса персонажей (П-50): палитра пакета. Из основного цвета выводятся фон, панели, приглушённый и выделение. */
   var DEFAULT_PALETTE = [
@@ -422,6 +427,8 @@
       v.term = v.term || '';
     });
     g.tasks = (Array.isArray(g.tasks) ? g.tasks : []).filter(function (t) { return t && typeof t === 'object'; }).map(normTask);
+    g.taskBoss = typeof g.taskBoss === 'string' ? g.taskBoss : '';
+    g.influence = infCfg(g);
     return g;
   }
 
@@ -441,6 +448,23 @@
     ['each', 'каждому из «Кто» своё']];
   var TASK_VIEWS = [['open', 'открыто задание и награда'], ['hideReward', 'открыто задание, награда — после выполнения'],
     ['hideTask', 'задание — после назначения, награда открыта'], ['closed', 'закрыто всё: задание — после назначения, награда — после выполнения']];
+  /* П48 (К6-б; 06, 348, 349, 352, 595, 599; Т72-31…35 а, Т72-42 а): назначение «одному» и влияние.
+     game.taskBoss — персонаж, который назначает задания «одному» с выбором кандидата ('' — только пульт мастера). Ему —
+     окно запроса с кандидатами и полосой (wait мин); нет ответа — система выбирает тех, у кого меньше влияния (Т72-32 а).
+     Задание: asgBy — '' (запрос назначающему) или 'master' (только пульт и правила — скрытые поручения); picks — сколько
+     назначить (1; «двоим по выбору» — 2: Т72-42 а); infKind — сколько влияния даёт назначение (348; числа — game.influence).
+     Влияние — в момент назначения (595), только по общим заданиям (349: кандидатов больше, чем назначить; не asgBy master),
+     за главу задания (Т72-34 а). Стороны (599): назначающий — вне сторон; «верхние» — top с наибольшим влиянием (>0),
+     остальные — «нижние»; доля верхних > share % при сумме ≥ min — перекос: в запросах выбор только из нижних (348). */
+  var TASK_INF = [['task', 'задание'], ['res', 'ресурс или доступ'], ['dispute', 'спор (двое хотят одно)']];
+  var INF_DEF = { task: 1, res: 1, dispute: 2, thanks: 2, share: 60, top: 3, min: 4, wait: 3 };
+  function infCfg(g) {
+    var x = g && g.influence && typeof g.influence === 'object' ? g.influence : {}, o = {};
+    Object.keys(INF_DEF).forEach(function (k) { var v = +x[k]; o[k] = isFinite(v) && v >= 0 && x[k] !== '' && x[k] != null ? v : INF_DEF[k]; });
+    o.top = Math.max(1, Math.round(o.top));
+    o.share = Math.min(100, o.share);
+    return o;
+  }
   var TASK_OPEN = [['', 'с начала главы (и после заданий из списка)'], ['event', 'по событию'],
     ['manual', 'действием «Задание → открыть» (код, правило, пульт)']];
   function normTask(t) {
@@ -459,10 +483,13 @@
     t.openMin = Math.max(0, +t.openMin || 0);
     t.doneEvent = String(t.doneEvent || '');
     t.actions = Array.isArray(t.actions) ? t.actions : [];
+    t.asgBy = t.asgBy === 'master' ? 'master' : '';
+    t.picks = Math.max(1, Math.min(8, parseInt(t.picks, 10) || 1));
+    t.infKind = TASK_INF.some(function (x) { return x[0] === t.infKind; }) ? t.infKind : 'task';
     return t;
   }
   /* П47 (14, ошибка 24): задание из пакета без SG.normalize (Twine, «+ Добавить», проверки) — читать через копию с умолчаниями */
-  function tn(t) { return t && Array.isArray(t.who) && Array.isArray(t.after) && Array.isArray(t.actions) && t.mode && t.view && t.chapter ? t : normTask(Object.assign({}, t)); }
+  function tn(t) { return t && Array.isArray(t.who) && Array.isArray(t.after) && Array.isArray(t.actions) && t.mode && t.view && t.chapter && t.picks && t.infKind ? t : normTask(Object.assign({}, t)); }
   function taskKey(id, acc) { return 'task:' + id + (acc ? '@' + acc : ''); }
   function taskCands(game, t) {
     t = tn(t);
@@ -487,25 +514,28 @@
     if (t.open && !o) return false;
     return t.after.every(function (id) { return id === t.id || taskDoneFor(game, id, st, accId); });
   }
-  /* исполнитель задания one: назначенный, единственный кандидат; '' — ждёт назначения */
-  function taskAssignee(game, t, st) {
+  /* исполнители задания one: назначенные (П48: picks — несколько), или все кандидаты, если их не больше picks; [] — ждёт назначения */
+  function taskAssignees(game, t, st) {
     t = tn(t);
-    if (t.mode !== 'one') return '';
-    var v = st['taskasg:' + t.id];
-    if (v && v.acc) return v.acc;
+    if (t.mode !== 'one') return [];
+    var v = (st || {})['taskasg:' + t.id];
+    if (v && Array.isArray(v.accs) && v.accs.length) return v.accs.slice();
+    if (v && v.acc) return [v.acc];
     var c = taskCands(game, t);
-    return c.length === 1 ? c[0] : '';
+    return c.length && c.length <= t.picks ? c : [];
   }
+  /* исполнитель задания one (первый назначенный); '' — ждёт назначения */
+  function taskAssignee(game, t, st) { return taskAssignees(game, t, st)[0] || ''; }
   /* что видит персонаж: '' — не видит; now — «Текущие»; wait — «Ждут назначения»; done — «Выполненное» */
   function taskStatus(game, t, accId, st, chapter) {
     st = st || {};
     t = tn(t);
     if (!accId || !allowed(t.who, accId)) return '';
     var d = st[taskKey(t.id, t.mode === 'each' ? accId : '')];
-    var a = taskAssignee(game, t, st);
-    if (isDone(d)) { var by1 = a || d.acc || ''; return t.mode === 'one' && by1 && by1 !== accId ? '' : 'done'; }
+    var A = taskAssignees(game, t, st);
+    if (isDone(d)) { var by1 = A.length ? A : d.acc ? [d.acc] : []; return t.mode === 'one' && by1.length && by1.indexOf(accId) < 0 ? '' : 'done'; }
     if ((chapter || 1) !== t.chapter || !taskIsOpen(game, t, st, accId)) return '';
-    if (t.mode === 'one') return !a ? 'wait' : a === accId ? 'now' : '';
+    if (t.mode === 'one') return !A.length ? 'wait' : A.indexOf(accId) >= 0 ? 'now' : '';
     return 'now';
   }
   /* кто выдаёт награду, если выполнено не с телефона исполнителя (пульт, правило): назначенный / первый кандидат / свой у each */
@@ -521,6 +551,62 @@
     t = tn(t);
     var asg = status === 'now' || status === 'done';
     return { text: !((t.view === 'hideTask' || t.view === 'closed') && !asg), reward: !((t.view === 'hideReward' || t.view === 'closed') && status !== 'done') };
+  }
+  /* П48 (Т78-4 в): участники задания — «вместе»: все кандидаты; «одному» с несколькими назначенными — назначенные */
+  function taskParts(game, t, st) {
+    t = tn(t);
+    return t.mode === 'team' ? taskCands(game, t) : t.mode === 'one' ? taskAssignees(game, t, st) : [];
+  }
+  /* П48: общее задание (влияние и запрос назначающему): «одному», не только мастер, кандидатов больше, чем назначить */
+  function taskShared(game, t) { t = tn(t); return t.mode === 'one' && t.asgBy !== 'master' && taskCands(game, t).length > t.picks; }
+  /* П48 (348, 349, 595, 599; Т72-33 а, Т72-34 а): влияние за главу — из назначений (taskasg) общих заданий главы.
+     → { pts: {acc: очки}, top: [ids], bottom: [ids], total, share (доля верхних, %), skew } */
+  function taskInfluence(game, st, chapter) {
+    var cfg = infCfg(game), pts = {}, boss = game.taskBoss || '';
+    st = st || {};
+    accIds(game).forEach(function (id) { pts[id] = 0; });
+    (game.tasks || []).map(tn).forEach(function (t) {
+      if (t.chapter !== (chapter || 1) || !taskShared(game, t)) return;
+      var v = st['taskasg:' + t.id];
+      if (!v) return;
+      var n = cfg[t.infKind] != null ? cfg[t.infKind] : 1;
+      (Array.isArray(v.accs) && v.accs.length ? v.accs : v.acc ? [v.acc] : []).forEach(function (id) { if (id in pts) pts[id] += n; });
+    });
+    var side = accIds(game).filter(function (id) { return id !== boss; });
+    var ord = side.slice().sort(function (a, b) { return pts[b] - pts[a] || side.indexOf(a) - side.indexOf(b); });
+    var top = ord.filter(function (id) { return pts[id] > 0; }).slice(0, cfg.top);
+    var bottom = side.filter(function (id) { return top.indexOf(id) < 0; });
+    var total = side.reduce(function (s, id) { return s + pts[id]; }, 0);
+    var tsum = top.reduce(function (s, id) { return s + pts[id]; }, 0);
+    var share = total ? Math.round(tsum * 100 / total) : 0;
+    return { pts: pts, top: top, bottom: bottom, total: total, share: share, skew: total >= cfg.min && share > cfg.share && bottom.length > 0 };
+  }
+  /* сколько у персонажа текущих заданий главы (595: кандидаты — сначала менее занятые) */
+  function taskLoad(game, st, chapter, acc) {
+    return (game.tasks || []).filter(function (t) { return taskStatus(game, t, acc, st, chapter) === 'now'; }).length;
+  }
+  /* П48: запрос назначающему — задания главы, которые ждут его выбора */
+  function taskRequests(game, st, chapter) {
+    if (!game.taskBoss) return [];
+    st = st || {};
+    return (game.tasks || []).map(tn).filter(function (t) {
+      return t.chapter === (chapter || 1) && taskShared(game, t) && !isDone(st[taskKey(t.id)]) && !taskAssignees(game, t, st).length &&
+        taskIsOpen(game, t, st, '');
+    });
+  }
+  /* П48 (348, 595; Т72-32 а): кандидаты для выбора — при перекосе только «нижние» (если их хватает); порядок: для окна
+     (forBoss) — сначала менее занятые, потом с меньшим влиянием; для системы — сначала с меньшим влиянием */
+  function taskChoice(game, t, st, chapter, forBoss) {
+    t = tn(t);
+    var c = taskCands(game, t), inf = taskInfluence(game, st, chapter);
+    if (inf.skew) { var low = c.filter(function (id) { return inf.bottom.indexOf(id) >= 0; }); if (low.length >= t.picks) c = low; }
+    var load = {};
+    c.forEach(function (id) { load[id] = taskLoad(game, st, chapter, id); });
+    var base = c.slice();
+    return c.sort(function (a, b) {
+      var x = forBoss ? load[a] - load[b] || inf.pts[a] - inf.pts[b] : inf.pts[a] - inf.pts[b] || load[a] - load[b];
+      return x || base.indexOf(a) - base.indexOf(b);
+    });
   }
 
   function normCode(c) {
@@ -995,7 +1081,8 @@
      П38 (Т49-6 б — П-114): ещё remind — окно-напоминание о непрочитанном сюжетном файле (не задан — как note) и read — «Прочтено»
      (не задан — как ok). */
   var SOUND_EVENTS = [['note', 'уведомление'], ['msg', 'сообщение в чате'], ['ok', 'код принят'], ['err', 'код отклонён / ошибка'], ['scan', 'QR отсканирован'],
-    ['glitch', 'сбой'], ['win', 'мини-игра: успех'], ['lose', 'мини-игра: провал'], ['remind', 'напоминание о непрочитанном файле'], ['read', 'Прочтено']];
+    ['glitch', 'сбой'], ['win', 'мини-игра: успех'], ['lose', 'мини-игра: провал'], ['remind', 'напоминание о непрочитанном файле'], ['read', 'Прочтено'],
+    ['task', 'новое задание'], ['ask', 'запрос: назначить исполнителя']];   // П48 (Т78-8 б): task — окно «новое задание»; ask — окно запроса назначающему
   /* Свой звук для события: персонажа (с наибольшей главой ≤ текущей) важнее общего. */
   function soundFor(game, ev, acc, chapter) { var x = soundEntry(game, ev, acc, chapter); return x ? x.file : ''; }
   /* П41: сама запись своего звука (loud, quiet) или null; громкий ли — soundLoud. */
@@ -2170,6 +2257,12 @@
       t.after.forEach(function (id) { if (!byId(T, id)) err('Задание ' + nm + ': в «после заданий» — удалённое задание.'); });
       if (t.open === 'event' && !t.openEvent) err('Задание ' + nm + ': открывается по событию, но событие не указано.');
       if (t.who.length && !taskCands(game, t).length) err('Задание ' + nm + ': в «Кто» нет ни одного персонажа пакета.');
+      // П48 (Т79-2 а): «не позже» раньше, чем у задания из «после» той же главы — оно закроется заглушкой раньше своей страховки
+      if (t.openMin > 0) t.after.forEach(function (id) {
+        var x = byId(T, id);
+        if (x && x.chapter === t.chapter && x.openMin > t.openMin) warn('Задание ' + nm + ': «не позже» (' + t.openMin + ' мин) раньше, чем у задания из «после» «' + x.title + '» (' + x.openMin + ' мин) — то закроется раньше своего срока.');
+      });
+      if (t.mode === 'one' && t.picks > 1 && taskCands(game, t).length && taskCands(game, t).length < t.picks) warn('Задание ' + nm + ': назначить ' + t.picks + ', а кандидатов ' + taskCands(game, t).length + '.');
       if (!t.doneEvent && used.indexOf('"task":"' + t.id + '"') < 0) warn('Задание ' + nm + ': его нечем выполнить (нет действия «Задание → выполнено» у кода, правила, мини-игры и нет события) — только с пульта.');
       var seen = {}, stack = [t.id];
       while (stack.length) {
@@ -2181,6 +2274,21 @@
         }
       }
     });
+    // П48 (Т79-6 а): действие «Задание» ведёт на удалённое задание (коды, правила, мини-игры, приборы, награды заданий)
+    var where = [['codes', function (c) { return 'код «' + (c.code || c.note || '?') + '»'; }], ['rules', function (r) { return 'правило «' + (r.name || r.id || '?') + '»'; }],
+      ['games', function (x) { return 'мини-игра «' + (x.name || '?') + '»'; }], ['apps', function (a) { return 'прибор «' + (a.name || '?') + '»'; }],
+      ['tasks', function (x) { return 'награда задания «' + (x.title || '?') + '»'; }]];
+    var bad = {};
+    function walk(o, label) {
+      if (Array.isArray(o)) { o.forEach(function (x) { walk(x, label); }); return; }
+      if (!o || typeof o !== 'object') return;
+      if (o.type === 'task' && o.task && !byId(T, o.task)) bad[label] = 1;
+      Object.keys(o).forEach(function (k) { if (o[k] && typeof o[k] === 'object') walk(o[k], label); });
+    }
+    if (T.length || JSON.stringify([game.codes, game.rules, game.games, game.apps]).indexOf('"type":"task"') >= 0)
+      where.forEach(function (w) { (game[w[0]] || []).forEach(function (x) { walk(x, w[1](x)); }); });
+    Object.keys(bad).forEach(function (l) { err('Действие «Задание» ведёт на удалённое задание: ' + l + '.'); });
+    if (game.taskBoss && accIds(game).indexOf(game.taskBoss) < 0) err('Задания: назначающий — удалённый персонаж.');
   }
 
   /* Простая разметка текста: # заголовок, **жирный**, _курсив_, ~~зачёркнутый~~, переводы строк. */
@@ -2485,7 +2593,8 @@
     MOD_OFF: MOD_OFF,
     ACTIONS: ACTIONS,
     TASK_MODES: TASK_MODES, TASK_VIEWS: TASK_VIEWS, TASK_OPEN: TASK_OPEN, normTask: normTask, taskNorm: tn, taskKey: taskKey, taskCands: taskCands,
-    taskStatus: taskStatus, taskAssignee: taskAssignee, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
+    taskStatus: taskStatus, taskAssignee: taskAssignee, taskAssignees: taskAssignees, taskParts: taskParts, taskShared: taskShared,
+    taskInfluence: taskInfluence, taskLoad: taskLoad, taskRequests: taskRequests, taskChoice: taskChoice, TASK_INF: TASK_INF, infCfg: infCfg, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
     normCode: normCode,
     normBtn: normBtn,
     normBtnStep: normBtnStep,

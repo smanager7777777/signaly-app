@@ -106,17 +106,19 @@
   var taskPick = {};
   function tasksCard(g) {
     var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
+    var reqs = SG.taskRequests(g, s, ch).map(function (t) { return t.id; }), wait = SG.infCfg(g).wait * 60000;
     var rows = g.tasks.map(SG.taskNorm).filter(function (t) { return t.chapter === ch; }).map(function (t) {
-      var cands = SG.taskCands(g, t), asg = SG.taskAssignee(g, t, s), isOpen = SG.taskIsOpen(g, t, s, '');
+      var cands = SG.taskCands(g, t), asgs = SG.taskAssignees(g, t, s), asg = asgs[0] || '', isOpen = SG.taskIsOpen(g, t, s, '');
       var doneBy = t.mode === 'each' ? cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'done'; })
         : (s[SG.taskKey(t.id)] && s[SG.taskKey(t.id)].st === 'done' ? [s[SG.taskKey(t.id)].acc || asg || ''] : []);
       var allDone = t.mode === 'each' ? doneBy.length === cands.length && cands.length > 0 : doneBy.length > 0;
       var stTxt = allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
-        !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + accName(asg) : 'ЖДЁТ НАЗНАЧЕНИЯ') :
+        !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + asgs.map(accName).join(', ') + (s['taskasg:' + t.id] && s['taskasg:' + t.id].by === 'auto' ? ' (выбрала система)' : '') :
+          'ЖДЁТ НАЗНАЧЕНИЯ' + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) : '')) :
         t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
       var btns = [];
       if (!allDone && t.open && !s['taskopen:' + t.id]) btns.push(btn('Открыть', function () { if (!need()) return; Net.set('taskopen:' + t.id, { at: Net.now() }); done('ОТКРЫТО'); }, 'dim'));
-      if (!allDone && t.mode === 'one' && cands.length > 1) {
+      if (!allDone && t.mode === 'one' && cands.length > t.picks && t.picks === 1) {
         var ps = sel(cands.map(function (id) { return [id, accName(id)]; }), taskPick[t.id] || asg || cands[0]);
         ps.addEventListener('change', function () { taskPick[t.id] = ps.value; });
         btns.push(ps, btn(asg ? 'Переназначить' : 'Назначить', function () {
@@ -125,16 +127,51 @@
           done('НАЗНАЧЕНО');
         }, 'dim'));
       }
+      // П48 (Т72-42 а): назначить нескольких — отметить picks
+      if (!allDone && t.mode === 'one' && cands.length > t.picks && t.picks > 1) {
+        var pl = taskPick[t.id] = Array.isArray(taskPick[t.id]) ? taskPick[t.id] : asgs.slice();
+        btns.push(h('div', { class: 'cwho' }, cands.map(function (id) {
+          var c = h('input', { type: 'checkbox', checked: pl.indexOf(id) >= 0 });
+          c.addEventListener('change', function () { var i = pl.indexOf(id); if (c.checked && i < 0) pl.push(id); if (!c.checked && i >= 0) pl.splice(i, 1); });
+          return h('label', {}, c, accName(id));
+        })), btn((asg ? 'Переназначить' : 'Назначить') + ' (' + t.picks + ')', function () {
+          if (!need()) return;
+          if (pl.length !== t.picks) { P.dialog({ title: 'ОТМЕТЬТЕ ' + t.picks, warn: true, text: 'Отмечено: ' + pl.length + '.' }); return; }
+          Net.set('taskasg:' + t.id, { acc: pl[0], accs: pl.slice(), at: Net.now(), by: 'master' });
+          done('НАЗНАЧЕНО');
+        }, 'dim'));
+      }
+      // П48 (Т78-5 б): «Выполнено» — через окно «Точно выполнено?»
       if (!allDone) btns.push(btn('Выполнено', function () {
         if (!need()) return;
-        var ids = t.mode === 'each' ? cands.filter(function (id) { return doneBy.indexOf(id) < 0; }) : [''];
-        ids.forEach(function (id) { Net.set(SG.taskKey(t.id, id), { st: 'done', acc: id || asg || '', at: Net.now(), by: 'master' }); });
-        done('ВЫПОЛНЕНО');
+        P.dialog({ title: 'ТОЧНО ВЫПОЛНЕНО?', text: '«' + t.title + '» — засчитать как выполненное' + (t.actions.length ? ' и выдать награду' : '') + '?', buttons: [
+          { label: 'Выполнено', fn: function () {
+            var ids = t.mode === 'each' ? cands.filter(function (id) { return doneBy.indexOf(id) < 0; }) : [''];
+            ids.forEach(function (id) { Net.set(SG.taskKey(t.id, id), { st: 'done', acc: id || asg || '', at: Net.now(), by: 'master' }); });
+            done('ВЫПОЛНЕНО');
+          } }, { label: 'Отмена', cls: 'dim' }] });
       }, 'dim'));
       return h('div', { class: 'ctask', 'data-task': t.id }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
         btns.length ? h('div', { class: 'tbtns' }, btns) : null);
     });
     return card('ЗАДАНИЯ — ГЛАВА ' + ch, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
+  }
+  function reqLine(r, wait) {
+    if (!r || !r.at) return ' · ЗАПРОС ОТПРАВЛЯЕТСЯ';
+    var left = Math.max(0, Math.round((r.at + wait - Net.now()) / 1000));
+    return ' · ЗАПРОС: ' + (left ? 'ОСТАЛОСЬ ' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2) : 'РЕШАЕТ СИСТЕМА');
+  }
+  /* П48 (Т72-35 а; 06, 348, 599): влияние главы — мастеру (игрокам не видно) */
+  function influenceCard(g) {
+    var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
+    var inf = SG.taskInfluence(g, s, ch), cfg = SG.infCfg(g);
+    var rows = g.accounts.map(function (a) {
+      var side = a.id === g.taskBoss ? 'назначает' : inf.top.indexOf(a.id) >= 0 ? 'верхние' : 'нижние';
+      return h('tr', { 'data-acc': a.id }, h('td', { text: a.name || '?' }), h('td', { class: 'n', text: String(inf.pts[a.id] || 0) }), h('td', { text: side }));
+    });
+    return card('ВЛИЯНИЕ — ГЛАВА ' + ch, h('table', { class: 'cinf' }, h('tbody', {}, rows)),
+      h('p', { class: 'hint' + (inf.skew ? ' warn' : ''), text: 'Доля верхних: ' + inf.share + ' % (порог ' + cfg.share + ' %, считается с ' + cfg.min + ' очков; всего ' + inf.total + '). ' +
+        (inf.skew ? 'ПЕРЕКОС — в запросах выбор только из нижних.' : 'Перекоса нет.') }));
   }
   function fmtVar(x) { return x === true ? 'да' : x === false ? 'нет' : x == null ? '—' : String(x); }
   function card(title) { return h('div', { class: 'ccard' }, h('div', { class: 'ct', text: title }), Array.prototype.slice.call(arguments, 1)); }
@@ -633,6 +670,7 @@
 
     // П47 (К6-а): задания главы — состояние, открыть, назначить (пока нет запроса Капитану — К6-б), выполнено
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
+    if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
 
     // П20 (Т17-1 А): личные переменные — таблица «персонаж × переменная» (значение у центра, Т17-2 А: и у тех, кто не в сети),
     // окна «за N мин» — в той же ячейке; «выбранным» −1 / +1 / записать; журнал последних 50 изменений (Т17-3 Б)

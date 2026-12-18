@@ -9,7 +9,12 @@
    (действия задания, «тому, кто выполнил» — себе). Выполнено с пульта или правилом центра (rw нет) — награду выдаёт телефон
    исполнителя (SG.taskRewarder) один раз и пишет rw: true. Уведомления: новое задание в «Текущих» — «НОВОЕ ЗАДАНИЕ»
    (несколько сразу — одним окном), выполнено — «ЗАДАНИЕ ВЫПОЛНЕНО» с наградой (Т72-36 а: и когда выполнено не им —
-   заглушкой, пультом, событием, 06, 600). Первое чтение сюжетного файла — окна ждут (P.storyHold). */
+   заглушкой, пультом, событием, 06, 600). Первое чтение сюжетного файла — окна ждут (P.storyHold).
+   П48 (К6-б; 06, 348, 352, 595, 599; Т72-31…35 а, Т72-42 а; Т78-4 в, Т78-8 б): у назначающего (game.taskBoss) — окно
+   запроса: кандидаты, отметить picks, полоса до решения системы, звук ask; «СВЕРНУТЬ» — плашка в ЗДН (раздел «НАЗНАЧИТЬ»).
+   Время запроса — taskreq:<id> = {at} у центра (пишет первый телефон в сети, который видит запрос); прошло wait мин, а
+   назначения нет — любой телефон в сети пишет taskasg с by: 'auto' (тот же выбор у всех: SG.taskChoice — меньше влияния).
+   Награда «всем участникам» (действие с co): выполнивший выдаёт себе всё, остальные участники — только действия с co. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
@@ -24,7 +29,7 @@
     var o = {};
     if (P.acc()) { var L = st('taskLoc'); Object.keys(L).forEach(function (k) { o[k] = L[k]; }); }
     var N = Net.state || {};
-    Object.keys(N).forEach(function (k) { if (/^task(open|asg)?:/.test(k) && N[k] != null) o[k] = N[k]; });
+    Object.keys(N).forEach(function (k) { if (/^task(open|asg|req)?:/.test(k) && N[k] != null) o[k] = N[k]; });
     return o;
   }
   function list(kind) {
@@ -52,12 +57,13 @@
     P.dialog({ title: t.title || 'ЗАДАНИЕ', cls: 'task-win task-' + (k || 'none'), text: parts.filter(Boolean).join('\n\n') });
   };
 
-  /* выдать награду (действия задания) — себе, один раз на ключ */
-  function reward(t, key) {
-    var R = st('taskRw');
-    if (R[key]) return false;
-    R[key] = Date.now();
-    if (t.actions.length) P.doActions(t.actions);
+  /* выдать награду (действия задания) — себе, один раз на ключ; co — только действия «всем участникам» (П48, Т78-4 в) */
+  function reward(t, key, co) {
+    var R = st('taskRw'), k = co ? key + '#co' : key;
+    if (R[k] || (co && R[key])) return false;
+    R[k] = Date.now();
+    var acts = co ? t.actions.filter(function (a) { return a && a.co; }) : t.actions;
+    if (acts.length) P.doActions(acts);
     return true;
   }
   function doneWin(t) {
@@ -98,6 +104,9 @@
         setKey(key, Object.assign({}, v, { rw: true }));
         ch2 = true;
       }
+      // П48 (Т78-4 в): участник, который не выполнял, — действия «всем участникам»
+      if (v && v.st === 'done' && t.mode !== 'each' && SG.taskParts(P.game, t, s).indexOf(who) >= 0 &&
+        (v.acc || SG.taskRewarder(P.game, t, s, key)) !== who && t.actions.some(function (a) { return a && a.co; }) && reward(t, key, true)) ch2 = true;
       if (k === 'now' && !seen[t.id]) { seen[t.id] = Date.now(); news.push(t); ch2 = true; }
       if (k === 'done' && !dseen[key]) {
         dseen[key] = 1; ch2 = true;
@@ -109,9 +118,93 @@
     if (ch2) P.save();
     if (news.length) show(function () {
       P.notice(txt('taskNew'), news.length === 1 ? news[0].title : news.map(function (t) { return '— ' + t.title; }).join('\n'),
-        { buttons: [{ label: 'ЗДН', fn: function () { P.setTab('tasks'); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] });
+        { sound: 'task', buttons: [{ label: 'ЗДН', fn: function () { P.setTab('tasks'); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] });
     });
+    asks();
     redraw();
+  }
+
+  /* ---------- П48 (К6-б): запрос назначающему ---------- */
+  function cfg() { return SG.infCfg(P.game); }
+  function accName(id) { var a = SG.byId(P.game.accounts || [], id); return a ? (a.num ? a.num + ' · ' : '') + (a.name || '?') : '?'; }
+  function reqLeft(t, s) { var r = s['taskreq:' + t.id]; return r && r.at ? r.at + cfg().wait * 60000 - Net.now() : cfg().wait * 60000; }
+  P.taskAsks = function () { return P.game && P.acc() && P.game.taskBoss === me() ? SG.taskRequests(P.game, stateMap(), P.state.chapter || 1) : []; };
+  /* окно запроса: отметить picks кандидатов → «НАЗНАЧИТЬ»; «СВЕРНУТЬ» — плашка в ЗДН */
+  var askWin = null, askTimer = 0;
+  P.taskAskOpen = function (t) {
+    var s = stateMap(), ch = P.state.chapter || 1, pick = [];
+    var c = SG.taskChoice(P.game, t, s, ch, true);
+    var box = document.createElement('div');
+    box.className = 'task-ask';
+    var p = document.createElement('p');
+    p.innerHTML = SG.markup('**' + t.title + '**' + (t.text && SG.taskShown(t, 'now').text ? '\n' + t.text : ''));
+    box.appendChild(p);
+    var bar = document.createElement('div');
+    bar.className = 'ask-bar';
+    bar.appendChild(document.createElement('i'));
+    box.appendChild(bar);
+    c.forEach(function (id) {
+      var b = document.createElement('button');
+      b.className = 'ask-cand';
+      b.setAttribute('data-acc', id);
+      b.textContent = accName(id);
+      b.addEventListener('click', function () {
+        P.sound('key');
+        var k = pick.indexOf(id);
+        if (k >= 0) pick.splice(k, 1); else { if (t.picks === 1) pick = []; if (pick.length < t.picks) pick.push(id); }
+        Array.prototype.forEach.call(box.querySelectorAll('.ask-cand'), function (x) { x.classList.toggle('on', pick.indexOf(x.getAttribute('data-acc')) >= 0); });
+      });
+      box.appendChild(b);
+    });
+    if (t.picks > 1) { var n = document.createElement('p'); n.className = 'hint'; n.textContent = 'ОТМЕТЬТЕ: ' + t.picks; box.appendChild(n); }
+    function tick() {
+      var left = reqLeft(t, stateMap()), w = Math.max(0, Math.min(100, left / (cfg().wait * 600)));
+      bar.firstChild.style.width = w + '%';
+      if (!P.taskAsks().some(function (x) { return x.id === t.id; }) && askWin === t.id) { askWin = null; clearInterval(askTimer); if (P.stack.length && P.stack[P.stack.length - 1].id === 'dlg') P.closeTop(); }
+    }
+    clearInterval(askTimer);
+    askWin = t.id;
+    P.sound('ask');
+    if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+    P.dialog({ title: txt('taskAsk'), cls: 'task-ask-win', html: box, buttons: [
+      { label: txt('taskAskBtn'), keep: true, fn: function () {
+        if (pick.length !== Math.min(t.picks, c.length)) { P.sound('err'); return; }
+        assign(t, pick, 'boss');
+        askWin = null; clearInterval(askTimer);
+        P.closeTop();
+      } },
+      { label: txt('taskAskLater'), cls: 'dim', fn: function () { askWin = null; clearInterval(askTimer); } }] });
+    tick();
+    askTimer = setInterval(tick, 1000);
+  };
+  function assign(t, accs, by) {
+    var v = { acc: accs[0], at: Net.now(), by: by };
+    if (accs.length > 1) v.accs = accs.slice();
+    setKey('taskasg:' + t.id, v);
+    redraw();
+  }
+  /* время запроса — у центра; истекло — выбор системы (любой телефон в сети; выбор у всех один) */
+  var askSeen = {}, autoT = 0;
+  /* запись времени запроса и выбор системы; пока запросы есть — проверка раз в 1,5 с (без перерисовки ЗДН) */
+  function autoTick() {
+    clearTimeout(autoT);
+    if (!P.game || !P.acc() || !P.game.taskBoss) return [];
+    var s = stateMap(), ch = P.state.chapter || 1, req = SG.taskRequests(P.game, s, ch), online = Net.url && Net.up;
+    req.forEach(function (t) {
+      var r = s['taskreq:' + t.id];
+      if (!r && online) Net.set('taskreq:' + t.id, { at: Net.now() });
+      else if (r && online && reqLeft(t, s) <= 0) assign(t, SG.taskChoice(P.game, t, s, ch, false).slice(0, t.picks), 'auto');
+    });
+    if (req.length) autoT = setTimeout(autoTick, 1500);
+    return req;
+  }
+  function asks() {
+    var req = autoTick();
+    if (!req.length || P.game.taskBoss !== me()) return;
+    req.filter(function (t) { return !askSeen[t.id]; }).forEach(function (t) {
+      askSeen[t.id] = 1;
+      show(function () { if (askWin == null && P.taskAsks().some(function (x) { return x.id === t.id; })) P.taskAskOpen(t); });
+    });
   }
   function redraw() {
     if (P.renderTasks && document.getElementById('tab-tasks').classList.contains('on')) P.renderTasks();
@@ -119,7 +212,7 @@
   }
   var later = 0;
   function soon() { clearTimeout(later); later = setTimeout(sync, 80); }
-  Net.on('state', function (key) { if (/^task(open|asg)?:/.test(key)) soon(); });
+  Net.on('state', function (key) { if (/^task(open|asg|req)?:/.test(key)) soon(); });
   Net.on('welcome', function () {
     soon();
     if (!P.game || !P.acc()) return;
@@ -130,6 +223,6 @@
   // местное (действие «Задание → открыть» без сети — onState без центра) — в свою копию
   P.on('state', function (k, v) { if (/^task(open|asg)?:/.test(k) && v != null && P.acc() && !(Net.state || {})[k]) { st('taskLoc')[k] = v; P.saveSoon(); soon(); } });
   P.on('chapter', soon);
-  P.on('login', function () { first = true; soon(); });
+  P.on('login', function () { first = true; askSeen = {}; soon(); });
   P.on('route', soon);
 })();

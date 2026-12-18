@@ -143,6 +143,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .zdn-top button .n{color:var(--dim);margin-left:6px}
 /* П47 (К6-а): «Ждут назначения» — приглушённо */
 .item.task.wait{opacity:.65}
+/* П48 (К6-б, Т72-31 а): запрос назначающему — кандидаты, полоса до решения системы; свёрнутый — плашка в ЗДН */
+.item.task.wait.ask{opacity:1;border-color:var(--accent)}
+.task-ask .ask-bar{height:6px;border:1px solid var(--dim);margin:10px 0 12px}
+.task-ask .ask-bar i{display:block;height:100%;background:var(--text);width:100%;transition:width 1s linear}
+.task-ask .ask-cand{display:block;width:100%;margin:6px 0;padding:12px;border:1px solid var(--dim);text-align:left;letter-spacing:.06em}
+.task-ask .ask-cand.on{border-color:var(--text);background:var(--text-30);color:var(--accent)}
 /* «М» (Т53-6 б, Т54-22 а): другим оттенком — цвет приложения светлее, без курсива и полужирного */
 .item.mfile .t,#view-body.mfile .story-main,#view-body.mfile .rich{filter:brightness(1.45) saturate(.7)}
 
@@ -372,6 +378,11 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .cwho{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0;font-size:13px}
 .cwho label{display:flex;gap:6px;align-items:center}
 .cwho .hint{width:100%;margin:0}
+/* П48 (Т72-35 а): влияние главы на пульте */
+.cinf{width:100%;border-collapse:collapse;font-size:13px}
+.cinf td{padding:3px 6px;border-bottom:1px solid var(--dim)}
+.cinf td.n{text-align:right;color:var(--accent)}
+.ccard .hint.warn{color:var(--warn)}
 .peers{display:flex;flex-direction:column;gap:4px}
 .peer{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:13px}
 .peer.on{color:var(--text)}

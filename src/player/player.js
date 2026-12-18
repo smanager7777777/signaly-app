@@ -569,6 +569,20 @@
       top.appendChild(b);
     });
     box.appendChild(top);
+    // П48 (Т72-31 а): назначающему — свёрнутые запросы (плашка открывает окно запроса)
+    var asks = P.taskAsks ? P.taskAsks() : [];
+    if (asks.length) {
+      var sa = document.createElement('div');
+      sa.className = 'section zdn-ask';
+      sa.textContent = game.texts.taskAskSec || '';
+      box.appendChild(sa);
+      asks.forEach(function (t) {
+        var el = taskBtn(t, false, true);
+        el.className += ' ask';
+        el.addEventListener('click', function (e) { e.stopImmediatePropagation(); P.taskAskOpen(t); }, true);
+        box.appendChild(el);
+      });
+    }
     var sec = document.createElement('div');
     sec.className = 'section';
     sec.className += ' zdn-now';
@@ -614,7 +628,7 @@
   function alertKind() {
     if (!acc()) return '';
     if (unreadList().length) return 'red';
-    if (tasksOpen().length) return 'yellow';
+    if (tasksOpen().length || (P.taskAsks && P.taskAsks().length)) return 'yellow';   // П48: и запрос назначающему
     if (dataList().some(function (b) { return !b.story && isNewB(b); })) return 'green';
     return 'grey';
   }
