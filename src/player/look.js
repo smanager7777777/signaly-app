@@ -294,7 +294,8 @@
     { id: 'cam', name: 'Камера', why: 'сканер QR, приборы, снимки', need: true, check: function () { return camCheck('cam'); }, ask: function () { return camAsk('cam'); } },
     { id: 'mic', name: 'Микрофон', why: 'звук в приложении и коды звуком', check: function () { return camCheck('mic'); }, ask: function () { return camAsk('mic'); } },
     { id: 'notify', name: 'Уведомления', why: 'сообщения и тревоги при погашенном экране', need: true, check: function () { return nat('notify'); }, ask: function () { return nat('notify', true); } },
-    { id: 'full', name: 'Окно поверх экрана', why: 'аварийный режим и вызов включают экран', check: function () { return nat('full'); }, ask: function () { return nat('full', true); } },
+    // П50 (Т82-12 в; 06, 929): обязательно у всех — вызов может прийти любому (и всем при голосовании)
+    { id: 'full', name: 'Окно поверх экрана', why: 'аварийный режим и вызов включают экран', need: true, check: function () { return nat('full'); }, ask: function () { return nat('full', true); } },
     // П49: файлы — свои звуки «Новые голоса» (выбрать аудиофайл на телефоне мастера)
     { id: 'files', name: 'Файлы (аудио)', why: 'свои звуки для голосовых команд с телефона', check: function () { return nat('files'); }, ask: function () { return nat('files', true); } },
     { id: 'battery', name: 'Работа в фоне', why: 'связь не рвётся, когда экран погашен', check: function () { return nat('battery'); }, ask: function () { return nat('battery', true); } },

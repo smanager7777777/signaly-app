@@ -23,8 +23,8 @@
     var a = P.acc();
     if (!a || !P.game) return 'off';
     var s = P.modState('voice');
-    // П49: «Новые голоса» — без функции «Голос» микрофон слушает их, пока приложение на экране
-    if (s !== 'on') return (s === 'hidden' || s === 'off') && P.voxPhrases && P.voxPhrases().length ? 'screen' : s === 'hidden' ? 'off' : s;
+    // П49: «Новые голоса» — без функции «Голос» микрофон слушает их; П50 (Т82-8 в) — и в фоне, при погашенном экране
+    if (s !== 'on') return (s === 'hidden' || s === 'off') && P.voxPhrases && P.voxPhrases().length ? 'always' : s === 'hidden' ? 'off' : s;
     return a.voiceMode && a.voiceMode !== 'off' ? a.voiceMode : 'always';   // П26 (06, 154): по умолчанию — в фоне
   }
   function cfg() {

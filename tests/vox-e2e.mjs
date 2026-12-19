@@ -138,6 +138,21 @@ ok((await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === 0, 'D:
 await pD.evaluate(() => window.sgPlayer.P.voxResync());
 ok(await waitFor(async () => (await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === cmd.v, 8000), 'D: попросил звук у мастера (voxneed) — получен снова');
 
+// П50 (Т82-7): играет только у первого услышавшего; отмена, услышанная другим, снимает у всех; Т82-13 а — «звук у N из M»
+await heard(pB, 'включи сирену');
+ok(await waitFor(async () => /СБОЙ/.test(await lay(pB)) && (await cst(pD, 'voxplay:' + cmd.id) || {}).on === true), 'П50: B услышал — замок у центра (voxplay)');
+await heard(pD, 'включи сирену');
+await sleep(300);
+ok((await lay(pD)) === '' && /СБОЙ/.test(await lay(pB)), 'П50: D услышал ту же фразу, пока у B сбой, — у D не включилось');
+await heard(pD, 'выключи сирену');
+ok(await waitFor(async () => (await lay(pB)) === '' && (await cst(pB, 'voxplay:' + cmd.id) || {}).on === false), 'П50: D услышал отмену — у B снято, замок снят');
+await heard(pD, 'включи сирену');
+ok(await waitFor(async () => /СБОЙ/.test(await lay(pD))), 'П50: замок снят — теперь включается у D');
+await heard(pD, 'выключи сирену');
+ok(await waitFor(async () => (await lay(pD)) === ''), 'П50: D — отмена');
+await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+ok(await waitFor(async () => /звук у 3 из 3 телефонов/.test(await pM.locator('.vox-row').textContent())), 'П50: пульт — «звук у 3 из 3 телефонов»');
+
 // 9. удалить команду — пропадает у всех
 await vcard.locator('.vox-row').click();
 await pM.locator('#dlg.on .btn', { hasText: 'УДАЛИТЬ КОМАНДУ' }).click();

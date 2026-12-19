@@ -6,7 +6,8 @@
    получает voxfile на свой адрес dev:<телефон>. Звуки и список хранятся на каждом телефоне (IndexedDB «sg-vox»).
    Телефон, который услышал фразу активации, сразу играет звук и показывает сбой (на экране — обе фразы); фраза отмены
    останавливает звук и сбой (звук кончился — сбой тоже). Фразы слушает тот же голос (Vosk в службе, P.voiceCode);
-   у персонажа без функции «Голос» на время команд микрофон слушает, пока приложение на экране. Пульт: «СТОП НА ВСЕХ». */
+   у персонажа без функции «Голос» на время команд микрофон слушает и в фоне (П50, Т82-8 в). П50 (Т82-7, Т82-13 а): звук —
+   только у первого услышавшего (замок voxplay:<id>), пульт — «звук у N из M телефонов» (voxhave:<телефон>). Пульт: «СТОП НА ВСЕХ». */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
@@ -56,11 +57,20 @@
     if (urls[id]) URL.revokeObjectURL(urls[id]);
     urls[id] = URL.createObjectURL(blob);
     have[id] = v;
+    setTimeout(report, 50);
     return dput('a:' + id, { v: v, blob: blob });
+  }
+  /* П50 (Т82-13 а): какие звуки есть на этом телефоне — центру (voxhave:<телефон> = {id: версия}); пульт: «звук у N из M» */
+  function report() {
+    if (!Net.url || !Net.up || !P.state || !P.state.dev || P.state.masterDev) return;
+    var o = {}, k = 'voxhave:' + P.state.dev;
+    Object.keys(have).forEach(function (id) { o[id] = have[id]; });
+    if (JSON.stringify((Net.state || {})[k] || {}) !== JSON.stringify(o)) Net.set(k, o);
   }
   function drop(id) {
     if (urls[id]) URL.revokeObjectURL(urls[id]);
     delete urls[id]; delete have[id];
+    setTimeout(report, 50);
     return ddel('a:' + id).catch(function () {});
   }
 
@@ -100,6 +110,18 @@
     // мастер — источник команд: у центра их нет или другие (центр перезапущен) — отдать свои
     if (P.state && P.state.masterDev) { if (list.length && JSON.stringify(N.vox || []) !== JSON.stringify(list)) Net.set('vox', list); return; }
     setList(N.vox || list);
+    setTimeout(report, 300);
+  });
+  /* П50 (Т82-7; 06 — свой ответ, `app/05`, П-143): фраза играет только у первого услышавшего — замок voxplay:<id> = {on, dev, at};
+     пока он стоит (сбой не снят), другие телефоны фразу активации не включают; фраза отмены, услышанная любым, снимает замок;
+     два телефона услышали почти вместе — играет тот, чья запись у центра последняя. Замок старше LOCK_MS не держит. */
+  var LOCK_MS = 5 * 60000;
+  function lockOf(id) { var v = (Net.state || {})['voxplay:' + id]; return v && v.on && Net.now() - (+v.at || 0) < LOCK_MS ? v : null; }
+  function myDev() { return (P.state && P.state.dev) || ''; }
+  Net.on('state', function (k, v) {
+    var m = /^voxplay:(.+)$/.exec(k);
+    if (!m || !cur || cur.id !== m[1]) return;
+    if (!v || !v.on || v.dev !== myDev()) stop(cur.id, true);
   });
   Net.on('msg', function (o) {
     var b = o.body || {};
@@ -142,7 +164,15 @@
     if (!x) return false;
     var t = Date.now();
     if (m[2] === 'on' && cur && cur.id === x.id && t - cur.at < 3000) return true;   // та же фраза распознана дважды подряд
-    if (m[2] === 'on') fire(x); else stop(x.id);
+    var net = Net.url && Net.up, lk = lockOf(x.id);
+    if (m[2] === 'on') {
+      if (net && lk && lk.dev !== myDev()) return true;   // играет у другого — здесь не включать
+      fire(x);
+      if (net) Net.set('voxplay:' + x.id, { on: true, dev: myDev(), at: Net.now() });
+    } else {
+      stop(x.id);
+      if (net && lk) Net.set('voxplay:' + x.id, { on: false, dev: lk.dev, at: Net.now() });   // отмена услышана — снять у всех
+    }
     return true;
   };
 
@@ -177,10 +207,12 @@
     }
     if (P.hook) P.hook('vox', x.id, 'on');
   }
-  function stop(id) {
+  function stop(id, quiet) {
     if (!cur || (id && cur.id !== id)) return;
     var was = cur;
     cur = null;
+    var lk = !quiet && Net.url && Net.up ? lockOf(was.id) : null;   // свой замок — снять (кончился звук, отмена, «Стоп на всех»)
+    if (lk && lk.dev === myDev()) Net.set('voxplay:' + was.id, { on: false, dev: lk.dev, at: Net.now() });
     if (was.audio) { try { was.audio.pause(); was.audio.currentTime = 0; } catch (e) { /* уже */ } }
     var lay = document.getElementById('vox-lay');
     if (lay) lay.classList.remove('on');
@@ -248,10 +280,18 @@
     P.dialog({ title: isNew ? 'НОВАЯ КОМАНДА' : 'КОМАНДА', cls: 'vox-dlg', html: box, buttons: btns });
   }
   P.voxEdit = function (id, U) { edit(id ? list.filter(function (c) { return c.id === id; })[0] : null, U); };
+  /* П50 (Т82-13 а): у скольких телефонов в сети (кроме мастера) уже есть звук этой версии */
+  function spread(x) {
+    var N = Net.state || {}, ph = (Net.peers || []).filter(function (p) { return p.online && p.dev && p.dev !== myDev() && p.role !== 'terminal' && p.role !== 'master'; });
+    if (!ph.length) return '';
+    var n = ph.filter(function (p) { var hv = N['voxhave:' + p.dev]; return hv && +hv[x.id] === +x.v; }).length;
+    return ' · звук у ' + n + ' из ' + ph.length + ' телефонов';
+  }
+  P.voxSpread = spread;
   P.voxCard = function (U) {
     var rows = list.map(function (x) {
       return U.h('button', { class: 'vox-row', 'data-vox': x.id, on: { click: function () { edit(x, U); } } },
-        U.h('b', { text: x.name || x.on }), U.h('span', { class: 'vox-sub', text: '«' + x.on + '»' + (x.off ? ' / «' + x.off + '»' : '') + ' · ' + (have[x.id] === x.v ? sizeText(x.size) : 'звука нет') }));
+        U.h('b', { text: x.name || x.on }), U.h('span', { class: 'vox-sub', text: '«' + x.on + '»' + (x.off ? ' / «' + x.off + '»' : '') + ' · ' + (have[x.id] === x.v ? sizeText(x.size) : 'звука нет') + spread(x) }));
     });
     return U.card('НОВЫЕ ГОЛОСА',
       U.h('p', { class: 'hint', text: 'Свои голосовые команды: телефон, который услышал фразу активации, играет звук и показывает сбой; фраза отмены — стоп. Команды и звуки уходят на все телефоны сети.' }),

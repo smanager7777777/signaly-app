@@ -174,6 +174,32 @@
     var left = Math.max(0, Math.round((r.at + wait - Net.now()) / 1000));
     return ' · ЗАПРОС: ' + (left ? 'ОСТАЛОСЬ ' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2) : 'РЕШАЕТ СИСТЕМА');
   }
+  /* П50 (К6-в; 06, 351, 530, 604, 748, 861; Т72-16 б, Т72-44 б): кто свободен («все дела сделаны»), кто нажал «конец дня»,
+     авторежим (auto:<персонаж> — его задания выполняются сразу, в выборе его нет; игрокам и терминалу не видно), «за всех» */
+  function dayCard(g) {
+    var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
+    var rows = g.accounts.map(function (a) {
+      var idle = s['idle:' + a.id], de = s['dayend:' + a.id], au = SG.taskAuto(s, a.id);
+      return h('tr', { 'data-acc': a.id }, h('td', { text: (a.num ? a.num + ' · ' : '') + (a.name || '?') }),
+        h('td', { text: idle && idle.ch === ch ? 'свободен' : '' }), h('td', { text: de && de.ch === ch ? 'конец дня' : '' }),
+        h('td', {}, btn(au ? 'АВТО: ВКЛ' : 'АВТО: ВЫКЛ', function () {
+          if (!need()) return;
+          P.dialog({ title: au ? 'ВЫКЛЮЧИТЬ АВТОРЕЖИМ?' : 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: au ? (a.name || '?') + ' снова получает задания как обычно.' :
+            'Задания «' + (a.name || '?') + '» будут выполняться сразу, как назначены; в выборе кандидатов его не будет. Игроки этого не видят.', buttons: [
+            { label: au ? 'Выключить' : 'Включить', fn: function () { Net.set('auto:' + a.id, !au); done(au ? 'АВТОРЕЖИМ ВЫКЛЮЧЕН' : 'АВТОРЕЖИМ ВКЛЮЧЁН'); } }, { label: 'Отмена', cls: 'dim' }] });
+        }, au ? '' : 'dim')));
+    });
+    var wait = SG.dayWaiting(g, s, ch).map(function (id) { var a = SG.byId(g.accounts, id); return a ? String(a.num || a.name || '?') : '?'; });
+    var dd = !!s['daydone:' + ch];
+    return card('ДЕНЬ И АВТОРЕЖИМ — ГЛАВА ' + ch, h('table', { class: 'cday' }, h('tbody', {}, rows)),
+      h('p', { class: 'hint' + (dd ? ' warn' : ''), text: (SG.dayReady(g, s, ch) ? 'Открытые задания главы закрыты. ' : 'Задания главы ещё идут. ') +
+        (dd ? 'ДЕНЬ ЗАВЕРШЁН.' : 'Не завершили: ' + (wait.join(' ') || '—') + '.') }),
+      dd ? null : btn('Завершить день за всех', function () {
+        if (!need()) return;
+        P.dialog({ title: 'ЗАВЕРШИТЬ ДЕНЬ ЗА ВСЕХ?', text: 'Сработают правила «день завершён» этой главы.', buttons: [
+          { label: 'Завершить', fn: function () { Net.set('daydone:' + ch, true); done('ДЕНЬ ЗАВЕРШЁН'); } }, { label: 'Отмена', cls: 'dim' }] });
+      }, 'dim'));
+  }
   /* П48 (Т72-35 а; 06, 348, 599): влияние главы — мастеру (игрокам не видно) */
   function influenceCard(g) {
     var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
@@ -684,6 +710,7 @@
     // П47 (К6-а): задания главы — состояние, открыть, назначить (пока нет запроса Капитану — К6-б), выполнено
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
     if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
+    if ((g.tasks || []).length) box.appendChild(dayCard(g));   // П50 (К6-в)
 
     // П20 (Т17-1 А): личные переменные — таблица «персонаж × переменная» (значение у центра, Т17-2 А: и у тех, кто не в сети),
     // окна «за N мин» — в той же ячейке; «выбранным» −1 / +1 / записать; журнал последних 50 изменений (Т17-3 Б)

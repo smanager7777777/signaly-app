@@ -350,6 +350,7 @@
     if (P.storyVideos) list = list.concat(P.storyVideos());
     return list;
   }
+  P.dataList = function () { return game && acc() ? dataList() : []; };   // П50: непрочитанное для занятости и «конца дня»
   function isNewB(b) { return P.storyIsNew ? P.storyIsNew(b) : mine().seen.indexOf(b.id) < 0; }
   /* П44 (К3-г (4); Т44-2 в): разделы ДОК НОВОСТИ, АГИТАЦИЯ, ВИДЕО — папки верхнего уровня (SG.docSecOf); раздел виден,
      когда в нём что-то есть; в ФАЙЛАХ этих папок нет. Внутри — подпапки (своя строка пути в разделе). */
@@ -579,6 +580,35 @@
       top.appendChild(b);
     });
     box.appendChild(top);
+    // П50 (К6-в; 530, 748, 861; Т72-38…40 а): «все дела сделаны» — строка; «конец дня» — строка-кнопка (нажал — кого ждём)
+    if (P.taskIdleOn && P.taskIdleOn()) {
+      var il = document.createElement('p');
+      il.className = 'zdn-idle';
+      il.textContent = game.texts.idleText || '';
+      box.appendChild(il);
+    }
+    var dr = P.dayRow ? P.dayRow() : null;
+    if (dr) {
+      var db = document.createElement('button');
+      db.className = 'item zdn-day' + (dr.pressed ? ' pressed' : '') + (dr.done ? ' done' : '');
+      db.innerHTML = '<span class="ic">⏻</span><span class="t">' + SG.esc(dr.text) + '</span>';
+      db.addEventListener('click', function () { P.sound('key'); P.dayOpen(); });
+      box.appendChild(db);
+    }
+    // П50 (Т72-37 а): задания с выбором, окно которых закрыли без ответа
+    var offs = P.tasksOffer ? P.tasksOffer() : [];
+    if (offs.length) {
+      var so = document.createElement('div');
+      so.className = 'section zdn-offer';
+      so.textContent = game.texts.offerSec || '';
+      box.appendChild(so);
+      offs.forEach(function (t) {
+        var el = taskBtn(t, false, true);
+        el.className += ' offer';
+        el.addEventListener('click', function (e) { e.stopImmediatePropagation(); P.taskOfferOpen(t); }, true);
+        box.appendChild(el);
+      });
+    }
     // П48 (Т72-31 а): назначающему — свёрнутые запросы (плашка открывает окно запроса)
     var asks = P.taskAsks ? P.taskAsks() : [];
     if (asks.length) {
@@ -638,7 +668,7 @@
   function alertKind() {
     if (!acc()) return '';
     if (unreadList().length) return 'red';
-    if (tasksOpen().length || (P.taskAsks && P.taskAsks().length)) return 'yellow';   // П48: и запрос назначающему
+    if (tasksOpen().length || (P.taskAsks && P.taskAsks().length) || (P.tasksOffer && P.tasksOffer().length)) return 'yellow';   // П48: и запрос назначающему; П50: и выбор
     if (dataList().some(function (b) { return !b.story && isNewB(b); })) return 'green';
     return 'grey';
   }

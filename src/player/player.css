@@ -141,6 +141,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .zdn-top{display:flex;margin:0 -4px 14px}
 .zdn-top button{flex:1 1 0;margin:0 4px;padding:12px 6px;border:1px solid var(--dim);color:var(--accent);font-size:13px;letter-spacing:.08em}
 .zdn-top button .n{color:var(--dim);margin-left:6px}
+/* П50 (К6-в): «все дела сделаны», «конец дня», задания с выбором */
+.zdn-idle{margin:0 0 12px;padding:10px;border:1px dashed var(--dim);color:var(--accent);font-size:13px;letter-spacing:.04em}
+#tab-tasks .zdn-day{border-color:var(--accent);color:var(--accent);letter-spacing:.08em}
+#tab-tasks .zdn-day.pressed,#tab-tasks .zdn-day.done{border-style:dashed;color:var(--dim)}
+.day-box{text-align:center}
+.day-box .day-pwr{position:relative;width:132px;height:132px;margin:16px auto 8px;display:block;border-radius:50%;border:2px solid var(--dim);touch-action:none;user-select:none;-webkit-user-select:none}
+.day-box .day-bar{height:6px;margin:0 auto 8px;width:132px;border:1px solid var(--dim)}
+.day-box .day-bar i{display:block;height:100%;width:0;background:var(--accent)}
+.item.task.wait.offer{opacity:1;border-color:var(--accent)}
+.day-box .day-pwr .sym{position:relative;font-size:56px;line-height:128px;color:var(--accent)}
+.day-box .day-pwr.on{border-color:var(--accent)}
+.day-box .day-wait{color:var(--dim);font-size:13px;letter-spacing:.06em}
 /* П47 (К6-а): «Ждут назначения» — приглушённо */
 .item.task.wait{opacity:.65}
 /* П48 (К6-б, Т72-31 а): запрос назначающему — кандидаты, полоса до решения системы; свёрнутый — плашка в ЗДН */
@@ -382,6 +394,9 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .cinf{width:100%;border-collapse:collapse;font-size:13px}
 .cinf td{padding:3px 6px;border-bottom:1px solid var(--dim)}
 .cinf td.n{text-align:right;color:var(--accent)}
+.cday{width:100%;border-collapse:collapse;font-size:13px}
+.cday td{padding:3px 6px;border-bottom:1px solid var(--dim)}
+.cday .btn{padding:4px 8px;font-size:12px}
 .ccard .hint.warn{color:var(--warn)}
 .peers{display:flex;flex-direction:column;gap:4px}
 .peer{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:13px}

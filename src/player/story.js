@@ -38,6 +38,19 @@
   function onTop() { var s = P.stack; return !!(s && s.length && s[s.length - 1].id === 'view'); }
 
   P.storyIsNew = function (b) { return b.story ? !isRead(b) : m().seen.indexOf(b.id) < 0; };
+  /* П50 (К6-в; 595, 861; Т82-10): непрочитанные сюжетные файлы — сколько (n), минут чтения осталось (min), сколько с действиями
+     после «прочтено» (dep: от них зависят события — «конец дня» ждёт их) */
+  P.storyLeft = function () {
+    var o = { n: 0, min: 0, dep: 0 };
+    if (!P.game || !P.acc() || !P.dataList) return o;
+    P.dataList().forEach(function (b) {
+      if (!b.story || isRead(b)) return;
+      o.n++;
+      o.min += left(b) / 60;
+      if ((b.readActions || []).length) o.dep++;
+    });
+    return o;
+  };
   P.storyOpenNow = function () { return cur && cur.b.story && viewOn() ? cur.b : null; };
   function quietLeft(b) { return sec(S().quietMin, 10) * 60 - (st('storyQ')[b.id] || 0); }   // П33 (06, 592)
   P.storyQuiet = function () { var b = P.storyOpenNow(); return !!(b && P.acc() && !isRead(b) && !document.hidden && quietLeft(b) > 0); };
