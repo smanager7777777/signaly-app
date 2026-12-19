@@ -52,6 +52,7 @@ public class SgNetPlugin extends Plugin {
   @Override protected void handleOnPause() { SgNetService.foreground = false; SgVoice.update(); SgPhone.foreground(false); SgNetService.camKick(); }
   @Override protected void handleOnResume() {
     SgNetService.foreground = true; SgVoice.update(); SgPhone.foreground(true); SgNetService.camKick();
+    SgNetService.callOpened();   // П49 (923): открыли приложение — вызов снят
     if (SgVoice.core != null && SgVoice.core.vidable) SgNetService.voiceForeground();   // П26: тип службы «камера» — только пока приложение на экране
   }
 
@@ -320,12 +321,15 @@ public class SgNetPlugin extends Plugin {
         ActivityCompat.requestPermissions(getActivity(), new String[] { Manifest.permission.CAMERA }, 7151);
       } else if ("mic".equals(ask)) {
         ActivityCompat.requestPermissions(getActivity(), new String[] { Manifest.permission.RECORD_AUDIO }, 7152);
+      } else if ("files".equals(ask)) {   // П49: аудиофайлы с телефона («Новые голоса» на пульте мастера)
+        ActivityCompat.requestPermissions(getActivity(), new String[] { audioPerm() }, 7155);
       }
     } catch (Exception ignored) { /* нет такого экрана настроек */ }
     JSObject o = new JSObject();
     o.put("cam", ContextCompat.checkSelfPermission(c, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
     o.put("mic", ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
     o.put("notify", NotificationManagerCompat.from(c).areNotificationsEnabled());
+    o.put("files", ContextCompat.checkSelfPermission(c, audioPerm()) == PackageManager.PERMISSION_GRANTED);
     boolean full = true;
     if (Build.VERSION.SDK_INT >= 34) {
       NotificationManager nm = (NotificationManager) c.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
@@ -334,6 +338,11 @@ public class SgNetPlugin extends Plugin {
     o.put("full", full);
     o.put("sdk", Build.VERSION.SDK_INT);
     call.resolve(o);
+  }
+
+  /** П49: доступ к аудиофайлам телефона — с Android 13 «музыка и аудио», раньше — чтение памяти. */
+  static String audioPerm() {
+    return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_AUDIO" : Manifest.permission.READ_EXTERNAL_STORAGE;
   }
 
   /** До Android 13 разрешения на уведомления нет — только переключатель в настройках приложения. */

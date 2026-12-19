@@ -60,6 +60,7 @@ jobs:
           for m in spy hack games camera codes; do $R node tests/mech-$m.mjs playwright shots; done
           $R node tests/story-e2e.mjs playwright shots
           $R node tests/tasks-e2e.mjs playwright shots
+          $R node tests/vox-e2e.mjs playwright shots
 
       - name: Снимки проверки
         if: always()

@@ -283,9 +283,19 @@
     });
     return runTap(hd.taps.who, function () {
       // П19 (замечание 4): нажатие на имя — всегда досье; профиля нет — «досье пусто», а не общая сводка
+      // П49 (Т81-12 а — дополнение автора; 06, 925): сверху — личный QR бейджа, имя и должность (бейдж потеряли — показать с экрана)
       P.sound('key');
       var box = document.createElement('div');
       box.className = 'profile';
+      var bq = document.createElement('div');
+      bq.className = 'badge-qr';
+      if (window.qrcode) bq.appendChild(P.qr(a.badge || SG.badgeOf(a.id), 240));
+      var bn = document.createElement('p');
+      bn.className = 'badge-name';
+      bn.textContent = (a.num ? a.num + ' · ' : '') + (a.name || '');
+      bq.appendChild(bn);
+      if (a.profession) { var bp = document.createElement('p'); bp.className = 'hint badge-prof'; bp.textContent = a.profession; bq.appendChild(bp); }
+      box.appendChild(bq);
       if (hd.profile) box.appendChild(renderItems(a.items));
       else { var em = document.createElement('p'); em.className = 'hint profile-empty'; em.textContent = 'Досье пусто.'; box.appendChild(em); }
       dialog({ title: 'ДОСЬЕ: ' + (a.name || ''), cls: 'hinfo', html: box });
@@ -920,6 +930,13 @@
     if (r.kind === 'hackdef') { if (P.hackDefend) P.hackDefend(true); return true; }   // П25 (06, 148): защита от взлома кодом
     if (r.kind === 'net') { P.joinNet(r.url); return true; }
     if (r.kind === 'gift') { gift(r.block); return true; }
+    if (r.kind === 'badge') {   // П49 (Т81-12 а): чужой (или свой) бейдж без своего кода у прибора — карточка сотрудника
+      var ba = r.account;
+      P.sound('key');
+      dialog({ title: ap ? (ap.title || ap.name) : 'БЕЙДЖ', cls: ap ? 'instr badge-card' : 'badge-card', text: '**' + ((ba.num ? ba.num + ' · ' : '') + (ba.name || '?')) + '**' + (ba.profession ? '\n' + ba.profession : '') });
+      hook('badge', ba.id);
+      return true;
+    }
     if (r.kind === 'login') {
       state.account = r.account.id;
       folder = []; zdnSub = '';
@@ -997,6 +1014,7 @@
   /* Фраза голосом (П-58). netDone — сообщения центру уже отправила служба Android (экран мог быть погашен). */
   function voiceCode(id, netDone) {
     if (/^mg:/.test(String(id))) return P.mgVoice ? P.mgVoice(id) : false;
+    if (/^vox:/.test(String(id))) return P.voxHeard ? P.voxHeard(id) : false;   // П49: «Новые голоса»
     if (id === 'hackdef') { if (P.hackDefend) P.hackDefend(false); return true; }   // П25: защита от взлома фразой   // П25: мини-игра «два выбора голосом»
     if (/^spy:/.test(String(id)) && P.spyCode && game) { var sa = SG.byId(game.accounts, String(id).slice(4)); if (sa) P.spyCode({ kind: 'spy', target: sa, voice: true }); return !!sa; }
     var code = game && SG.byId(game.codes, id);

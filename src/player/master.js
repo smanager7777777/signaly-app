@@ -114,7 +114,7 @@
       var allDone = t.mode === 'each' ? doneBy.length === cands.length && cands.length > 0 : doneBy.length > 0;
       var stTxt = allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
         !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + asgs.map(accName).join(', ') + (s['taskasg:' + t.id] && s['taskasg:' + t.id].by === 'auto' ? ' (выбрала система)' : '') :
-          'ЖДЁТ НАЗНАЧЕНИЯ' + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) : '')) :
+          'ЖДЁТ НАЗНАЧЕНИЯ' + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) + callLine(g, s, t) : '')) :
         t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
       var btns = [];
       if (!allDone && t.open && !s['taskopen:' + t.id]) btns.push(btn('Открыть', function () { if (!need()) return; Net.set('taskopen:' + t.id, { at: Net.now() }); done('ОТКРЫТО'); }, 'dim'));
@@ -124,6 +124,7 @@
         btns.push(ps, btn(asg ? 'Переназначить' : 'Назначить', function () {
           if (!need()) return;
           Net.set('taskasg:' + t.id, { acc: ps.value, at: Net.now(), by: 'master' });
+          callStop(g, t);
           done('НАЗНАЧЕНО');
         }, 'dim'));
       }
@@ -138,6 +139,7 @@
           if (!need()) return;
           if (pl.length !== t.picks) { P.dialog({ title: 'ОТМЕТЬТЕ ' + t.picks, warn: true, text: 'Отмечено: ' + pl.length + '.' }); return; }
           Net.set('taskasg:' + t.id, { acc: pl[0], accs: pl.slice(), at: Net.now(), by: 'master' });
+          callStop(g, t);
           done('НАЗНАЧЕНО');
         }, 'dim'));
       }
@@ -155,6 +157,17 @@
         btns.length ? h('div', { class: 'tbtns' }, btns) : null);
     });
     return card('ЗАДАНИЯ — ГЛАВА ' + ch, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
+  }
+  /* П49 (923; Т81-18 а): вызов назначающего идёт — «ВЫЗОВ: <имя>, M:SS» (сколько звонит); назначили с пульта — снять */
+  function callLine(g, s, t) {
+    var v = s['call:' + g.taskBoss + ':task:' + t.id];
+    if (!v || !v.on || !v.at) return '';
+    var sec = Math.max(0, Math.round((Net.now() - v.at) / 1000));
+    return ' · ВЫЗОВ: ' + accName(g.taskBoss) + ', ' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2);
+  }
+  function callStop(g, t) {
+    var k = 'call:' + g.taskBoss + ':task:' + t.id, v = (Net.state || {})[k];
+    if (v && v.on) Net.set(k, { on: false, at: v.at, end: Net.now(), why: 'master' });
   }
   function reqLine(r, wait) {
     if (!r || !r.at) return ' · ЗАПРОС ОТПРАВЛЯЕТСЯ';
@@ -676,6 +689,8 @@
     // окна «за N мин» — в той же ячейке; «выбранным» −1 / +1 / записать; журнал последних 50 изменений (Т17-3 Б)
     var pvs = (g.shared || []).filter(function (v) { return v.personal; });
     if (pvs.length) box.appendChild(personalCard(g, pvs));
+    // П49: «Новые голоса» — свои голосовые команды со звуком (vox.js)
+    if (P.voxCard) box.appendChild(P.voxCard({ h: h, card: card, btn: btn, need: need, render: render }));
 
     // автоматика и терминал
     var auto = Net.state.auto !== false;

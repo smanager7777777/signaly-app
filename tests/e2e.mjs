@@ -176,7 +176,7 @@ await ed.screenshot({ path: `${shots}/editor-folders.png` });
 
 // таблица кодов
 await nav('Таблица кодов');
-ok(await ed.locator('table.codes tbody tr').count() === 7, 'таблица кодов: все 7 кодов в одном окне (с кодом настроек)');
+ok(await ed.locator('table.codes tbody tr').count() === 9, 'таблица кодов: все 9 кодов в одном окне (с кодом настроек и бейджами — П49)');
 const keyOf = (code) => ed.evaluate((c) => 'k' + window.sgEditor.project().game.codes.find((x) => x.code === c).id, code);
 const row4242 = ed.locator(`table.codes tr[data-key="${await keyOf('4242')}"]`);
 await row4242.locator('input.cm').fill('наклейка на планшете');
@@ -224,7 +224,7 @@ for (const t of ['Общее', 'Главы и стили', 'Аккаунты', '
 await nav('Проверка');
 ok(await ed.locator('.prob.error').count() === 0, 'проверка: ошибок нет');
 await nav('QR-коды');
-ok(await ed.locator('.qr-row').count() === 7, 'коды игры в списке QR (' + await ed.locator('.qr-row').count() + ')');
+ok(await ed.locator('.qr-row').count() === 9, 'коды игры и бейджи (П49) в списке QR (' + await ed.locator('.qr-row').count() + ')');
 await ed.locator('.qr-row', { hasText: '4242' }).locator('button', { hasText: 'Показать' }).click();
 ok(await ed.locator('.qr-prev canvas').count() === 1, 'QR кода 4242 нарисован');
 await ed.locator('.card', { hasText: 'Перевести код в QR' }).locator('select').nth(2).selectOption('code');

@@ -1,0 +1,57 @@
+import java.util.Arrays;
+import java.util.Map;
+
+import ru.signaly.net.SgCalls;
+import ru.signaly.net.SgJson;
+
+/** П49 (06, 923; Т81-14…19 а): «вызов» — что звонит у службы Android. Запрос назначающему (call:<персонаж>:…) звонит до
+ *  срока или пока не открыли приложение; чужой — не звонит; снятый (on: false) — не звонит; голосование — пока не
+ *  проголосовал, только тем, кому оно; открыл приложение — снято и повторно не звонит. */
+public class CallCheck {
+  static int fails = 0;
+  static void ok(boolean c, String what) { System.out.println((c ? "  ✓ " : "  ✗ ") + what); if (!c) fails++; }
+
+  public static void main(String[] a) {
+    SgCalls c = new SgCalls();
+    c.account("aC");
+    long t = 1_000_000;
+    ok(c.ringing(t) == null, "вызов: пусто — не звонит");
+    c.state("call:aB:task:x", SgJson.map("on", true, "at", t, "until", t + 180000, "title", "НАЗНАЧЬТЕ", "text", "чужое"));
+    ok(c.ringing(t) == null, "вызов: чужой запрос — не звонит");
+    c.state("call:aC:task:t1", SgJson.map("on", true, "at", t, "until", t + 180000, "title", "НАЗНАЧЬТЕ ИСПОЛНИТЕЛЯ", "text", "Осмотр"));
+    SgCalls.Ring r = c.ringing(t + 1000);
+    ok(r != null && "НАЗНАЧЬТЕ ИСПОЛНИТЕЛЯ".equals(r.title) && "Осмотр".equals(r.text) && r.until == t + 180000, "вызов: свой запрос — звонит, окно с названием задания");
+    ok(c.ringing(t + 180000) == null, "вызов: после срока запроса (решает система) — не звонит");
+    c.state("call:aC:task:t1", SgJson.map("on", false, "at", t));
+    ok(c.ringing(t + 2000) == null, "вызов: назначено (on: false) — снят");
+    c.state("call:aC:task:t2", SgJson.map("on", true, "at", t, "until", t + 180000, "text", "Второе"));
+    ok(c.ringing(t + 3000) != null, "вызов: новый запрос — звонит");
+    c.opened(t + 4000);
+    ok(c.ringing(t + 5000) == null, "вызов: открыл приложение — снят и повторно не звонит");
+    // голосование
+    c.state("vote", SgJson.map("on", true, "id", "v1-1", "until", t + 60000, "to", Arrays.asList("aA"), "title", "КУДА"));
+    ok(c.ringing(t + 6000) == null, "голосование: не мне — не звонит");
+    c.state("vote", SgJson.map("on", true, "id", "v1-2", "until", t + 60000, "to", Arrays.asList(), "title", "КУДА"));
+    r = c.ringing(t + 6000);
+    ok(r != null && "ГОЛОСОВАНИЕ".equals(r.title) && "КУДА".equals(r.text), "голосование: всем — звонит, пока не проголосовал");
+    c.state("v:v1-2:aB", 0L);
+    ok(c.ringing(t + 6500) != null, "голосование: проголосовал другой — звонит дальше");
+    c.state("v:v1-2:aC", 1L);
+    ok(c.ringing(t + 7000) == null, "голосование: проголосовал — снят");
+    c.state("vote", SgJson.map("on", true, "id", "v1-3", "until", t + 60000, "to", Arrays.asList(), "title", "ЕЩЁ"));
+    ok(c.ringing(t + 61000) == null, "голосование: время вышло — не звонит");
+    c.state("vote", SgJson.map("on", false, "id", "v1-3"));
+    ok(c.ringing(t + 8000) == null, "голосование закрыто — не звонит");
+    // welcome — всё состояние сразу
+    Map<String, Object> st = SgJson.map("call:aC:task:t9", SgJson.map("on", true, "at", t, "until", t + 9000, "text", "Девять"),
+      "vote", SgJson.map("on", true, "id", "v2", "until", t + 9000));
+    c.welcome(st);
+    r = c.ringing(t + 100);
+    ok(r != null && "call:aC:task:t9".equals(r.key), "welcome: запрос из состояния — звонит первым");
+    c.account("aA");
+    r = c.ringing(t + 100);
+    ok(r != null && "vote:v2".equals(r.key), "другой персонаж на телефоне — чужой запрос не звонит, голосование всем — звонит");
+    System.out.println(fails == 0 ? "CALL OK" : "CALL FAILED " + fails);
+    System.exit(fails == 0 ? 0 : 1);
+  }
+}

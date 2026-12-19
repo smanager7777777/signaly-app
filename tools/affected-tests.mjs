@@ -29,6 +29,7 @@ export const SETS = {
   'e2e': { cmd: 'node tests/e2e.mjs playwright SHOTS', sec: 120 },
   'story-e2e': { cmd: 'node tests/story-e2e.mjs playwright SHOTS', sec: 90, net: true },
   'tasks-e2e': { cmd: 'node tests/tasks-e2e.mjs playwright SHOTS', sec: 20, net: true },   // П47 (К6-а): задания ЗДН
+  'vox-e2e': { cmd: 'node tests/vox-e2e.mjs playwright SHOTS', sec: 30, net: true },   // П49: «Новые голоса»
   'terminal-test': { cmd: 'node tools/build-term.mjs && node tests/terminal-test.mjs playwright', sec: 60, net: true },
   'stand-test': { cmd: 'node tests/stand-test.mjs playwright SHOTS', sec: 90, net: true },
   // П36 (Т48-9 а): прежний mech-e2e (~4 мин) — 5 частей по механикам; общая подготовка — tests/mech-common.mjs
@@ -40,8 +41,8 @@ export const SETS = {
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
 export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes'];
-const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'terminal-test', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
-const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
+const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'terminal-test', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
+const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
 
 // Таблица «файл → наборы» (та же — docs/00, п. 5). Первое совпадение не останавливает: наборы складываются.
 export const RULES = [
@@ -59,17 +60,18 @@ export const RULES = [
   [/^src\/player\/hack\.js$/, ['mech-hack', 'mech-spy']],
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
   [/^src\/player\/btns\.js$/, ['mech-codes']],
-  [/^src\/player\/master\.js$/, ['net-e2e', 'tasks-e2e', ...MECH]],
+  [/^src\/player\/master\.js$/, ['net-e2e', 'tasks-e2e', 'vox-e2e', ...MECH]],
+  [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»
   [/^src\/player\/(net|phone|chat|radio)\.js$/, ['e2e', 'net-e2e']],   // П43: radio.js — «РАДИО» в СВЗ
   [/^src\/player\/(player|feat|look|news|apps|voice)\.js$|^src\/player\/(index\.html|player\.css)$/, ['raw-fields', 'e2e']],
   [/^src\/player\/player\.js$/, ['tasks-e2e']],   // П47: ЗДН (группы заданий)
   // Т55-3 а (П37): на голосе держатся шпионаж и «два выбора голосом», на датчиках — «кнопки и датчики»
-  [/^src\/player\/voice\.js$/, ['mech-spy', 'mech-games']],
+  [/^src\/player\/voice\.js$/, ['mech-spy', 'mech-games', 'vox-e2e']],
   [/^src\/player\/apps\.js$/, ['mech-codes']],
   [/^src\/stand\//, ['stand-test']],
   [/^src\/terminal\//, ['terminal-test']],
   [/^tests\/raw-fields\.mjs$/, ['raw-fields']],
-  [/^tests\/net-pack\.mjs$/, ['NET-PACK', 'tasks-e2e', ...MECH]],   // части механик импортируют его через mech-common
+  [/^tests\/net-pack\.mjs$/, ['NET-PACK', 'tasks-e2e', 'vox-e2e', ...MECH]],   // части механик импортируют его через mech-common
   [/^tests\/mech-common\.mjs$/, MECH],
   [/^tests\/([\w-]+)\.mjs$/, ['SELF']],
   [/^tools\/build\.mjs$/, BROWSER],

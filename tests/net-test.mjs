@@ -17,8 +17,8 @@ export function buildJava() {
   rmSync(cls, { recursive: true, force: true });
   mkdirSync(cls, { recursive: true });
   const src = resolve(root, 'android/app/src/main/java/ru/signaly/net');
-  execFileSync('javac', ['-encoding', 'UTF-8', '-Xlint:none', '-d', cls, ...['SgJson', 'SgWs', 'SgCenter', 'SgLink', 'SgSeen', 'SgVad', 'SgVoiceCore', 'SgB64', 'SgReplica', 'SgPhoneCore', 'SgInbox'].map((n) => `${src}/${n}.java`),
-    resolve(root, 'tests/java/LinkCheck.java'), resolve(root, 'tests/java/VoiceCheck.java'), resolve(root, 'tests/java/BackupCheck.java'), resolve(root, 'tests/java/ReplicaPhone.java'), resolve(root, 'tests/java/PhoneCheck.java'), resolve(root, 'tests/java/InboxCheck.java')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('javac', ['-encoding', 'UTF-8', '-Xlint:none', '-d', cls, ...['SgJson', 'SgWs', 'SgCenter', 'SgLink', 'SgSeen', 'SgVad', 'SgVoiceCore', 'SgB64', 'SgReplica', 'SgPhoneCore', 'SgInbox', 'SgCalls'].map((n) => `${src}/${n}.java`),
+    resolve(root, 'tests/java/LinkCheck.java'), resolve(root, 'tests/java/VoiceCheck.java'), resolve(root, 'tests/java/BackupCheck.java'), resolve(root, 'tests/java/ReplicaPhone.java'), resolve(root, 'tests/java/PhoneCheck.java'), resolve(root, 'tests/java/InboxCheck.java'), resolve(root, 'tests/java/CallCheck.java')], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
 export async function startCenter(port, file, more) {
@@ -351,6 +351,11 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   try { inboxOut = execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', cls, 'InboxCheck'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { inboxOut = String(e.stdout || ''); }
   for (const l of inboxOut.trim().split('\n')) console.log(l);
   ok(inboxOut.includes('INBOX OK'), 'буфер службы для страницы (SgInbox): ответ центра на свой set не теряется, порядок по номерам');
+  // П49 (06, 923): «вызов» в службе — запрос назначающему и голосование звонят, пока не открыли приложение, не дольше срока
+  let callOut = '';
+  try { callOut = execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', cls, 'CallCheck'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { callOut = String(e.stdout || ''); }
+  for (const l of callOut.trim().split('\n')) console.log(l);
+  ok(callOut.includes('CALL OK'), 'вызов (SgCalls): свой запрос и голосование звонят до срока, пока не открыли приложение; чужое и снятое — нет');
   await backupDone;
   for (const l of backupOut.trim().split('\n')) console.log(l);
   ok(backupOut.includes('BACKUP OK'), 'запасной центр (SgReplica, SgCenter): копия на телефонах, подъём из копии, поиск нового центра, старый уступает, файл');

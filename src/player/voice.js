@@ -23,11 +23,14 @@
     var a = P.acc();
     if (!a || !P.game) return 'off';
     var s = P.modState('voice');
-    if (s !== 'on') return s === 'hidden' ? 'off' : s;
+    // П49: «Новые голоса» — без функции «Голос» микрофон слушает их, пока приложение на экране
+    if (s !== 'on') return (s === 'hidden' || s === 'off') && P.voxPhrases && P.voxPhrases().length ? 'screen' : s === 'hidden' ? 'off' : s;
     return a.voiceMode && a.voiceMode !== 'off' ? a.voiceMode : 'always';   // П26 (06, 154): по умолчанию — в фоне
   }
   function cfg() {
     var c = SG.voiceConfig(P.game, P.flatState());
+    if (P.modState('voice') !== 'on' && !(P.mgActive && P.mgActive())) { c.phrases = []; c.digits = false; }   // П49: голос включён только ради «Новых голосов»
+    if (P.voxPhrases) c.phrases = c.phrases.concat(P.voxPhrases());   // П49: «Новые голоса»
     // П25 (06, 147): мини-игра «два выбора голосом» — два варианта этапа в грамматике; цифры на время игры не нужны
     if (P.mgActive && P.mgActive()) { c.phrases = P.mgPhrases().concat(c.phrases); c.digits = false; c.preload = true; }
     else if (P.game && P.game.games && P.game.games.length) c.preload = true;
@@ -186,6 +189,7 @@
     if (!P.game || !s || !P.acc()) return;
     if (o.at && o.at <= (s.voiceAt || 0)) return;     // уже обработано (страница перезагрузилась, журнал службы тот же)
     if (o.at) { s.voiceAt = o.at; P.saveSoon(); }
+    if (o.code && /^vox:/.test(o.code) && o.at && Date.now() - o.at > 15000) return;   // П49: услышано давно (приложение спало) — не играть
     if (o.code) P.voiceCode(o.code, o.netDone);
     else if (o.digits) digits(o.digits, o.bg);
   });

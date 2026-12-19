@@ -44,6 +44,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import ru.signaly.net.SgCalls;
 import ru.signaly.net.SgCenter;
 import ru.signaly.net.SgJson;
 import ru.signaly.net.SgLink;
@@ -56,8 +57,8 @@ import ru.signaly.net.SgVoiceCore;
  *  беззвучного режима — поток будильника, вибрация, фонарик). Состояние — статическое (Core),
  *  служба нужна, чтобы Android не усыплял приложение. */
 public class SgNetService extends Service {
-  static final String CH_LINK = "sg-link", CH_NOTE = "sg-note", CH_ALARM = "sg-alarm";
-  static final int ID_FG = 7100, ID_ALARM = 7101;
+  static final String CH_LINK = "sg-link", CH_NOTE = "sg-note", CH_ALARM = "sg-alarm", CH_CALL = "sg-call";
+  static final int ID_FG = 7100, ID_ALARM = 7101, ID_CALL = 7102;
   static int noteId = 7200;
 
   interface Sink {
@@ -103,6 +104,12 @@ public class SgNetService extends Service {
       c2.setSound(null, null);
       c2.enableVibration(false);
       nm.createNotificationChannel(c2);
+      // П49 (06, 923): «вызов» — окно как входящий звонок; вибрацию ведёт служба сама (звука нет — Т81-15 а)
+      NotificationChannel c3 = new NotificationChannel(CH_CALL, "Вызов", NotificationManager.IMPORTANCE_HIGH);
+      c3.setSound(null, null);
+      c3.enableVibration(false);
+      c3.setBypassDnd(true);
+      nm.createNotificationChannel(c3);
     }
     SharedPreferences sp = prefs();
     seen = new SgSeen(sp.getString("seen-epoch", null), sp.getLong("seen-seq", 0),
@@ -332,6 +339,7 @@ public class SgNetService extends Service {
     try {
       Map<String, Object> h = SgJson.obj(hello);
       myAcc = SgJson.s(h, "acc");
+      calls.account(myAcc);
       String n = SgJson.s(h, "num");
       myNum = n == null || n.isEmpty() ? null : n;
     } catch (RuntimeException e) { myAcc = null; myNum = null; }
@@ -404,6 +412,7 @@ public class SgNetService extends Service {
         note("НОВЫЕ ДАННЫЕ", SgJson.s(body, "title"));
       }
     } else if ("state".equals(t)) {
+      if (calls.state(SgJson.s(o, "key"), o.get("value"))) callUpdate();   // П49 (923): вызов
       if ("alarm".equals(SgJson.s(o, "key"))) { alarmAll = SgJson.m(o.get("value")); alarmPick(); }
       // П20 (Т20-3 А): авария одному телефону — состояние центра «alarm@<персонаж>»; своя перебивает общую
       if (myAcc != null && ("alarm@" + myAcc).equals(SgJson.s(o, "key"))) { alarmMine = SgJson.m(o.get("value")); alarmPick(); }
@@ -418,6 +427,8 @@ public class SgNetService extends Service {
       alarmAll = st == null ? null : SgJson.m(st.get("alarm"));
       alarmMine = st == null || myAcc == null ? null : SgJson.m(st.get("alarm@" + myAcc));
       alarmPick();
+      calls.welcome(st);   // П49 (923)
+      callUpdate();
       SgVoice.probe(st == null ? null : SgJson.m(st.get("probe")));
       if (myAcc != null) { SgVoice.spy(myAcc, null, null, st == null ? new java.util.HashMap<String, Object>() : st); camKick(); }   // П25; П26 — камера
       main.postDelayed(SgNetService::sendStat, 1500);
@@ -542,6 +553,72 @@ public class SgNetService extends Service {
     return wifi;
   }
 
+  /* ---------- П49 (06, 923; Т81-14…19 а): «вызов» ----------
+     Короткое по времени событие (запрос назначающему, голосование): телефон вибрирует без остановки и без звука, окно на
+     весь экран как входящий звонок, пока игрок не откроет приложение, но не дольше срока события; вибрация — как у
+     будильника (идёт и при «Не беспокоить», если Android пускает будильники). Что звонит — SgCalls (проверка CallCheck). */
+  static final SgCalls calls = new SgCalls();
+  static String callKey;
+  static final Runnable callTick = SgNetService::callUpdate;
+
+  static long centerNow() { return System.currentTimeMillis() + centerOffset; }
+
+  static void callUpdate() {
+    if (app == null) return;
+    main.post(() -> {
+      main.removeCallbacks(callTick);
+      SgCalls.Ring r = calls.ringing(centerNow());
+      if (r != null && foreground) { calls.opened(centerNow()); r = calls.ringing(centerNow()); }
+      if (r == null) { if (callKey != null) callOff(); return; }
+      if (!r.key.equals(callKey)) callOn(r);
+      long left = r.until > 0 ? r.until - centerNow() : 5000;
+      main.postDelayed(callTick, Math.max(500, Math.min(5000, left + 50)));
+    });
+  }
+
+  /** Приложение открыли (handleOnResume) — всё, что звонило, снято. */
+  static void callOpened() {
+    calls.opened(centerNow());
+    callUpdate();
+  }
+
+  static void callOn(SgCalls.Ring r) {
+    callOff();
+    callKey = r.key;
+    Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+    long[] pat = { 0, 900, 500, 900, 1400 };
+    if (v != null && alarmKey == null) {   // под аварией — её вибрация
+      if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pat, 0),
+        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+      else v.vibrate(pat, 0);
+    }
+    Intent i = new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("sg-call", true);
+    PendingIntent pi = PendingIntent.getActivity(app, 3, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    NotificationCompat.Builder b = new NotificationCompat.Builder(app, CH_CALL)
+      .setSmallIcon(R.drawable.ic_stat_sg)
+      .setContentTitle(r.title)
+      .setContentText(r.text)
+      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setCategory(NotificationCompat.CATEGORY_CALL)
+      .setOngoing(true)
+      .setContentIntent(pi)
+      .setFullScreenIntent(pi, true);
+    try {
+      NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+      if (nm != null) nm.notify(ID_CALL, b.build());
+    } catch (SecurityException ignored) { /* нет разрешения */ }
+  }
+
+  static void callOff() {
+    callKey = null;
+    if (alarmKey == null) {   // аварийный режим ведёт свою вибрацию
+      Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+      if (v != null) v.cancel();
+    }
+    NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+    if (nm != null) nm.cancel(ID_CALL);
+  }
+
   /* ---------- аварийный режим ---------- */
   static AudioTrack siren;
   static int savedVolume = -1;
@@ -609,6 +686,7 @@ public class SgNetService extends Service {
     setTorch(false);
     NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) nm.cancel(ID_ALARM);
+    if (callKey != null) { callKey = null; callUpdate(); }   // П49: вызов шёл под аварией — его вибрация снова
   }
 
   static void startSiren() {

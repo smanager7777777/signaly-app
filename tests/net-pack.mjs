@@ -17,7 +17,7 @@ export const g = {
   rulesText: 'Пример общих правил: держите телефон при себе, вопросы — мастеру.',   // П40: «Правила» в настройках
   chapters: [{ id: 'c1', name: 'Глава 1', code: '' }, { id: 'c2', name: 'Глава 2', code: '55555', jam: 0, force: 'green', decode: 3, remind2Mp3: 'radio.mp3' }],
   accounts: [
-    { id: A, name: 'Инженер Тест', profession: 'Инженер', num: '1', login: '111111', spyCode: '7101', spyCodes: [{ code: '7201', video: true }], modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice'], voiceMode: 'always',
+    { id: A, name: 'Инженер Тест', profession: 'Инженер', num: '1', login: '111111', badge: 'ID-ENGIN', spyCode: '7101', spyCodes: [{ code: '7201', video: true }], modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice'], voiceMode: 'always',
       colors: { 1: { def: 'blue', pin: 'green' } }, items: [{ type: 'text', text: '**Досье (проба).** Инженер экипажа. Отвечает за реактор и шлюз.' }] },
     { id: B, name: 'Медик Тест', profession: 'Медик', login: '222222', spyCode: 'УХО МЕДИКА', modules: ['chat', 'voice'], voiceMode: 'screen' },
     { id: C, name: 'Пилот Тест', profession: 'Пилот', login: '333333', spyCode: '7103', modules: ['chat', 'voice'], voiceMode: 'button', modState: { notes: 'broken' },
@@ -83,7 +83,9 @@ export const g = {
     // П25 (06, 149): «держи ровно» — измерение 3 с, пока телефон неподвижен
     { id: 'pO', name: 'Пульсоксиметр', title: 'ПУЛЬСОКСИМЕТР', who: [B], start: true, steady: 3, steadyLevel: 2 },
     // П17 (Т8-5 А): скрытый прибор тестировщика — кодом SPY (или голосом «шпион на связи»), сразу на экране
-    { id: 'pS', name: 'Сканер шпиона', title: 'СКАНЕР ШПИОНА', who: ['aT'], start: false, hidden: true }],
+    { id: 'pS', name: 'Сканер шпиона', title: 'СКАНЕР ШПИОНА', who: ['aT'], start: false, hidden: true },
+    // П49 (Т81-8 в): прибор-сканер, который выдаёт задание «при получении»; отвечает на бейдж Инженера
+    { id: 'pNap', name: 'Сканер напарника', title: 'СКАНЕР НАПАРНИКА', who: ['aT'], start: false, hidden: true }],
   codes: [
     // П32: сюжетные файлы тестировщика
     { id: 'kFiles', code: 'FILES', who: ['aT'], opens: ['bst1', 'bdos'], answer: 'Пришли сюжетные файлы.' },
@@ -95,6 +97,10 @@ export const g = {
     // П48 (К6-б): назначающий — тестировщик; запросы открываются кодами ZDN4…ZDN7
     ...['4', '5', '6', '7'].map((n) => ({ id: 'kZdn' + n, code: 'ZDN' + n, who: ['aT'], answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt' + n, op: 'open' }] })),
     { id: 'kZdnOk6', code: 'ZDN6OK', answer: 'Готово.', actions: [{ type: 'task', task: 'tt6', op: 'done' }] },
+    // П49: прибор при получении, «только нижним», «в сети» и «вызов» (ZDN10 — с любого телефона)
+    ...['8', '9'].map((n) => ({ id: 'kZdn' + n, code: 'ZDN' + n, who: ['aT'], answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt' + n, op: 'open' }] })),
+    { id: 'kZdn10', code: 'ZDN10', answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt10', op: 'open' }] },
+    { id: 'kNap', code: 'ID-ENGIN', app: 'pNap', answer: 'Напарник найден: начинайте.', actions: [{ type: 'task', task: 'tt8', op: 'done' }] },
     { id: 'kBadge', code: 'BADGE-A', answer: 'Инженер Тест' },
     { id: 'kOx', code: 'BADGE-A', app: 'pO', answer: 'SpO₂ 97 %, пульс 72' },
     // П25 (06, 149): HANDS — уведомление только тем, у кого телефон сейчас в руках
@@ -289,10 +295,17 @@ export const g = {
     { id: 'tt6', title: 'На двоих', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'one', picks: 2, open: 'manual', text: 'Работа вдвоём.',
       actions: [{ type: 'notify', title: 'НАГРАДА', text: 'Выполнившему.', to: 'self' }, { type: 'notify', title: 'НАГРАДА УЧАСТНИКАМ', text: 'Каждому участнику.', to: 'self', co: true }] },
     { id: 'tt7', title: 'Обделённым', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'one', open: 'manual', text: 'Кому меньше досталось.' },
+    // П49 (Т81-8 в, Т81-21 б, Т80-3 б)
+    { id: 'tt8', title: 'Опрос напарника', chapter: 1, who: ['aT'], mode: 'one', open: 'manual', text: 'Чтобы начать, отсканируйте прибором «Сканер напарника» бейдж Инженера.',
+      getActions: [{ type: 'app', app: 'pNap' }] },
+    { id: 'tt9', title: 'Находка нижним', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'team', open: 'manual', low: true, text: 'Видят только те, у кого меньше влияния (при перекосе).' },
+    { id: 'tt10', title: 'Кто в сети', chapter: 1, who: ['aA', 'aB', 'aD'], mode: 'one', open: 'manual', text: 'Не в сети — с пометкой; система выбирает тех, кто в сети.' },
   ],
   taskBoss: 'aT',
   votes: [{ id: 'v1', name: 'Музыка', title: 'КАКУЮ МУЗЫКУ?', options: ['Альбом 1', 'Альбом 2'], seconds: 6, term: 'music' }],
   rules: [{ id: 'r1', name: 'Пробой', on: 'event', event: 'breach', actions: [{ type: 'notify', title: 'ПРОБОЙ', text: 'Пробой корпуса!', to: [] }] },
+    // П49 (Т80-1 а, Т81-20 б): перекос влияния — тестировщику (назначающему)
+    { id: 'rSkew', name: 'Перекос', on: 'skew', side: '', actions: [{ type: 'notify', title: 'ПЕРЕКОС ВЛИЯНИЯ', text: 'Доля верхних выше порога.', to: ['aT'] }] },
     { id: 'r2', name: 'Энергия в норме', on: 'var', var: 'power', op: '>=', value: '8', actions: [{ type: 'notify', title: 'ЭНЕРГИЯ НОРМА', text: 'Теперь {{power}}', to: [] }] },
     // П16 (основа 2): события самого телефона (выполняет телефон Инженера)
     { id: 'r4', name: 'Встряхнули', on: 'phone', sensor: 'shake', who: [A], actions: [{ type: 'term', name: 'shakes', op: 'add', value: '1' }, { type: 'beep', to: 'self' }] },

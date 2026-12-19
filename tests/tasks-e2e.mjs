@@ -7,6 +7,10 @@
 // П48 (К6-б): назначающий (game.taskBoss) — окно запроса с кандидатами, «СВЕРНУТЬ» и плашка «НАЗНАЧИТЬ»; нет ответа —
 // система по меньшему влиянию (by auto); числа влияния и перекос (только «нижние»); двоим по выбору (picks); награда «всем
 // участникам» (co); звук «новое задание»; «Точно выполнено?» на пульте; «Проверка» — действие на удалённое задание, «не позже».
+// П49 (Т80-1 а, Т80-3 б, Т81-8 в, Т81-12…21; 06, 923, 924, 925): признак перекоса у центра (skew, skew@) и правила «перекос»;
+// «только нижним» («вместе» — видят нижние, «одному» — сразу нижнему, снимок taskskew); «в сети» (here:) — «НЕТ СВЯЗИ» в окне,
+// система — сначала тех, кто в сети; «вызов» (call:) — пишется с запросом, на пульте «ВЫЗОВ», открыл приложение — снят;
+// действия «при получении» (прибор); бейдж — карточка, ответ прибора на бейдж, QR по нажатию на имя, «Проверка» (повтор кода).
 // node tests/tasks-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, python3)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -48,8 +52,20 @@ game.tasks = [
   tk({ id: 'b4', title: 'Обделённым', who: ['aA', 'aB', 'aD'], open: 'manual' }),
   tk({ id: 'b5', title: 'Вместе с наградой', who: ['aA', 'aB'], mode: 'team', open: 'manual',
     actions: [{ type: 'notify', title: 'НАГРАДА ПЯТЬ', text: 'выдано', to: 'self' }, { type: 'notify', title: 'НАГРАДА ПЯТЬ ВСЕМ', text: 'выдано', to: 'self', co: true }] }),
+  // П49
+  tk({ id: 'sk1', title: 'Перекос замечен', who: ['aE'], open: 'manual' }),
+  tk({ id: 'sk2', title: 'Обделённому', who: ['aE'], open: 'manual' }),
+  tk({ id: 'lw1', title: 'Находка нижним', who: ['aA', 'aB', 'aE'], mode: 'team', open: 'manual', low: true }),
+  tk({ id: 'lw2', title: 'Поломка нижнему', who: ['aA', 'aB', 'aE'], open: 'manual', low: true }),
+  tk({ id: 'on1', title: 'Кто в сети', who: ['aA', 'aB', 'aD'], open: 'manual' }),
+  tk({ id: 'ga1', title: 'С прибором', who: ['aA'], open: 'manual', getActions: [{ type: 'app', app: 'pL' }] }),
 ];
 game.taskBoss = 'aC';
+// П49: правила «перекос влияния» — перекос появился; персонаж E стал «нижним»
+game.rules.push({ id: 'rSk', name: 'перекос', on: 'skew', side: '', chapters: [], actions: [{ type: 'task', task: 'sk1', op: 'open' }] },
+  { id: 'rSkE', name: 'нижний E', on: 'skew', side: 'low', acc: 'aE', chapters: [], actions: [{ type: 'task', task: 'sk2', op: 'open' }] });
+// П49: бейдж B задан явно; прибор A («Детектор лжи») отвечает на бейдж B
+game.accounts.find((a) => a.id === 'aB').badge = 'ID-MEDIC';
 game.codes.push(
   { id: 'kT6', code: 'T6DONE', actions: [{ type: 'task', task: 't6', op: 'done' }] },
   { id: 'kT5', code: 'T5DONE', actions: [{ type: 'task', task: 't5', op: 'done' }] },
@@ -60,7 +76,9 @@ game.codes.push(
   { id: 'kE4', code: 'EV4', actions: [{ type: 'event', name: 'ev4' }] },
   ...['b1', 'b2', 'b3', 'b4', 'b5'].map((id) => ({ id: 'kO' + id, code: 'O' + id.toUpperCase(), actions: [{ type: 'task', task: id, op: 'open' }] })),
   { id: 'kB3', code: 'B3DONE', actions: [{ type: 'task', task: 'b3', op: 'done' }] },
-  { id: 'kB5', code: 'B5DONE', actions: [{ type: 'task', task: 'b5', op: 'done' }] });
+  { id: 'kB5', code: 'B5DONE', actions: [{ type: 'task', task: 'b5', op: 'done' }] },
+  ...['lw1', 'lw2', 'on1', 'ga1'].map((id) => ({ id: 'kO' + id, code: 'O' + id.toUpperCase(), actions: [{ type: 'task', task: id, op: 'open' }] })),
+  { id: 'kBdg', code: 'ID-MEDIC', app: 'pL', answer: 'ДЕБАТЫ НАЧАЛИСЬ' });
 const pack = await makePack(game);
 
 buildJava();
@@ -284,6 +302,67 @@ const probs2 = await pA.evaluate(() => {
 });
 ok(probs2.some((t) => /удалённое задание: код «GHOST»/.test(t)), '«Проверка»: действие «Задание» ведёт на удалённое задание');
 ok(probs2.some((t) => /Второе.*раньше.*Первое/.test(t)), '«Проверка»: «не позже» раньше, чем у задания из «после»');
+
+// 14. П49: перекос у центра и правила; «только нижним»; «в сети» и «вызов»; «при получении»; бейдж
+ok(await waitFor(async () => (await cst('skew')) === true && (await cst('skew@aA')) === 'top' && (await cst('skew@aE')) === 'low'),
+  'центр: признак перекоса (skew — да, A — верхний, E — нижний; Т80-1 а)');
+ok(await waitFor(async () => !!(await cst('taskopen:sk1')) && !!(await cst('taskopen:sk2'))), 'правила «перекос появился» и «E стал нижним» сработали у центра (Т81-20 б)');
+ok(await waitFor(async () => typeof (await cst('here:aA')) === 'number' && typeof (await cst('here:aC')) === 'number'), 'центр: «в сети» — here:<персонаж> от телефонов (Т80-3 б)');
+await closeDlg(pA); await closeDlg(pB); await closeDlg(pC);
+await enter(pA, 'OLW1'); await closeDlg(pA);
+ok(await waitFor(async () => { const v = await cst('taskskew:lw1'); return v && v.on && v.low.includes('aE') && !v.low.includes('aA'); }), 'снимок нижних у задания «только нижним» (taskskew)');
+await sleep(300);
+ok(!(await ids(pA, 'Open')).includes('lw1') && !(await ids(pB, 'Open')).includes('lw1'), '«вместе», только нижним: верхние A и B задание не видят (Т81-21 б)');
+ok(await pA.evaluate(() => window.SG.taskParts(window.sgPlayer.P.game, window.sgPlayer.P.game.tasks.find((t) => t.id === 'lw1'), window.sgPlayer.P.taskState()).join()) === 'aE', 'участники — только нижний E');
+await enter(pA, 'OLW2'); await closeDlg(pA);
+await waitFor(async () => !!(await cst('taskskew:lw2')));
+ok(await pA.evaluate(() => window.SG.taskAssignees(window.sgPlayer.P.game, window.sgPlayer.P.game.tasks.find((t) => t.id === 'lw2'), window.sgPlayer.P.taskState()).join()) === 'aE' &&
+  !(await ids(pA, 'Wait')).includes('lw2') && !(await pC.evaluate(() => window.sgPlayer.P.taskAsks().map((t) => t.id))).includes('lw2'), '«одному», только нижним: сразу нижнему E, запроса назначающему нет');
+// «в сети»: D не в сети — в окне «НЕТ СВЯЗИ»; C свернул приложение — «вызов» идёт, на пульте «ВЫЗОВ»
+await pC.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); });
+await enter(pA, 'OON1'); await closeDlg(pA);
+ok(await waitFor(async () => (await pC.locator('#dlg.on .ask-cand').count()) === 3), 'C: окно «Кто в сети» — три кандидата');
+ok(await pC.locator('#dlg.on .ask-cand.off[data-acc=aD]').count() === 1 && /НЕТ СВЯЗИ/.test(await pC.locator('#dlg.on .ask-cand[data-acc=aD]').textContent()) &&
+  await pC.locator('#dlg.on .ask-cand.off').count() === 1, 'окно Капитана: все кандидаты, не в сети (D) — «НЕТ СВЯЗИ» (Т80-3 б)');
+await pC.screenshot({ path: `${shots}/tasks-6-offline.png` });
+ok(await waitFor(async () => { const v = await cst('call:aC:task:on1'); return v && v.on && v.until > v.at; }), 'вызов: call:aC:task:on1 — пишется с запросом, до срока (923, Т81-16 а)');
+await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+ok(await waitFor(async () => /ВЫЗОВ: Пилот Тест, \d+:\d\d/.test(await pM.locator('.ctask[data-task=on1]').textContent().catch(() => ''))), 'пульт: «ВЫЗОВ: <имя>, M:SS» (Т81-18 а)');
+await pM.screenshot({ path: `${shots}/tasks-7-call.png` });
+await pC.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+ok(await waitFor(async () => { const v = await cst('call:aC:task:on1'); return v && !v.on && v.why === 'ack'; }), 'вызов: назначающий открыл приложение — снят (ack)');
+await pM.evaluate(() => window.sgPlayer.net.set('taskreq:on1', { at: window.sgPlayer.net.now() - 600000 }));
+ok(await waitFor(async () => { const v = await cst('taskasg:on1'); return v && v.by === 'auto' && v.acc === 'aB'; }), 'система: сначала те, кто в сети — B (D меньше влияния, но не в сети)');
+await closeDlg(pB); await closeDlg(pC);
+// «при получении» — прибор
+await enter(pA, 'OGA1'); await closeDlg(pA);
+ok(await waitFor(async () => await pA.evaluate(() => window.sgPlayer.P.mine().apps.includes('pL'))), '«при получении»: прибор выдан исполнителю (Т81-8 в; 06, 924)');
+ok(await pA.evaluate(() => !!window.sgPlayer.P.mine().taskGot['task:ga1']), '«при получении» — отметка, один раз');
+await closeDlg(pA);
+// бейдж: сканер — карточка; прибор — свой ответ; нажатие на имя — QR, имя, должность
+await sleep(400); await closeDlg(pA);
+await enter(pA, 'ID-MEDIC');
+ok(await waitFor(async () => (await pA.locator('#dlg.on #dlg-title').textContent().catch(() => '')) === 'БЕЙДЖ' && /Медик Тест/.test(await pA.locator('#dlg.on .dlg-text').textContent()) &&
+  (await pA.evaluate(() => window.sgPlayer.state().account)) === 'aA'), 'бейдж: сканер показывает карточку сотрудника (не вход; Т81-13 а)');
+await closeDlg(pA);
+await pA.evaluate(() => window.sgPlayer.enter('ID-MEDIC', 'scan', 'pL'));
+ok(await waitFor(async () => /ДЕБАТЫ НАЧАЛИСЬ/.test(await pA.locator('#dlg.on').textContent().catch(() => ''))), 'бейдж прибором: ответ прибора на код бейджа («Дебаты» — прибор-сканер)');
+await closeDlg(pA);
+const badgeA = await pA.evaluate(() => window.sgPlayer.game().accounts.find((a) => a.id === 'aA').badge);
+await pA.evaluate(() => window.sgPlayer.P.headerTap('who'));
+ok(await waitFor(async () => (await pA.locator('#dlg.on .badge-qr canvas').count()) === 1 && /Инженер Тест/.test(await pA.locator('#dlg.on .badge-name').textContent()) &&
+  /Инженер/.test(await pA.locator('#dlg.on .badge-prof').textContent())), 'нажатие на имя — личный QR, имя и должность (06, 925)');
+const qrRead = await pA.evaluate(() => { const c = document.querySelector('#dlg.on .badge-qr canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height); const r = window.jsQR(d.data, c.width, c.height); return r && r.data; });
+ok(qrRead === badgeA && /^ID-[A-Z2-9]{5}$/.test(badgeA), 'QR на экране читается сканером — код бейджа (' + qrRead + ')');
+await pA.screenshot({ path: `${shots}/tasks-8-badge.png` });
+await closeDlg(pA);
+const probs3 = await pA.evaluate(() => {
+  const G = JSON.parse(JSON.stringify(window.sgPlayer.P.game));
+  G.codes.push({ id: 'kdup', code: 'ID-MEDIC' });
+  G.rules.push({ id: 'rx', on: 'skew', side: 'low', acc: 'нет-такого', actions: [] });
+  return window.SG.problems(window.SG.normalize(G), {}).map((p) => p.text);
+});
+ok(probs3.some((t) => /ID-MEDIC.*повторяется/.test(t)) && probs3.some((t) => /перекос.*персонажа нет|Правило.*персонажа нет/.test(t)), '«Проверка»: код совпадает с бейджем; правило перекоса — нет персонажа');
 
 ok(errors.length === 0, 'без ошибок страниц' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 await browser.close();

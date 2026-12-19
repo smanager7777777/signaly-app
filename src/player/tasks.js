@@ -14,7 +14,12 @@
    запроса: кандидаты, отметить picks, полоса до решения системы, звук ask; «СВЕРНУТЬ» — плашка в ЗДН (раздел «НАЗНАЧИТЬ»).
    Время запроса — taskreq:<id> = {at} у центра (пишет первый телефон в сети, который видит запрос); прошло wait мин, а
    назначения нет — любой телефон в сети пишет taskasg с by: 'auto' (тот же выбор у всех: SG.taskChoice — меньше влияния).
-   Награда «всем участникам» (действие с co): выполнивший выдаёт себе всё, остальные участники — только действия с co. */
+   Награда «всем участникам» (действие с co): выполнивший выдаёт себе всё, остальные участники — только действия с co.
+   П49 (Т80-1 а, Т80-3 б, Т81-8 в, Т81-14…21; 06, 923, 924): телефоны в сети пишут центру признак перекоса (skew, skew@<персонаж>
+   — для правил), снимок «нижних» у задания с галочкой «только нижним» (taskskew:<id>), «я в сети» (here:<персонаж> раз в 20 с);
+   действия «при получении» задания (getActions) — телефон исполнителя один раз. «Вызов» (923): вместе с taskreq пишется
+   call:<назначающий>:task:<id> = {on, at, until, title, text} — служба Android телефона назначающего вибрирует, пока он не
+   откроет приложение (не дольше срока запроса); открыл — телефон пишет on: false, ack; назначено — on: false. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
@@ -29,7 +34,7 @@
     var o = {};
     if (P.acc()) { var L = st('taskLoc'); Object.keys(L).forEach(function (k) { o[k] = L[k]; }); }
     var N = Net.state || {};
-    Object.keys(N).forEach(function (k) { if (/^task(open|asg|req)?:/.test(k) && N[k] != null) o[k] = N[k]; });
+    Object.keys(N).forEach(function (k) { if (/^(task(open|asg|req|skew)?:|here:|call:)/.test(k) && N[k] != null) o[k] = N[k]; });
     return o;
   }
   function list(kind) {
@@ -108,6 +113,8 @@
       if (v && v.st === 'done' && t.mode !== 'each' && SG.taskParts(P.game, t, s).indexOf(who) >= 0 &&
         (v.acc || SG.taskRewarder(P.game, t, s, key)) !== who && t.actions.some(function (a) { return a && a.co; }) && reward(t, key, true)) ch2 = true;
       if (k === 'now' && !seen[t.id]) { seen[t.id] = Date.now(); news.push(t); ch2 = true; }
+      // П49 (Т81-8 в; 06, 924): действия при получении — один раз на задание у этого персонажа (выдать прибор и т. п.)
+      if (k === 'now' && t.getActions.length && !st('taskGot')[key]) { st('taskGot')[key] = Date.now(); ch2 = true; P.doActions(t.getActions); }
       if (k === 'done' && !dseen[key]) {
         dseen[key] = 1; ch2 = true;
         if (seen[t.id] && !first) doneWin(t);
@@ -133,7 +140,7 @@
   var askWin = null, askTimer = 0;
   P.taskAskOpen = function (t) {
     var s = stateMap(), ch = P.state.chapter || 1, pick = [];
-    var c = SG.taskChoice(P.game, t, s, ch, true);
+    var c = SG.taskChoice(P.game, t, s, ch, true, Net.now());
     var box = document.createElement('div');
     box.className = 'task-ask';
     var p = document.createElement('p');
@@ -147,7 +154,9 @@
       var b = document.createElement('button');
       b.className = 'ask-cand';
       b.setAttribute('data-acc', id);
-      b.textContent = accName(id);
+      var off = !SG.taskOnline(s, id, Net.now());   // П49 (Т80-3 б): не в сети — с пометкой (60 с без знака о себе)
+      b.textContent = accName(id) + (off ? ' — ' + txt('taskOffline') : '');
+      if (off) b.classList.add('off');
       b.addEventListener('click', function () {
         P.sound('key');
         var k = pick.indexOf(id);
@@ -181,8 +190,24 @@
     var v = { acc: accs[0], at: Net.now(), by: by };
     if (accs.length > 1) v.accs = accs.slice();
     setKey('taskasg:' + t.id, v);
+    callOff(t, 'done');
     redraw();
   }
+  /* П49 (923; Т81-15…18 а): вызов назначающего — ключ центра; снимает назначивший (или выбравшая система) и сам назначающий,
+     открыв приложение (ack) */
+  function callKey(t) { return 'call:' + P.game.taskBoss + ':task:' + t.id; }
+  function callOff(t, why) {
+    if (!P.game.taskBoss || !Net.url || !Net.up) return;
+    var k = callKey(t), v = (Net.state || {})[k];
+    if (v && v.on) Net.set(k, { on: false, at: v.at, end: Net.now(), why: why });
+  }
+  function callAck() {
+    if (!P.game || !P.acc() || P.game.taskBoss !== me() || document.visibilityState !== 'visible' || !Net.up) return;
+    var N = Net.state || {}, pre = 'call:' + me() + ':';
+    Object.keys(N).forEach(function (k) { if (k.indexOf(pre) === 0 && N[k] && N[k].on) Net.set(k, { on: false, at: N[k].at, end: Net.now(), why: 'ack' }); });
+  }
+  P.taskCallAck = callAck;
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(callAck, 300); });
   /* время запроса — у центра; истекло — выбор системы (любой телефон в сети; выбор у всех один) */
   var askSeen = {}, autoT = 0;
   /* запись времени запроса и выбор системы; пока запросы есть — проверка раз в 1,5 с (без перерисовки ЗДН) */
@@ -192,12 +217,38 @@
     var s = stateMap(), ch = P.state.chapter || 1, req = SG.taskRequests(P.game, s, ch), online = Net.url && Net.up;
     req.forEach(function (t) {
       var r = s['taskreq:' + t.id];
-      if (!r && online) Net.set('taskreq:' + t.id, { at: Net.now() });
-      else if (r && online && reqLeft(t, s) <= 0) assign(t, SG.taskChoice(P.game, t, s, ch, false).slice(0, t.picks), 'auto');
+      if (!r && online) {
+        var at = Net.now();
+        Net.set('taskreq:' + t.id, { at: at });
+        // П49 (923): вызов назначающего — до решения системы
+        Net.set(callKey(t), { on: true, at: at, until: at + cfg().wait * 60000, title: txt('taskAsk'), text: t.title || '' });
+      }
+      else if (r && online && reqLeft(t, s) <= 0) assign(t, SG.taskChoice(P.game, t, s, ch, false, Net.now()).slice(0, t.picks), 'auto');
     });
+    if (online) { skewWrite(s, ch); lowSnaps(s, ch); }
     if (req.length) autoT = setTimeout(autoTick, 1500);
     return req;
   }
+  /* П49 (Т80-1 а, Т81-20 б): признак перекоса — центру, когда изменился (правила «перекос влияния») */
+  function skewWrite(s, ch) {
+    var K = SG.taskSkewKeys(P.game, s, ch), N = Net.state || {};
+    Object.keys(K).forEach(function (k) { var was = N[k] == null ? (k === 'skew' ? false : '') : N[k]; if (was !== K[k]) Net.set(k, K[k]); });
+  }
+  /* П49 (Т81-21 б): снимок «нижних» у открывшегося задания с галочкой «только нижним» — видят одни и те же, пока задание живо */
+  function lowSnaps(s, ch) {
+    T().forEach(function (t) {
+      if (!t.low || t.chapter !== ch || s['taskskew:' + t.id] || !SG.taskIsOpen(P.game, t, s, '')) return;
+      var inf = SG.taskInfluence(P.game, s, ch);
+      Net.set('taskskew:' + t.id, { on: !!inf.skew, low: inf.skew ? inf.bottom.slice() : [], at: Net.now() });
+    });
+  }
+  /* П49 (Т80-3 б): «я в сети» — раз в 20 с, пока есть назначающий заданий */
+  function here() {
+    if (!P.game || !P.acc() || !P.game.taskBoss || !Net.url || !Net.up) return;
+    Net.set('here:' + me(), Net.now());
+  }
+  setInterval(here, 20000);
+  Net.on('welcome', function () { setTimeout(here, 500); });
   function asks() {
     var req = autoTick();
     if (!req.length || P.game.taskBoss !== me()) return;
@@ -212,7 +263,10 @@
   }
   var later = 0;
   function soon() { clearTimeout(later); later = setTimeout(sync, 80); }
-  Net.on('state', function (key) { if (/^task(open|asg|req)?:/.test(key)) soon(); });
+  Net.on('state', function (key) {
+    if (/^task(open|asg|req|skew)?:/.test(key)) soon();
+    if (/^call:/.test(key)) setTimeout(callAck, 200);
+  });
   Net.on('welcome', function () {
     soon();
     if (!P.game || !P.acc()) return;

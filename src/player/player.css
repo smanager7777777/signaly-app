@@ -854,3 +854,22 @@ button.co-o{cursor:pointer}
 #tab-menu .pin-box.on{background:var(--accent);color:#000;border-color:var(--accent)}
 #tab-menu.inv-cfg .sec-title::after{content:' · НАСТРОЙКА ВКЛАДОК';color:var(--dim)}
 #code-scan{margin-top:18px}
+/* П49 (Т81-12 а): личный QR бейджа в досье */
+.badge-qr{text-align:center;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--dim)}
+.badge-qr .badge-name{font-weight:bold;letter-spacing:.08em;margin:6px 0 0}
+.badge-qr .badge-prof{margin:2px 0 0}
+.task-ask .ask-cand.off{opacity:.65;border-style:dashed}
+/* П49: «Новые голоса» — сбой со звуком (обе фразы на экране) и список на пульте */
+#vox-lay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:95;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.82);pointer-events:none}
+#vox-lay.on{display:flex}
+#vox-lay .vox-noise{position:absolute;top:0;right:0;bottom:0;left:0;opacity:.35;background:repeating-linear-gradient(0deg,rgba(255,255,255,.12) 0 2px,transparent 2px 4px);animation:vox-scan .25s steps(4) infinite}
+#vox-lay .vox-box{position:relative;text-align:center;padding:18px;max-width:90%;animation:vox-jit .18s steps(3) infinite}
+#vox-lay .vox-t{font-size:34px;letter-spacing:.3em;color:var(--warn,#f44);margin:0 0 8px;text-shadow:2px 0 #0ff,-2px 0 #f0f}
+#vox-lay .vox-n{font-size:16px;margin:0 0 14px;letter-spacing:.1em}
+#vox-lay .vox-on,#vox-lay .vox-off{margin:4px 0;font-size:15px}
+body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
+@keyframes vox-scan{to{transform:translateY(4px)}}
+@keyframes vox-jit{0%{transform:translate(0,0)}33%{transform:translate(-2px,1px)}66%{transform:translate(2px,-1px)}}
+.vox-list{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.vox-row{display:block;width:100%;text-align:left;padding:8px;border:1px solid var(--dim)}
+.vox-row .vox-sub{display:block;opacity:.8;font-size:12px}

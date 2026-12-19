@@ -788,7 +788,10 @@
             h('div', { class: 'card' }, h('h3', { text: 'Персонаж' }),
               h('div', { class: 'grid2' }, fld('Имя (в шапке приложения)', a, 'name', { after: drawList }), fld('Профессия', a, 'profession', { after: drawList })),
               fld('Номер на терминале', a, 'num', { hint: 'Номер сотрудника в таблице кодов терминала Twine («Коды» → «Сотрудники»). По нему терминал шлёт этому персонажу уведомления, сбои и открывает блоки; «тому, кто ввёл код» — тоже по нему. Пусто — терминал персонажа не различает.' }),
-              fld('Код входа', a, 'login', { button: randBtn(a, 'login', 6), hint: 'Его вводит мастер в начале игры. Можно напечатать как QR (вкладка «QR-коды»).' })),
+              fld('Код входа', a, 'login', { button: randBtn(a, 'login', 6), hint: 'Его вводит мастер в начале игры. Можно напечатать как QR (вкладка «QR-коды»).' }),
+              // П49 (06, 180, 310; Т81-12 а, Т81-13 а): личный QR бейджа — не вход; сканер показывает карточку сотрудника, прибор — свой код
+              fld('Код бейджа (личный QR)', a, 'badge', { button: randBtn(a, 'badge', 5), after: function () { a.badge = String(a.badge || '').trim() || SG.badgeOf(a.id); },
+                hint: 'Печатается на бейдже (вкладка «QR-коды» → «Бейджи персонажей»); тот же QR — на экране игрока по нажатию на имя. Войти по нему нельзя. Прибору можно дать свой ответ на этот код («Приборы» → коды прибора).' })),
             h('div', { class: 'card' }, h('h3', { text: 'Функции приложения' }),
               h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px;margin-bottom:8px', text: 'Галочка — функция включена с указанной главы. Без галочки или до главы — как выбрано справа. Кодом (действие «Функция приложения») её можно включить, выключить или «сломать» во время игры.' }),
               h('table', { class: 'mods' }, h('tbody', {}, SG.MODULES_ON.map(function (md) {
@@ -1060,7 +1063,7 @@
   }
 
   /* Действия кода или правила. self — есть «тот, кто ввёл код». */
-  function actionsEditor(list, self, co) {   // co — П30 (Т42-7 В): у действий галочка «у всех участников игры»
+  function actionsEditor(list, self, co, hit) {   // hit — П49: у правила по персонажу — «тому, у кого сработало»   // co — П30 (Т42-7 В): у действий галочка «у всех участников игры»
     var g = P.game;
     var wrap = h('div', {});
     function opts(arr, cur) { return arr.map(function (o) { return h('option', { value: o[0], text: o[1], selected: String(cur) === String(o[0]) }); }); }
@@ -1075,11 +1078,11 @@
       return h('div', { class: 'f' }, h('label', { text: label }), inp);
     }
     function toEd(a) {
-      var mode = a.to === 'hands' ? 'hands' : a.to === 'self' || (a.to == null && self) ? 'self' : Array.isArray(a.to) && a.to.length ? 'some' : 'all';
+      var mode = a.to === 'hit' && hit ? 'hit' : a.to === 'hands' ? 'hands' : a.to === 'self' || (a.to == null && self) ? 'self' : Array.isArray(a.to) && a.to.length ? 'some' : 'all';
       if (!self && mode === 'self') mode = 'all';
       var box = h('div', {});
-      var sl = h('select', {}, opts((self ? [['self', 'тому, кто ввёл код']] : []).concat([['all', 'всем'], ['some', 'выбранным персонажам'], ['hands', 'тем, у кого телефон в руках']]), mode));
-      sl.addEventListener('change', function () { a.to = sl.value === 'self' ? 'self' : sl.value === 'hands' ? 'hands' : []; changed(); draw(); });
+      var sl = h('select', {}, opts((self ? [['self', 'тому, кто ввёл код']] : []).concat(hit ? [['hit', 'тому, у кого сработало']] : []).concat([['all', 'всем'], ['some', 'выбранным персонажам'], ['hands', 'тем, у кого телефон в руках']]), mode));
+      sl.addEventListener('input', function () { a.to = sl.value === 'self' ? 'self' : sl.value === 'hit' ? 'hit' : sl.value === 'hands' ? 'hands' : []; changed(); draw(); });
       box.appendChild(h('div', { class: 'f' }, h('label', { text: 'Кому' }), sl));
       if (mode === 'some' || (mode === 'all' && Array.isArray(a.to))) {
         if (!Array.isArray(a.to)) a.to = [];
@@ -1190,6 +1193,12 @@
               h('div', { class: 'grid2' },
                 fld('Где срабатывает', c, 'app', { options: appOptions(), after: function () { drawList(); render(); }, hint: c.app ? 'Только камерой этого прибора, без ручного ввода.' : '' }),
                 fld('Действует с главы', c, 'chapter', { options: chapterOptions(), number: true, hint: 'Раньше приложение ответит «код пока не активен».' })),
+              // П49 (Т81-8 в; 06, 924): ответ прибора на бейдж персонажа («Дебаты» — прибор-сканер): код = код бейджа
+              c.app ? (function () {
+                var bs = h('select', {}, [h('option', { value: '', text: '— код бейджа персонажа —' })].concat(g.accounts.map(function (a) { return h('option', { value: a.id, text: (a.name || '?') + ' · ' + (a.badge || SG.badgeOf(a.id)) }); })));
+                bs.addEventListener('input', function () { var a = SG.byId(g.accounts, bs.value); if (!a) return; c.code = a.badge || SG.badgeOf(a.id); changed(); drawList(); render(); });
+                return h('div', { class: 'f' }, h('label', { text: 'Ответ прибора на бейдж (вставить код бейджа)' }), bs);
+              })() : null,
               fld('Комментарий (за что отвечает код)', c, 'comment', { placeholder: 'для себя: зачем этот код, где он лежит', hint: 'Видно только в редакторе и таблице кодов.' })),
             c.app ? null : voiceCard(c, drawList),
             h('div', { class: 'card' }, h('h3', { text: 'Кому открывается и что показывает' }), whoEditor(c.who, 'Остальные получат «нет доступа» (ниже).'),
@@ -1477,6 +1486,8 @@
                 hint: '1 — одному; 2 — двоим по выбору (например, «на двоих»).' }),
               fld('Влияние за назначение', t, 'infKind', { options: opts(SG.TASK_INF), hint: 'Сколько очков — в карточке «Назначение и влияние» выше.' })) : null,
             fld('Что видно', t, 'view', { options: opts(SG.TASK_VIEWS), hint: 'Скрытое — серой плашкой: текст задания — до назначения, награда — до выполнения.' }),
+            // П49 (Т80-1 а, Т81-21 б; 06, 348): перевес обделённым
+            check('При перекосе влияния — только «нижним»' + (t.mode === 'one' ? ' (кандидаты — только они)' : ' (видят только «нижние» из «Кто»)'), t, 'low'),
             h('div', { class: 'grid2' },
               fld('Когда открывается', t, 'open', { options: opts(SG.TASK_OPEN), after: function () { render(); } }),
               t.open === 'event' ? fld('Событие', t, 'openEvent', { hint: 'Название события (код, терминал, правило).' }) : h('div', {})),
@@ -1484,6 +1495,10 @@
               hint: 'Задание откроется само в это время, даже если «после заданий» не выполнены и события не было: медленный не держит остальных.' }),
             h('div', { class: 'f' }, h('label', { text: 'После заданий (открывается, когда выполнены все отмеченные)' }), after),
             fld('Выполнено по событию (необязательно)', t, 'doneEvent', { hint: 'Например, событие терминала. Иначе — действие «Задание → выполнено» у кода, правила или мини-игры, или пульт мастера.' })),
+            // П49 (Т81-8 в; 06, 924): действия при получении — выдать прибор-сканер (например, «Дебаты»: сканом бейджа начать) и т. п.
+            h('div', { class: 'card' }, h('h3', { text: 'При получении — действия (телефон исполнителя, один раз)' }),
+              h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px;margin-bottom:6px', text: 'Когда задание пришло в «Текущие»: например, «Открыть прибор» — скрытый прибор-сканер, которым начинают задание сканом бейджа напарника (ответ прибора на код бейджа — в «Приборы»).' }),
+              actionsEditor(t.getActions = t.getActions || [], true)),
             h('div', { class: 'card' }, h('h3', { text: 'Награда — действия (выполняет телефон исполнителя один раз)' }),
               // П48 (Т78-4 в): у задания вместе (и «одному» нескольким) — галочка «всем участникам»
               actionsEditor(t.actions, true, t.mode === 'team' || (t.mode === 'one' && t.picks > 1) ? 'Всем участникам задания (иначе — только выполнившему)' : false))];
@@ -1848,7 +1863,7 @@
       h('div', { class: 'card hands-thr' }, h('h3', { text: 'Датчик «в руках»' }), fld('Порог «в руках», м/с²', g, 'handsThr', { type: 'number', after: function () { g.handsThr = +g.handsThr > 0 ? Math.min(2, +g.handsThr) : 0.08; },
         hint: 'Дрожание между замерами датчика, выше которого телефон считается «в руках» (правило «взяли в руки», адресат «тем, у кого в руках», писк взлома). Обычно 0,08. Подобрать — пульт мастера → «ТЕЛЕФОНЫ» → «В руках — настройка датчика».' })),
       twoCol({ key: 'rules', items: g.rules, label: function (r) { return r.name || r.event || '(правило)'; },
-        small: function (r) { return r.on === 'event' ? 'событие' : r.on === 'chapter' ? 'гл.' + r.chapter + ' +' + r.minutes : r.on === 'var' ? '$' + r.var + ' ' + r.op + ' ' + r.value : r.on === 'limit' ? '$' + r.var + ' — предел' : r.on === 'phone' ? '📱 ' + (SG.PHONE_SENSORS.filter(function (x) { return x[0] === r.sensor; })[0] || ['', '?'])[1].replace(/ \(.*$/, '') : 'каждые ' + r.minutes; },
+        small: function (r) { return r.on === 'event' ? 'событие' : r.on === 'chapter' ? 'гл.' + r.chapter + ' +' + r.minutes : r.on === 'var' ? '$' + r.var + ' ' + r.op + ' ' + r.value : r.on === 'limit' ? '$' + r.var + ' — предел' : r.on === 'skew' ? 'перекос' + (r.side === 'low' ? ': нижний' : r.side === 'top' ? ': верхний' : '') : r.on === 'phone' ? '📱 ' + (SG.PHONE_SENSORS.filter(function (x) { return x[0] === r.sensor; })[0] || ['', '?'])[1].replace(/ \(.*$/, '') : 'каждые ' + r.minutes; },
         add: function () { var r = { id: SG.uid('e'), name: 'Правило', on: 'event', event: '', chapter: 1, minutes: 0, chapters: [], actions: [] }; g.rules.push(r); return r; },
         form: function (r, drawList) {
           var chs = h('div', { class: 'checks' }, P.game.chapters.map(function (c, i) {
@@ -1858,7 +1873,7 @@
           }));
           return [moveDel(g.rules, r, null), h('div', { class: 'card' },
             fld('Название (для мастера)', r, 'name', { after: drawList }),
-            fld('Когда', r, 'on', { options: [['event', 'событие (терминал или код)'], ['chapter', 'через N минут от начала главы'], ['every', 'каждые N минут'], ['var', 'общая переменная (когда условие станет верным)'], ['limit', 'общая переменная упёрлась в предел'], ['phone', 'на самом телефоне: встряхнули, перевернули, экран… (выполняет телефон)']], after: function () { if (r.on === 'limit') { r.side = r.side || 'max'; r.var = r.var || (g.shared[0] ? g.shared[0].name : ''); } if (r.on === 'phone') { r.sensor = r.sensor || 'shake'; r.seconds = r.seconds || 0; r.every = r.every || 0; r.who = r.who || []; } drawList(); render(); } }),
+            fld('Когда', r, 'on', { options: [['event', 'событие (терминал или код)'], ['chapter', 'через N минут от начала главы'], ['every', 'каждые N минут'], ['var', 'общая переменная (когда условие станет верным)'], ['limit', 'общая переменная упёрлась в предел'], ['skew', 'перекос влияния (задания, Капитан)'], ['phone', 'на самом телефоне: встряхнули, перевернули, экран… (выполняет телефон)']], after: function () { if (r.on === 'limit') { r.side = r.side || 'max'; r.var = r.var || (g.shared[0] ? g.shared[0].name : ''); } if (r.on === 'phone') { r.sensor = r.sensor || 'shake'; r.seconds = r.seconds || 0; r.every = r.every || 0; r.who = r.who || []; } drawList(); render(); } }),
             // П16 (основа 2): событие телефона — выполняет сам телефон (тому, «кто ввёл» — этому телефону)
             r.on === 'phone' ? h('div', {},
               h('div', { class: 'grid3' },
@@ -1872,6 +1887,11 @@
               fld('Переменная', r, 'var', { options: [['', '—']].concat(g.shared.map(function (v) { return [v.name, (v.label || v.name) + ' ($' + v.name + ')']; })), after: drawList }),
               fld('Предел', r, 'side', { options: [['max', 'наибольший (попытка прибавить сверх)'], ['min', 'наименьший'], ['any', 'любой']], after: drawList }),
               h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Предел задаётся в «Общее» → «Общие переменные». Срабатывает каждый раз, когда кто-то пытается выйти за него (значение остаётся на пределе).' })) : null,
+            // П49 (Т80-1 а, Т81-20 б; 06, 348): «перекос есть» и «персонаж стал нижним / верхним»
+            r.on === 'skew' ? h('div', { class: 'grid2' },
+              fld('Что', r, 'side', { options: [['', 'перекос появился (доля «верхних» выше порога)'], ['low', 'персонаж стал «нижним» при перекосе'], ['top', 'персонаж стал «верхним» при перекосе']], after: function () { drawList(); render(); } }),
+              r.side ? fld('Персонаж', r, 'acc', { options: [['', 'любой (у каждого своё)']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), after: drawList,
+                hint: 'Действия «тому, у кого сработало» — этому персонажу (например, поломка, которую чинит только обделённый).' }) : h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Порог и «верхние» — «Задания» → «Назначение и влияние». Считается за текущую главу.' })) : null,
             r.on === 'var' ? h('div', { class: 'grid3' },
               fld('Переменная', r, 'var', { options: [['', '—']].concat(g.shared.map(function (v) { return [v.name, (v.label || v.name) + ' ($' + v.name + ')']; })), after: drawList }),
               fld('Условие', r, 'op', { options: [['=', '='], ['!=', '≠'], ['>', '>'], ['>=', '≥'], ['<', '<'], ['<=', '≤']], after: drawList }),
@@ -1880,7 +1900,7 @@
             r.on === 'chapter' ? fld('Глава', r, 'chapter', { options: chapterOptions(), number: true, after: drawList }) : null,
             r.on === 'chapter' || r.on === 'every' ? fld('Минут', r, 'minutes', { type: 'number', after: function () { r.minutes = Math.max(0, +r.minutes || 0); drawList(); } }) : null,
             r.on !== 'chapter' ? h('div', { class: 'f' }, h('label', { text: 'Только в главах (ничего не отмечено — во всех)' }), chs) : null),
-            h('div', { class: 'card' }, h('h3', { text: 'Действия' }), actionsEditor(r.actions, r.on === 'phone'))];   // П16: на телефоне — «этому телефону»
+            h('div', { class: 'card' }, h('h3', { text: 'Действия' }), actionsEditor(r.actions, r.on === 'phone', false, r.on === 'skew' && !!r.side))];   // П16: на телефоне — «этому телефону»
         } })];
   }
   function evVotes() {
@@ -2299,7 +2319,7 @@
     var list = allCodes();
     var Q = ui.qr;
     if (!Q.scheme) Object.assign(Q, { scheme: 'gb', bg: '#030803', fg: '#33ff66', size: 512, caption: 'none', ownText: '', text: '' });
-    if (!Q.picked) { Q.picked = {}; list.forEach(function (c) { if (c.group !== 'Мастер') Q.picked[c.key] = true; }); }
+    if (!Q.picked) { Q.picked = {}; list.forEach(function (c) { if (c.group !== 'Мастер' && c.kind !== 'badge') Q.picked[c.key] = true; }); }   // П49: бейджи — отдельно, по галочке
 
     // настройки вида — общие для одиночного и для всех кодов
     var preview = h('div', { class: 'qr-prev' });

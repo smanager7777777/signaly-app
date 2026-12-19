@@ -55,7 +55,8 @@
     taskAsk: 'НАЗНАЧЬТЕ ИСПОЛНИТЕЛЯ',
     taskAskSec: 'НАЗНАЧИТЬ',
     taskAskBtn: 'НАЗНАЧИТЬ',
-    taskAskLater: 'СВЕРНУТЬ'
+    taskAskLater: 'СВЕРНУТЬ',
+    taskOffline: 'НЕТ СВЯЗИ'   // П49 (Т80-3 б): кандидат не в сети
   };
   /* Цвета интерфейса персонажей (П-50): палитра пакета. Из основного цвета выводятся фон, панели, приглушённый и выделение. */
   var DEFAULT_PALETTE = [
@@ -220,6 +221,8 @@
       // номер сотрудника на терминале Twine (сессия П9): терминал шлёт этому персонажу по адресу num:<номер>
       a.num = String(a.num == null ? '' : a.num).trim();
       a.login = String(a.login == null ? '' : a.login);
+      // П49 (06, 180, 310; Т81-12 а, Т81-13 а): личный QR бейджа — короткий код персонажа, не код входа; пусто — из id
+      a.badge = String(a.badge == null ? '' : a.badge).trim() || badgeOf(a.id);
       a.items = Array.isArray(a.items) ? a.items : [];
       a.comment = a.comment || '';
       a.where = a.where || '';
@@ -394,6 +397,9 @@
         r.who = Array.isArray(r.who) ? r.who : [];
         r.screen = r.screen === 'on' || r.screen === 'off' ? r.screen : '';
       }
+      // П49 (Т80-1 а, Т81-20 б): «перекос влияния» — side '' (перекос появился), 'low' / 'top' (персонаж стал «нижним» /
+      // «верхним» при перекосе; acc '' — любой, действия «тому, у кого сработало» — ему)
+      if (r.on === 'skew') { r.side = r.side === 'low' || r.side === 'top' ? r.side : ''; r.acc = typeof r.acc === 'string' ? r.acc : ''; }
       r.chapter = +r.chapter || 1;
       r.minutes = +r.minutes || 0;
       r.chapters = Array.isArray(r.chapters) ? r.chapters : [];
@@ -486,6 +492,12 @@
     t.asgBy = t.asgBy === 'master' ? 'master' : '';
     t.picks = Math.max(1, Math.min(8, parseInt(t.picks, 10) || 1));
     t.infKind = TASK_INF.some(function (x) { return x[0] === t.infKind; }) ? t.infKind : 'task';
+    // П49 (Т80-1 а, Т81-21 б): «при перекосе — только нижним» — у любого вида: «одному» — кандидаты только из «нижних»,
+    // «вместе» и «каждому» — задание видят только «нижние» из «Кто» (снимок нижних — taskskew:<id>, пишет первый телефон в сети)
+    t.low = !!t.low;
+    // П49 (Т81-8 в; 06, 924): действия при получении задания — выполняет телефон исполнителя один раз, когда задание пришло
+    // ему в «Текущие» (выдать прибор-сканер «Дебаты», открыть файл и т. п.)
+    t.getActions = Array.isArray(t.getActions) ? t.getActions : [];
     return t;
   }
   /* П47 (14, ошибка 24): задание из пакета без SG.normalize (Twine, «+ Добавить», проверки) — читать через копию с умолчаниями */
@@ -521,7 +533,8 @@
     var v = (st || {})['taskasg:' + t.id];
     if (v && Array.isArray(v.accs) && v.accs.length) return v.accs.slice();
     if (v && v.acc) return [v.acc];
-    var c = taskCands(game, t);
+    var c = taskCands(game, t), low = t.low ? taskLowList(game, t, st, t.chapter) : null;
+    if (low) c = c.filter(function (id) { return low.indexOf(id) >= 0; });
     return c.length && c.length <= t.picks ? c : [];
   }
   /* исполнитель задания one (первый назначенный); '' — ждёт назначения */
@@ -535,7 +548,9 @@
     var A = taskAssignees(game, t, st);
     if (isDone(d)) { var by1 = A.length ? A : d.acc ? [d.acc] : []; return t.mode === 'one' && by1.length && by1.indexOf(accId) < 0 ? '' : 'done'; }
     if ((chapter || 1) !== t.chapter || !taskIsOpen(game, t, st, accId)) return '';
-    if (t.mode === 'one') return !A.length ? 'wait' : A.indexOf(accId) >= 0 ? 'now' : '';
+    var low = taskLowList(game, t, st, chapter);
+    if (t.mode === 'one') return !A.length ? (low && low.indexOf(accId) < 0 ? '' : 'wait') : A.indexOf(accId) >= 0 ? 'now' : '';
+    if (low && low.indexOf(accId) < 0) return '';
     return 'now';
   }
   /* кто выдаёт награду, если выполнено не с телефона исполнителя (пульт, правило): назначенный / первый кандидат / свой у each */
@@ -555,7 +570,8 @@
   /* П48 (Т78-4 в): участники задания — «вместе»: все кандидаты; «одному» с несколькими назначенными — назначенные */
   function taskParts(game, t, st) {
     t = tn(t);
-    return t.mode === 'team' ? taskCands(game, t) : t.mode === 'one' ? taskAssignees(game, t, st) : [];
+    if (t.mode === 'team') { var low = taskLowList(game, t, st, t.chapter); return taskCands(game, t).filter(function (id) { return !low || low.indexOf(id) >= 0; }); }
+    return t.mode === 'one' ? taskAssignees(game, t, st) : [];
   }
   /* П48: общее задание (влияние и запрос назначающему): «одному», не только мастер, кандидатов больше, чем назначить */
   function taskShared(game, t) { t = tn(t); return t.mode === 'one' && t.asgBy !== 'master' && taskCands(game, t).length > t.picks; }
@@ -581,6 +597,28 @@
     var share = total ? Math.round(tsum * 100 / total) : 0;
     return { pts: pts, top: top, bottom: bottom, total: total, share: share, skew: total >= cfg.min && share > cfg.share && bottom.length > 0 };
   }
+  /* П49 (Т80-1 а, Т81-21 б): «при перекосе — только нижним». Снимок taskskew:<id> = {on, low: [ids], at} — какие «нижние»
+     были, когда задание открылось (пишет первый телефон в сети); пока снимка нет — по нынешнему влиянию главы задания.
+     → список «нижних» из «Кто» (сужать) или null (перекоса нет, галочки нет или нижних среди «Кто» нет — не сужать) */
+  function taskLowList(game, t, st, chapter) {
+    t = tn(t);
+    if (!t.low) return null;
+    var snap = (st || {})['taskskew:' + t.id], low;
+    if (snap && typeof snap === 'object') { if (!snap.on) return null; low = Array.isArray(snap.low) ? snap.low : []; }
+    else { var inf = taskInfluence(game, st, chapter || t.chapter); if (!inf.skew) return null; low = inf.bottom; }
+    var c = taskCands(game, t).filter(function (id) { return low.indexOf(id) >= 0; });
+    return c.length ? c : null;
+  }
+  /* П49 (Т80-1 а, Т81-20 б): признак перекоса для правил центра — skew (да / нет) и skew@<персонаж> ('low' / 'top' / '');
+     телефоны пишут центру, когда значение изменилось (правило срабатывает, когда условие стало верным) */
+  function taskSkewKeys(game, st, chapter) {
+    var inf = taskInfluence(game, st, chapter), o = { skew: inf.skew };
+    accIds(game).forEach(function (id) { o['skew@' + id] = !inf.skew ? '' : inf.top.indexOf(id) >= 0 ? 'top' : inf.bottom.indexOf(id) >= 0 ? 'low' : ''; });
+    return o;
+  }
+  /* П49 (Т80-3 б): «в сети» — телефон персонажа давал знать о себе (here:<персонаж> = время центра) не больше 60 с назад */
+  var HERE_MS = 60000;
+  function taskOnline(st, acc, now) { var v = (st || {})['here:' + acc]; return typeof v === 'number' && now - v <= HERE_MS; }
   /* сколько у персонажа текущих заданий главы (595: кандидаты — сначала менее занятые) */
   function taskLoad(game, st, chapter, acc) {
     return (game.tasks || []).filter(function (t) { return taskStatus(game, t, acc, st, chapter) === 'now'; }).length;
@@ -596,15 +634,18 @@
   }
   /* П48 (348, 595; Т72-32 а): кандидаты для выбора — при перекосе только «нижние» (если их хватает); порядок: для окна
      (forBoss) — сначала менее занятые, потом с меньшим влиянием; для системы — сначала с меньшим влиянием */
-  function taskChoice(game, t, st, chapter, forBoss) {
+  function taskChoice(game, t, st, chapter, forBoss, now) {
     t = tn(t);
     var c = taskCands(game, t), inf = taskInfluence(game, st, chapter);
     if (inf.skew) { var low = c.filter(function (id) { return inf.bottom.indexOf(id) >= 0; }); if (low.length >= t.picks) c = low; }
-    var load = {};
-    c.forEach(function (id) { load[id] = taskLoad(game, st, chapter, id); });
+    var strict = taskLowList(game, t, st, chapter);   // П49: галочка «только нижним» — только они, даже если их меньше
+    if (strict) c = c.filter(function (id) { return strict.indexOf(id) >= 0; });
+    var load = {}, on = {};
+    c.forEach(function (id) { load[id] = taskLoad(game, st, chapter, id); on[id] = now == null || taskOnline(st, id, now) ? 0 : 1; });
     var base = c.slice();
+    // П49 (Т80-3 б): система выбирает сначала тех, кто в сети; окну назначающего — все (не в сети — с пометкой, в конце)
     return c.sort(function (a, b) {
-      var x = forBoss ? load[a] - load[b] || inf.pts[a] - inf.pts[b] : inf.pts[a] - inf.pts[b] || load[a] - load[b];
+      var x = forBoss ? on[a] - on[b] || load[a] - load[b] || inf.pts[a] - inf.pts[b] : on[a] - on[b] || inf.pts[a] - inf.pts[b] || load[a] - load[b];
       return x || base.indexOf(a) - base.indexOf(b);
     });
   }
@@ -1509,6 +1550,9 @@
       if (ok && !whenOk(game, code, state.vars, state.account)) return code.whenMode === 'wrong' ? { kind: 'wrong' } : { kind: 'code', code: code, ok: false, cond: false, variant: v };
       return { kind: 'code', code: code, ok: ok, variant: v };
     }
+    // П49 (Т81-12 а, 13 а): бейдж персонажа — без своего кода у прибора показывается карточка сотрудника (не вход)
+    var ba = badgeAcc(game, raw);
+    if (ba) return { kind: 'badge', account: ba };
     return { kind: 'wrong' };
   }
 
@@ -1920,6 +1964,13 @@
             init: r.win ? 0 : sv ? initOf(sv, id) : null, chapters: r.chapters, emit: emit(r.actions, id) });
         });
       }
+      else if (r.on === 'skew') {
+        // П49: признак пишут телефоны (SG.taskSkewKeys) — центр срабатывает, когда условие стало верным
+        if (!r.side) list.push({ id: r.id, on: 'state', key: 'skew', test: { op: '=', value: true }, init: false, chapters: r.chapters, emit: emit(r.actions) });
+        else (r.acc ? [r.acc] : accIds(game)).forEach(function (id) {
+          list.push({ id: r.id + '@' + id, on: 'state', key: 'skew@' + id, test: { op: '=', value: r.side }, init: '', chapters: r.chapters, emit: emit(r.actions, id) });
+        });
+      }
       else if (r.on === 'limit' && r.var) pvAccs(sharedVar(game, r.var), r.acc).forEach(function (id) {
         list.push({ id: id ? r.id + '@' + id : r.id, on: 'limit', key: 'var:' + r.var + (id ? '@' + id : ''), side: r.side || 'max', chapters: r.chapters, emit: emit(r.actions, id) });
       });
@@ -1996,6 +2047,17 @@
   }
 
   /* Все коды пакета одной таблицей: мастер, входы, главы, коды игры. */
+  /* П49: код бейджа по умолчанию — «ID-» и 5 знаков из id персонажа (одинаково на всех телефонах и в редакторе) */
+  function badgeOf(id) {
+    var x = 7, A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '';
+    String(id || '').split('').forEach(function (ch) { x = (x * 31 + ch.charCodeAt(0)) >>> 0; });
+    for (var i = 0; i < 5; i++) { x = (x * 1103515245 + 12345) >>> 0; out += A[(x >>> 11) % A.length]; }
+    return 'ID-' + out;
+  }
+  function badgeAcc(game, code) {
+    var c = norm(code);
+    return c ? (game.accounts || []).filter(function (a) { return norm(a.badge || badgeOf(a.id)) === c; })[0] || null : null;
+  }
   function allCodes(game) {
     var out = [];
     out.push({ key: 'm', kind: 'master', code: game.masterCode, label: 'МАСТЕР', group: 'Мастер', obj: game,
@@ -2003,6 +2065,11 @@
     game.accounts.forEach(function (a) {
       out.push({ key: 'a' + a.id, kind: 'login', code: a.login, label: 'вход: ' + (a.name || '?'), group: 'Входы в аккаунты', obj: a,
         codeKey: 'login', comment: 'comment', where: 'where' });
+    });
+    // П49: личные QR бейджей (печать — вкладка «QR-коды»)
+    game.accounts.forEach(function (a) {
+      out.push({ key: 'b' + a.id, kind: 'badge', code: a.badge || badgeOf(a.id), label: 'бейдж: ' + (a.name || '?'), group: 'Бейджи персонажей', obj: a,
+        codeKey: 'badge', comment: 'badgeComment', where: null });
     });
     game.chapters.forEach(function (c, i) {
       if (!i) return;
@@ -2057,6 +2124,7 @@
       claim(c.code, 'переход в «' + c.name + '»');
     });
     if (!game.accounts.length) warn('Нет ни одного аккаунта');
+    game.accounts.forEach(function (a) { claim(a.badge || badgeOf(a.id), 'бейдж «' + (a.name || '?') + '»'); });
     game.accounts.forEach(function (a) {
       if (!norm(a.login)) err('У аккаунта «' + (a.name || '?') + '» нет кода входа');
       claim(a.login, 'вход «' + (a.name || '?') + '»');
@@ -2127,7 +2195,10 @@
       if (r.on === 'phone' && !r.actions.length) warn('Правило «' + (r.name || '?') + '» (на телефоне): нет действий');
       // П20: «у этого персонажа» — персонаж должен быть; «тому, у кого сработало» — только у правила по личной
       if ((r.on === 'var' || r.on === 'limit') && r.acc && !byId(game.accounts, r.acc)) err('Правило «' + (r.name || r.var || '?') + '»: персонажа нет');
-      var pv = (r.on === 'var' || r.on === 'limit') && sharedVar(game, r.var) && sharedVar(game, r.var).personal;
+      // П49: перекос влияния считают телефоны, только когда есть назначающий заданий
+      if (r.on === 'skew' && !game.taskBoss) warn('Правило «' + (r.name || '?') + '» (перекос влияния): в «Задания» не выбран назначающий — влияние не считается, правило не сработает');
+      if (r.on === 'skew' && r.acc && !byId(game.accounts, r.acc)) err('Правило «' + (r.name || '?') + '»: персонажа нет');
+      var pv = ((r.on === 'var' || r.on === 'limit') && sharedVar(game, r.var) && sharedVar(game, r.var).personal) || (r.on === 'skew' && r.side);
       if (!pv && (r.actions || []).some(function (a) { return a.to === 'hit'; })) warn('Правило «' + (r.name || '?') + '»: «тому, у кого сработало» — только у правила по личной переменной; здесь — всем');
     });
     // П20 (основа 4): картинка и звук события — из медиа пакета
@@ -2594,7 +2665,7 @@
     ACTIONS: ACTIONS,
     TASK_MODES: TASK_MODES, TASK_VIEWS: TASK_VIEWS, TASK_OPEN: TASK_OPEN, normTask: normTask, taskNorm: tn, taskKey: taskKey, taskCands: taskCands,
     taskStatus: taskStatus, taskAssignee: taskAssignee, taskAssignees: taskAssignees, taskParts: taskParts, taskShared: taskShared,
-    taskInfluence: taskInfluence, taskLoad: taskLoad, taskRequests: taskRequests, taskChoice: taskChoice, TASK_INF: TASK_INF, infCfg: infCfg, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
+    taskInfluence: taskInfluence, taskLowList: taskLowList, taskSkewKeys: taskSkewKeys, taskOnline: taskOnline, HERE_MS: HERE_MS, taskLoad: taskLoad, taskRequests: taskRequests, taskChoice: taskChoice, TASK_INF: TASK_INF, infCfg: infCfg, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
     normCode: normCode,
     normBtn: normBtn,
     normBtnStep: normBtnStep,
@@ -2670,7 +2741,7 @@
     folderKey: folderKey,
     folderLevel: folderLevel,
     folderList: folderList,
-    allCodes: allCodes,
+    allCodes: allCodes, badgeOf: badgeOf, badgeAcc: badgeAcc,
     visibleBlocks: visibleBlocks,
     mPair: mPair,
     storyVoices: storyVoices,
