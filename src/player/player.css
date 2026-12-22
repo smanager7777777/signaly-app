@@ -374,13 +374,19 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .item.note .sm{font-size:12px;color:var(--dim)}
 
 /* ---------- пульт мастера ---------- */
-.ctabs{display:flex;border-bottom:1px solid var(--dim);background:var(--panel)}
-.ctabs button{flex:1;padding:12px 4px;font-size:13px;letter-spacing:.1em;color:var(--dim);border-bottom:2px solid transparent}
+.ctabs{display:flex;flex:none;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;border-bottom:1px solid var(--dim);background:var(--panel)}
+.ctabs::-webkit-scrollbar{display:none}
+.ctabs button{flex:1 0 auto;white-space:nowrap;padding:12px 10px;font-size:13px;letter-spacing:.1em;color:var(--dim);border-bottom:2px solid transparent}
 .ctabs button.on{color:var(--accent);border-bottom-color:var(--text)}
 #console-body{flex:1;overflow-y:auto;padding:12px}
 #console-net{margin-left:auto;font-size:12px}
 .ccard{border:1px solid var(--dim);background:var(--panel);padding:12px;margin-bottom:12px}
-.ccard .ct{color:var(--accent);letter-spacing:.15em;font-size:13px;margin-bottom:8px}
+.ccard .ct{display:block;width:100%;padding:0;text-align:left;color:var(--accent);letter-spacing:.15em;font-size:13px;margin-bottom:8px}
+.ccard .ct::before{content:'▾ ';color:var(--dim)}
+.ccard.fold .ct{margin-bottom:0}
+.ccard.fold .ct::before{content:'▸ '}
+.ccard.fold>:not(.ct){display:none}
+.ask-again{color:var(--warn);letter-spacing:.1em;text-align:center}
 .ccard p{margin:6px 0}
 .ccard .warn{color:var(--warn)}
 .cin{display:block;width:100%;margin-top:6px;padding:9px;background:var(--bg);color:var(--text);border:1px solid var(--dim);font:inherit;user-select:text;-webkit-user-select:text}

@@ -266,7 +266,7 @@ await pA.fill('#chatview-input', '');
 await pA.locator('#chatview-back').click();
 
 console.log('Уведомления и действия кодов');
-await pM.locator('.ctabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('.ctabs button', { hasText: 'ПЕРЕПИСКА' }).click();
 const notCard = pM.locator('.ccard', { hasText: 'УВЕДОМЛЕНИЕ' });
 await notCard.locator('select').selectOption('n1');
 await notCard.locator('.cwho label', { hasText: 'Медик Тест' }).locator('input').check();
@@ -410,7 +410,7 @@ ok(avgB[1] > avgB[0] * 1.6 && avgB[1] > avgB[2] * 1.6, 'у Медика сним
 await pB.screenshot({ path: `${shots}/net-8c-photo-in-chat.png` });
 await pB.locator('#chatview-back').click();
 // мастер: предложить сменить цвет (П-53) и поставить цвет
-await pM.locator('.ctabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('.ctabs button', { hasText: 'ЭФФЕКТЫ' }).click();
 const cc = pM.locator('.ccard', { hasText: 'ЦВЕТ ИНТЕРФЕЙСА' });
 await cc.locator('.cwho label', { hasText: 'Медик Тест' }).locator('input').check();
 await cc.locator('button', { hasText: 'Предложить сменить цвет' }).click();
@@ -461,7 +461,7 @@ await pA.locator('.item', { hasText: 'Чужой язык' }).click();
 const garbled = await pA.locator('#view-body .garbled').count();
 await pA.locator('#view-back').click();
 ok(garbled === 1, 'искажённый текст: до главы 2 текст искажён');
-await pM.locator('.ctabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('.ctabs button', { hasText: 'ГЛАВА' }).click();
 await pM.locator('.ccard', { hasText: 'ГЛАВА ДЛЯ ВСЕХ' }).locator('select').selectOption('2');
 await pM.locator('.ccard', { hasText: 'ГЛАВА ДЛЯ ВСЕХ' }).locator('button', { hasText: 'Перевести' }).click();
 await pM.locator('#dlg .btn', { hasText: 'Да' }).click();
@@ -540,7 +540,7 @@ await enter(pB, 'POW+');
 ok(await waitFor(async () => tState['var:power'] === 8), 'код телефона «+1» → центр: 8, терминал получил');
 ok(await waitFor(async () => (await title(pC)) === 'ЭНЕРГИЯ НОРМА') && (await text(pC)).includes('Теперь 8'), 'правило «энергия ≥ 8» → уведомление всем, в тексте {{power}} = 8');
 for (const p of [pA, pB, pC, pM]) await closeDlg(p);
-await pM.locator('.ctabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('.ctabs button', { hasText: 'ПЕРЕМЕННЫЕ' }).click();
 const sv = pM.locator('.ccard', { hasText: 'ОБЩИЕ ПЕРЕМЕННЫЕ' });
 ok(await waitFor(async () => (await sv.textContent()).includes('Энергия ($power): 8')), 'пульт: общие переменные со значениями');
 await sv.locator('.shared-var', { hasText: 'power' }).locator('button', { hasText: '−1' }).click();
@@ -963,7 +963,7 @@ ok(await waitFor(async () => !(await pT.evaluate(() => document.body.classList.c
 await closeDlg(pT);
 // пульт: таблица личных
 if (!(await pM.locator('#console.on').count())) await pM.evaluate(() => window.sgPlayer.P.console());
-await pM.locator('.ctabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('.ctabs button', { hasText: 'ПЕРЕМЕННЫЕ' }).click();
 const pvc = pM.locator('.ccard', { hasText: 'ЛИЧНЫЕ ПЕРЕМЕННЫЕ' });
 ok(await waitFor(async () => (await pvc.locator('.pv-cell[data-acc=aT][data-var=hacks]').textContent()).startsWith('4/5')), 'П20: пульт «ЛИЧНЫЕ ПЕРЕМЕННЫЕ» — у тестировщика 4/5: ' + await pvc.locator('.pv-cell[data-acc=aT]').textContent().catch(() => ''));
 ok((await pvc.locator('.pv-cell[data-acc=aC][data-var=hacks]').textContent()).startsWith('0'), 'П20: персонаж без телефона в сети виден (0, Т17-2 А)');

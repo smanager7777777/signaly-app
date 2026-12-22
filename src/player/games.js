@@ -932,7 +932,7 @@
   };
   P.on('login', function () { if (run && !run.done) { run.done = true; } });
 
-  /* Пульт мастера → «ИГРА» → «МИНИ-ИГРЫ»: запустить выбранным (или всем). */
+  /* Пульт мастера → «ЗАДАНИЯ» → «МИНИ-ИГРЫ»: запустить выбранным (или всем). */
   var form = { id: '', who: {} };
   P.gamesCard = function (card, h, btn, need, sel) {
     var G = P.game;

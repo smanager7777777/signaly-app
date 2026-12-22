@@ -1,5 +1,5 @@
 // СИГНАЛЫ — П49: «Новые голоса» (свои голосовые команды со звуком) — настоящий центр (Java) + пульт мастера и «телефоны» в Chromium.
-// Проверяет: пульт «ИГРА» → «НОВЫЕ ГОЛОСА» → «+ Добавить команду» (аудиофайл, фраза активации и отмены; проверка фраз);
+// Проверяет: пульт «ГОЛОСА» → «НОВЫЕ ГОЛОСА» → «+ Добавить команду» (аудиофайл, фраза активации и отмены; проверка фраз);
 // команда и звук уходят на все телефоны (vox у центра, voxfile всем), позже подключившийся получает их, телефон без звука
 // просит у мастера (voxneed) и получает на свой адрес; услышал фразу — звук и сбой с обеими фразами; фраза отмены —
 // стоп; звук кончился — сбой снят; без функции «Голос» слушает только «Новые голоса» (фразы кодов — нет); «Стоп на всех»;
@@ -78,7 +78,7 @@ for (const [p, login] of [[pB, '222222'], [pD, '444444']]) {
   await enter(p, login);
   await p.locator('#scr-main.on').waitFor();
 }
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ГОЛОСА' }).click();
 const vcard = pM.locator('.ccard', { hasText: 'НОВЫЕ ГОЛОСА' });
 ok(await waitFor(async () => (await vcard.count()) === 1 && /Команд пока нет/.test(await vcard.textContent())), 'пульт: карточка «НОВЫЕ ГОЛОСА», команд нет');
 
@@ -121,10 +121,16 @@ ok(await heard(pD, 'включи сирену') && await waitFor(async () => /С
 // 5. пульт «Стоп на всех»
 await vcard.locator('button', { hasText: 'Стоп на всех' }).click();
 ok(await waitFor(async () => (await lay(pD)) === ''), 'пульт «Стоп на всех» — у D остановлено');
-// 6. звук кончился — сбой снят
+// 6. П52 (Т84-24 б): есть фраза отмены — звук (2 с) идёт по кругу, пока её не скажут; прервали — включается снова
 await heard(pB, 'включи сирену');
-ok(await waitFor(async () => /СБОЙ/.test(await lay(pB))), 'B: снова сбой');
-ok(await waitFor(async () => (await lay(pB)) === '', 6000), 'B: звук кончился (2 с) — сбой снят');
+ok(await waitFor(async () => /СБОЙ/.test(await lay(pB)) && (await stat(pB)).playing), 'B: снова сбой');
+await sleep(5000);
+ok(/СБОЙ/.test(await lay(pB)) && (await stat(pB)).playing, 'П52: прошло больше двух длин звука — играет по кругу, сбой держится');
+await pB.evaluate(() => window.sgPlayer.P.audioSolo(null));
+ok(await waitFor(async () => !(await stat(pB)).playing, 1400), 'П52: звук прервали');
+ok(await waitFor(async () => (await stat(pB)).playing, 5000), 'П52: прерванный звук включился снова');
+await heard(pB, 'выключи сирену');
+ok(await waitFor(async () => (await lay(pB)) === '' && !(await stat(pB)).playing), 'П52: фраза отмены — снято');
 
 // 7. позже подключившийся телефон — команда и звук приходят
 const pE = await phone('E');
@@ -151,7 +157,7 @@ await heard(pD, 'включи сирену');
 ok(await waitFor(async () => /СБОЙ/.test(await lay(pD))), 'П50: замок снят — теперь включается у D');
 await heard(pD, 'выключи сирену');
 ok(await waitFor(async () => (await lay(pD)) === ''), 'П50: D — отмена');
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ГОЛОСА' }).click();
 ok(await waitFor(async () => /звук у 3 из 3 телефонов/.test(await pM.locator('.vox-row').textContent())), 'П50: пульт — «звук у 3 из 3 телефонов»');
 
 // 8а. П51: фразы отмены нет — сбой сам после одного воспроизведения; звука нет — тоже не висит

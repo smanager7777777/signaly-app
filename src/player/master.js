@@ -5,7 +5,7 @@
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet, $ = P.$;
   var plugin = Net.plugin;
-  var tab = 'net';
+  var tab = 'net', GAME_TABS = ['chapter', 'tasks', 'effects', 'voices', 'vars'];   // П52: бывшая «ИГРА»
   var log = [];          // вся переписка, которую видит мастерский телефон
   var center = null;     // состояние центра на этом телефоне (APK)
 
@@ -107,7 +107,7 @@
   function tasksCard(g) {
     var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
     var reqs = SG.taskRequests(g, s, ch).map(function (t) { return t.id; }), wait = SG.infCfg(g).wait * 60000;
-    var rows = g.tasks.map(SG.taskNorm).filter(function (t) { return t.chapter === ch; }).map(function (t) {
+    var rows = g.tasks.map(SG.taskNorm).filter(function (t) { return SG.taskIn(t, ch); }).map(function (t) {
       var cands = SG.taskCands(g, t), asgs = SG.taskAssignees(g, t, s), asg = asgs[0] || '', isOpen = SG.taskIsOpen(g, t, s, '');
       var doneBy = t.mode === 'each' ? cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'done'; })
         : (s[SG.taskKey(t.id)] && s[SG.taskKey(t.id)].st === 'done' ? [s[SG.taskKey(t.id)].acc || asg || ''] : []);
@@ -115,7 +115,7 @@
       var v0 = s[SG.taskKey(t.id)], gone = v0 && v0.st === 'drop';   // П51: снято (все кандидаты завершили день) — без награды
       var stTxt = gone ? 'СНЯТО' + (v0.by === 'none' ? ' — все кандидаты завершили день' : '') : allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
         !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + asgs.map(accName).join(', ') + (s['taskasg:' + t.id] && s['taskasg:' + t.id].by === 'auto' ? ' (выбрала система)' : '') :
-          'ЖДЁТ НАЗНАЧЕНИЯ' + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) + callLine(g, s, t) : '')) :
+          'ЖДЁТ НАЗНАЧЕНИЯ' + ((s['taskasg:' + t.id] || {}).again ? ' · ОТКАЗАЛИСЬ ВСЕ' : '') + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) + callLine(g, s, t) : '')) :
         t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
       var btns = [];
       if (gone) allDone = true;
@@ -186,7 +186,13 @@
       var lf = s['dayleft:' + a.id], nt = SG.dayTasks(g, s, ch, a.id).length, nf = lf && lf.ch === ch ? +lf.f || 0 : null;
       var left = nt || nf ? 'осталось: ' + [nt ? 'заданий ' + nt : '', nf ? 'файлов ' + nf : ''].filter(Boolean).join(', ') : '';
       return h('tr', { 'data-acc': a.id }, h('td', { text: (a.num ? a.num + ' · ' : '') + (a.name || '?') }),
-        h('td', { class: 'cleft', text: left || (idle && idle.ch === ch ? 'свободен' : '') }), h('td', { text: de && de.ch === ch ? 'конец дня' : '' }),
+        h('td', { class: 'cleft', text: left || (idle && idle.ch === ch ? 'свободен' : '') }),
+        // П52 (Т84-6 б, Т85-У24): «завершить за него» — с подтверждением, отменить нельзя
+        h('td', {}, de && de.ch === ch ? 'конец дня' + (de.by === 'master' ? ' (мастер)' : '') : au ? null : btn('ЗАВЕРШИТЬ', function () {
+          if (!need()) return;
+          P.dialog({ title: 'ЗАВЕРШИТЬ ДЕНЬ ЗА ПЕРСОНАЖА?', text: (a.name || '?') + (left ? ' — ' + left : '') + '. Новые общие задания ему больше не придут, невыполненное закроется в конце главы. Отменить нельзя.', buttons: [
+            { label: 'Завершить', fn: function () { Net.set('dayend:' + a.id, { ch: ch, at: Net.now(), by: 'master' }); done('ДЕНЬ ЗАВЕРШЁН'); } }, { label: 'Отмена', cls: 'dim' }] });
+        }, 'dim cday-end')),
         h('td', {}, btn(au ? 'АВТО: ВКЛ' : 'АВТО: ВЫКЛ', function () {
           if (!need()) return;
           P.dialog({ title: au ? 'ВЫКЛЮЧИТЬ АВТОРЕЖИМ?' : 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: au ? (a.name || '?') + ' снова получает задания как обычно.' :
@@ -214,14 +220,31 @@
     });
     // П51 (927): «Благодарность» — кому и что с ней (снимок — только терминалу, здесь не показывается: Т72-41)
     var tc = SG.ideoCfg(g).thanks, th = s.thanks;
-    var thl = !tc.on ? null : h('p', { class: 'hint cthanks', text: 'БЛАГОДАРНОСТЬ (глава ' + tc.chapter + '): ' + (!th ? 'ещё никому.' :
+    var thl = !tc.on ? null : h('p', { class: 'hint cthanks', text: 'БЛАГОДАРНОСТЬ (' + (tc.task ? '«' + ((SG.byId(g.tasks || [], tc.task) || {}).title || '?') + '»' : 'глава ' + tc.chapter + ' и дальше') + '): ' + (!th ? 'ещё никому.' :
       accName(th.acc) + ' — ' + (!th.closed ? 'читает.' : (th.shown ? 'открыта на терминале.' : 'ждёт на терминале.') + (th.shot ? '' : ' Снимка нет.'))) });
     return card('ВЛИЯНИЕ — ГЛАВА ' + ch, thl, h('table', { class: 'cinf' }, h('tbody', {}, rows)),
       h('p', { class: 'hint' + (inf.skew ? ' warn' : ''), text: 'Доля верхних: ' + inf.share + ' % (порог ' + cfg.share + ' %, считается с ' + cfg.min + ' очков; всего ' + inf.total + '). ' +
         (inf.skew ? 'ПЕРЕКОС — в запросах выбор только из нижних.' : 'Перекоса нет.') }));
   }
   function fmtVar(x) { return x === true ? 'да' : x === false ? 'нет' : x == null ? '—' : String(x); }
-  function card(title) { return h('div', { class: 'ccard' }, h('div', { class: 'ct', text: title }), Array.prototype.slice.call(arguments, 1)); }
+  /* П52 (Т85-28 б): карточка сворачивается нажатием на заголовок; что свёрнуто — помнит этот телефон. Ключ — заголовок без
+     меняющегося хвоста (« — ИДЁТ», « · 3 из 8», « (2)») */
+  var FOLD_KEY = 'sg-cfold' + (window.SG_SLOT ? '-' + window.SG_SLOT : ''), folds = {};
+  try { folds = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { folds = {}; }
+  function foldSet(k, on) {
+    if (on) folds[k] = 1; else delete folds[k];
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch (e) { /* память недоступна — до перезапуска */ }
+  }
+  function card(title) {
+    var k = String(title).replace(/( — | · | \().*$/, '');
+    var c = h('div', { class: 'ccard' + (folds[k] ? ' fold' : '') }, h('button', { class: 'ct', type: 'button', 'aria-expanded': folds[k] ? 'false' : 'true', text: title, on: { click: function () {
+      var f = !c.classList.contains('fold');
+      foldSet(k, f);
+      c.classList.toggle('fold', f);
+      c.firstChild.setAttribute('aria-expanded', f ? 'false' : 'true');
+    } } }), Array.prototype.slice.call(arguments, 1));
+    return c;
+  }
   function btn(label, fn, cls) { return h('button', { class: 'btn ' + (cls || ''), text: label, on: { click: fn } }); }
   function need() {
     if (Net.url) return true;
@@ -284,12 +307,17 @@
       if (tab === 'log' && $('console').classList.contains('on')) render();
     }
   });
-  P.on('vars', function () { if ($('console').classList.contains('on') && tab === 'game' && !document.activeElement.matches('#console input, #console textarea')) render(); });
+  P.on('vars', function () { if ($('console').classList.contains('on') && GAME_TABS.indexOf(tab) >= 0 && !document.activeElement.matches('#console input, #console textarea')) render(); });
   P.on('net', function () { if ($('console').classList.contains('on')) { dot(); if (tab === 'net') render(); } });
   Net.on('later', function () { if ($('console').classList.contains('on') && tab === 'log' && !typing()) render(); });
   Net.on('peers', function () { if ($('console').classList.contains('on') && (tab === 'net' || tab === 'phones') && !typing()) { render(); refreshCenter(); } });
   Net.on('state', function (k) { if ((k === 'probe' || k === 'handsProbe' || /^spyk:/.test(k)) && $('console').classList.contains('on') && tab === 'phones' && !typing()) render(); });
-  Net.on('state', function (k) { if (/^task(open|asg)?:/.test(k) && $('console').classList.contains('on') && tab === 'game' && !typing()) render(); });   // П47
+  Net.on('state', function (k) {   // П47; П52: задания, влияние — вкладка ЗАДАНИЯ, день — ГЛАВА (только своя карточка: выбор главы не сбивать)
+    if (!$('console').classList.contains('on') || typing()) return;
+    if (tab === 'tasks' && /^(task(open|asg)?:|thanks$)/.test(k)) render();
+    if (tab === 'chapter' && /^(task(open|asg)?:|idle:|auto:|dayend:|daydone:|dayleft:)/.test(k)) dayRefresh();
+  });
+  function dayRefresh() { var b = $('cday-box'); if (b && P.game) { b.innerHTML = ''; b.appendChild(dayCard(P.game)); } }
   // П16: проба голоса — что услышал каждый телефон (центр шлёт только мастеру)
   var heardLog = [];
   Net.on('heard', function (o) {
@@ -305,17 +333,26 @@
   function typing() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && $('console').contains(a); }
   function dot() { var d = $('console-net'); d.classList.toggle('up', Net.up); d.textContent = Net.up ? '● СВЯЗЬ' : Net.url ? '○ НЕТ СВЯЗИ' : '○ НЕТ СЕТИ'; }
 
+  /* П52 (дополнение к Т84; Т85-26 б…28 б): «ИГРА» разделена по вкладкам; уведомление — в ПЕРЕПИСКЕ (всё, что мастер пишет игрокам) */
+  var TABS = [['net', 'СЕТЬ'], ['phones', 'ТЕЛЕФОНЫ'], ['chapter', 'ГЛАВА'], ['tasks', 'ЗАДАНИЯ'], ['effects', 'ЭФФЕКТЫ'], ['voices', 'ГОЛОСА'], ['vars', 'ПЕРЕМЕННЫЕ'], ['log', 'ПЕРЕПИСКА']];
+  var tabAt = '', tabsX = 0;
+  $('console-tabs').addEventListener('scroll', function () { tabsX = $('console-tabs').scrollLeft; });
   function render() {
     dot();
     var tabs = $('console-tabs');
     tabs.innerHTML = '';
-    [['net', 'СЕТЬ'], ['phones', 'ТЕЛЕФОНЫ'], ['game', 'ИГРА'], ['log', 'ПЕРЕПИСКА']].forEach(function (t) {
-      tabs.appendChild(h('button', { class: tab === t[0] ? 'on' : '', text: t[1], on: { click: function () { tab = t[0]; render(); } } }));
+    TABS.forEach(function (t) {
+      tabs.appendChild(h('button', { class: tab === t[0] ? 'on' : '', 'data-ctab': t[0], text: t[1], on: { click: function () { tab = t[0]; render(); } } }));
     });
+    // П52 (Т85-27 б): строка вкладок листается; открытая — на виду
+    tabs.scrollLeft = tabsX;
+    var on = tabs.querySelector('.on');
+    if (on && tabAt !== tab) tabs.scrollLeft = tabsX = Math.max(0, on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
     var body = $('console-body');
-    var keep = body.scrollTop;
+    var keep = tabAt === tab ? body.scrollTop : 0;
+    tabAt = tab;
     body.innerHTML = '';
-    ({ net: pNet, phones: pPhones, game: pGame, log: pLog })[tab](body);
+    ({ net: pNet, phones: pPhones, chapter: pChapter, tasks: pTasks, effects: pEffects, voices: pVoices, vars: pVars, log: pLog })[tab](body);
     body.scrollTop = keep;
   }
 
@@ -390,7 +427,7 @@
     var termOn = terms.some(function (p) { return p.online; });
     box.appendChild(card('В СЕТИ · ' + netCount(peers),
       st.masterDev ? h('div', { class: 'row2' }, h('span', { class: 'term-line', text: 'Терминал: ' + (termOn ? '● в сети' : terms.length ? '○ нет связи' : '○ не подключался') }),
-        btn('Записать в терминал', function () { tab = 'game'; render(); setTimeout(function () { var x = document.querySelector('#console .term-name'); if (x) { x.scrollIntoView(); x.focus(); } }, 50); }, 'dim')) : null,
+        btn('Записать в терминал', function () { tab = 'vars'; if (folds['АВТОМАТИКА И ТЕРМИНАЛ']) foldSet('АВТОМАТИКА И ТЕРМИНАЛ', false); render(); setTimeout(function () { var x = document.querySelector('#console .term-name'); if (x) { x.scrollIntoView(); x.focus(); } }, 50); }, 'dim')) : null,
       st.masterDev ? (peers.length ? h('div', { class: 'peers' }, peers.map(function (p) {
         var ago = p.online ? '' : ' · ' + Math.round((Net.now() - p.last) / 60000) + ' мин назад';
         return h('div', { class: 'peer' + (p.online ? ' on' : '') }, h('span', { text: (p.online ? '● ' : '○ ') + (p.dev === st.dev ? 'ЭТОТ ТЕЛЕФОН · ' : '') + (p.role === 'terminal' ? 'ТЕРМИНАЛ' : p.role === 'master' ? 'МАСТЕР' + (p.acc ? ' · ' + accName(p.acc) : '') : accName(p.acc)) }),
@@ -605,21 +642,41 @@
     if (P.spyCard) { var sc = P.spyCard(card, h, btn, need); if (sc) box.appendChild(sc); }
   }
 
-  /* ---------- ИГРА ---------- */
+  /* ---------- ГЛАВА, ЗАДАНИЯ, ЭФФЕКТЫ, ГОЛОСА, ПЕРЕМЕННЫЕ (П52; до П52 — одна вкладка «ИГРА») ---------- */
   var form = { cto: [], color: '', notice: '', title: '', text: '', to: [], glitch: '', gto: [], cd: 10, cdTitle: '', vote: '', alarm: '', term: '', termv: '' };
-  function pGame(box) {
+  function pChapter(box) {
     var g = P.game;
     // глава для всех
-    var ch = sel(g.chapters.map(function (c, i) { return [i + 1, c.name]; }), (Net.state.chapter && Net.state.chapter.n) || P.state.chapter);
+    var ch = sel(g.chapters.map(function (c, i) { return [i + 1, c.name]; }), form.ch || (Net.state.chapter && Net.state.chapter.n) || P.state.chapter);
+    ch.addEventListener('change', function () { form.ch = +ch.value; });   // П52: выбор не сбивает перерисовка
     box.appendChild(card('ГЛАВА ДЛЯ ВСЕХ', h('label', { class: 'field' }, 'Глава', ch),
       btn('Перевести все телефоны', function () {
         if (!need()) return;
         var n = +ch.value;
         P.dialog({ title: 'ГЛАВА ДЛЯ ВСЕХ?', text: 'Все телефоны перейдут в «' + g.chapters[n - 1].name + '» (и назад тоже).', buttons: [
-          { label: 'Да', fn: function () { Net.set('chapter', { n: n, at: Net.now(), force: true }); done(); } }, { label: 'Отмена', cls: 'dim' }] });
+          { label: 'Да', fn: function () { Net.set('chapter', { n: n, at: Net.now(), force: true }); form.ch = 0; done(); } }, { label: 'Отмена', cls: 'dim' }] });
       }),
       h('p', { class: 'hint', text: 'Запасной путь — QR перехода с терминала: он меняет главу только на отсканировавшем телефоне.' })));
 
+    if ((g.tasks || []).length) box.appendChild(h('div', { id: 'cday-box' }, dayCard(g)));   // П50 (К6-в)
+    countdownCard(box);
+    voteCard(box);
+  }
+  function pTasks(box) {
+    var g = P.game;
+    // П47 (К6-а): задания главы — состояние, открыть, назначить, выполнено
+    if ((g.tasks || []).length) box.appendChild(tasksCard(g));
+    if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
+    // П25 (06, 147): мини-игры — запустить выбранным
+    if (P.gamesCard) { var gc = P.gamesCard(card, h, btn, need, sel); if (gc) box.appendChild(gc); }
+    if (!box.children.length) box.appendChild(h('p', { class: 'hint', text: 'В пакете нет заданий и мини-игр.' }));
+  }
+  function pVoices(box) {
+    // П49: «Новые голоса» — свои голосовые команды со звуком (vox.js)
+    if (P.voxCard) box.appendChild(P.voxCard({ h: h, card: card, btn: btn, need: need, render: render }));
+  }
+  function pEffects(box) {
+    var g = P.game;
     // авария
     var al = Net.state.alarm && Net.state.alarm.on ? Net.state.alarm : null;
     var as = sel([['', 'общий (все эффекты)']].concat(g.alarms.map(function (a) { return [a.id, a.name]; })), form.alarm);
@@ -642,7 +699,19 @@
       btn('Поставить', function () { if (!need()) return; Net.msg(to(form.cto), 'color', { set: form.color }); done('ЦВЕТ ПОСТАВЛЕН'); }, 'dim'),
       h('p', { class: 'hint', text: 'Игрок видит «Хотите сменить цвет?» — «Да» / «Нет» и выбирает из цветов, разрешённых в главе. «◐ Разрешить» — игрок меняет цвет в любое время кнопкой ◐ в шапке, до конца главы. Цвет главы для всех (редактор) перебивает всё.' })));
 
-    // уведомление
+    // сбой
+    if (g.glitches.length) {
+      var gs = sel(g.glitches.map(function (x) { return [x.id, (x.state ? 'состояние: ' : 'сбой: ') + x.name]; }), form.glitch || g.glitches[0].id);
+      gs.addEventListener('change', function () { form.glitch = gs.value; });
+      box.appendChild(card('СБОЙ / СОСТОЯНИЕ', h('label', { class: 'field' }, 'Что', gs), h('div', { class: 'field', text: 'Кому' }), whoPicker(form.gto),
+        h('div', { class: 'row2' },
+          btn('Запустить', function () { if (!need()) return; Net.msg(to(form.gto), 'glitch', { id: gs.value }); done(); }),
+          btn('Снять', function () { if (!need()) return; Net.msg(to(form.gto), 'fix', { id: gs.value }); done('СНЯТО'); }, 'dim'))));
+    }
+  }
+  // уведомление — вкладка ПЕРЕПИСКА (П52, Т85-26 б)
+  function noticeCard(box) {
+    var g = P.game;
     var ns = sel([['', '— свой текст —']].concat(g.notices.map(function (n) { return [n.id, n.name || n.title]; })), form.notice);
     var ti = h('input', { type: 'text', class: 'cin', value: form.title, placeholder: 'Заголовок' });
     var tx = h('textarea', { class: 'cin', rows: 3, value: form.text, placeholder: 'Текст' });
@@ -668,16 +737,8 @@
         }),
         btn('Убрать строку', function () { if (!need()) return; Net.msg(to(form.to), 'unticker', { ev: '' }); done('УБРАНО'); }, 'dim'))));
 
-    // сбой
-    if (g.glitches.length) {
-      var gs = sel(g.glitches.map(function (x) { return [x.id, (x.state ? 'состояние: ' : 'сбой: ') + x.name]; }), form.glitch || g.glitches[0].id);
-      gs.addEventListener('change', function () { form.glitch = gs.value; });
-      box.appendChild(card('СБОЙ / СОСТОЯНИЕ', h('label', { class: 'field' }, 'Что', gs), h('div', { class: 'field', text: 'Кому' }), whoPicker(form.gto),
-        h('div', { class: 'row2' },
-          btn('Запустить', function () { if (!need()) return; Net.msg(to(form.gto), 'glitch', { id: gs.value }); done(); }),
-          btn('Снять', function () { if (!need()) return; Net.msg(to(form.gto), 'fix', { id: gs.value }); done('СНЯТО'); }, 'dim'))));
-    }
-
+  }
+  function countdownCard(box) {
     // отсчёт
     var cd = Net.state.countdown && Net.state.countdown.on ? Net.state.countdown : null;
     var cm = h('input', { type: 'number', class: 'cin', value: form.cd, min: 1 });
@@ -689,6 +750,9 @@
         btn('Запустить', function () { if (!need()) return; P.doActions([{ type: 'countdown', seconds: form.cd * 60, title: form.cdTitle, on: true }]); done(); }),
         btn('Остановить', function () { if (!need()) return; P.doActions([{ type: 'countdown', on: false }]); done('ОСТАНОВЛЕН'); }, 'dim'))));
 
+  }
+  function voteCard(box) {
+    var g = P.game;
     // голосование
     var v = Net.state.vote;
     var vs = sel(g.votes.map(function (x) { return [x.id, x.name]; }), form.vote);
@@ -699,6 +763,9 @@
       btn('Начать сейчас', function () { if (!need()) return; P.doActions([{ type: 'vote', vote: vs.value || g.votes[0].id }]); done('НАЧАТО'); })] :
       h('p', { class: 'hint', text: 'Голосования задаются в редакторе (вкладка «Сеть и события»).' }), res));
 
+  }
+  function pVars(box) {
+    var g = P.game;
     // П13 (Т4-3): общие переменные терминала и телефонов
     if ((g.shared || []).some(function (v) { return !v.personal; })) {
       var vals = SG.sharedValues(g, varsNow());
@@ -715,17 +782,10 @@
       }), h('p', { class: 'hint', text: 'Видят и меняют терминал, коды телефонов и пульт. В текстах блоков, ответов и уведомлений — {{имя}}. Правила «общая переменная» — в редакторе («Сеть и события» → «Правила»).' })));
     }
 
-    // П47 (К6-а): задания главы — состояние, открыть, назначить (пока нет запроса Капитану — К6-б), выполнено
-    if ((g.tasks || []).length) box.appendChild(tasksCard(g));
-    if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
-    if ((g.tasks || []).length) box.appendChild(dayCard(g));   // П50 (К6-в)
-
     // П20 (Т17-1 А): личные переменные — таблица «персонаж × переменная» (значение у центра, Т17-2 А: и у тех, кто не в сети),
     // окна «за N мин» — в той же ячейке; «выбранным» −1 / +1 / записать; журнал последних 50 изменений (Т17-3 Б)
     var pvs = (g.shared || []).filter(function (v) { return v.personal; });
     if (pvs.length) box.appendChild(personalCard(g, pvs));
-    // П49: «Новые голоса» — свои голосовые команды со звуком (vox.js)
-    if (P.voxCard) box.appendChild(P.voxCard({ h: h, card: card, btn: btn, need: need, render: render }));
 
     // автоматика и терминал
     var auto = Net.state.auto !== false;
@@ -741,8 +801,6 @@
       h('div', { class: 'row2' }, tn, tv),
       btn('Записать в терминал', function () { if (!need() || !form.term) return; P.doActions([{ type: 'term', name: form.term.replace(/^\$/, ''), value: SG.termValue(form.termv) }]); done(); }, 'dim'),
       h('p', { class: 'hint', text: 'Терминал (Twine СИГНАЛЫ, движок 28+) запишет переменную сразу; без связи — когда подключится. Число пишется числом, «да»/«нет» (true/false) — включено/выключено, остальное — текстом.' })));
-    // П25 (06, 147): мини-игры — запустить выбранным
-    if (P.gamesCard) { var gc = P.gamesCard(card, h, btn, need, sel); if (gc) box.appendChild(gc); }
 
     box.appendChild(card('СБРОС ЦЕНТРА',
       h('p', { class: 'hint', text: 'Перед новой игрой: стирает переписку, общее состояние, счёт выдач (ящики, ампулы) и голоса. Правила останутся.' }),
@@ -788,6 +846,7 @@
       } } }),
       h('p', { class: 'hint', text: 'Меняется только имя отправителя: в чужой аккаунт входить не нужно. «Система» — в канал «СИСТЕМА».' })));
 
+    noticeCard(box);
     // отложенные сообщения на центре: мастер может удалить
     var later = (Net.later || []).slice().sort(function (a, b) { return a.at - b.at; });
     box.appendChild(card('ОТЛОЖЕННЫЕ (' + later.length + ')', h('div', { id: 'clog-later' }, later.length ? later.map(function (x) {

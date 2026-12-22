@@ -1,11 +1,12 @@
 /* СИГНАЛЫ — П49: «Новые голоса» — свои голосовые команды со звуком (просьба автора для показа движка; правил игры не касается).
-   Пульт мастера («ИГРА» → «НОВЫЕ ГОЛОСА»): «+ ДОБАВИТЬ КОМАНДУ» — аудиофайл с телефона, фраза активации и фраза отмены;
+   Пульт мастера («ГОЛОСА» → «НОВЫЕ ГОЛОСА»): «+ ДОБАВИТЬ КОМАНДУ» — аудиофайл с телефона, фраза активации и фраза отмены;
    нажатие на команду — изменить или «УДАЛИТЬ КОМАНДУ». Команда действует на всех телефонах игровой сети: список фраз —
    общее состояние центра (vox = [{id, name, on, off, v, size, type}]), звук — сообщением voxfile {id, v, type, b64} всем
    при добавлении; телефон, у которого звука нет (подключился позже, был без сети), просит его у мастера (voxneed) и
    получает voxfile на свой адрес dev:<телефон>. Звуки и список хранятся на каждом телефоне (IndexedDB «sg-vox»).
    Телефон, который услышал фразу активации, сразу играет звук и показывает сбой (на экране — обе фразы); фраза отмены
-   останавливает звук и сбой (звук кончился — сбой тоже). П51: фразы отмены нет — сбой всегда снимается сам после одного
+   останавливает звук и сбой; П52 (Т84-24 б): есть фраза отмены — звук по кругу, пока её не скажут (или «Стоп на всех»;
+   прервали — включается снова, замок у центра продлевается). П51: фразы отмены нет — сбой всегда снимается сам после одного
    воспроизведения (и когда звука нет, он не запустился или его прервали). Фразы слушает тот же голос (Vosk в службе, P.voiceCode);
    у персонажа без функции «Голос» на время команд микрофон слушает и в фоне (П50, Т82-8 в). П50 (Т82-7, Т82-13 а): звук —
    только у первого услышавшего (замок voxplay:<id>), пульт — «звук у N из M телефонов» (voxhave:<телефон>). Пульт: «СТОП НА ВСЕХ». */
@@ -208,16 +209,23 @@
     if (urls[x.id]) {
       var a = new Audio(urls[x.id]);
       a.volume = 1;
+      a.loop = !!x.off;   // П52: по кругу до фразы отмены
       a.addEventListener('ended', function () { if (cur && cur.audio === a) stop(''); });
       cur.audio = a;
       a.addEventListener('playing', function () { selfStop((isFinite(a.duration) && a.duration > 0 ? a.duration - a.currentTime : 300) + 1); });
       a.addEventListener('durationchange', function () { if (!a.paused && isFinite(a.duration)) selfStop(a.duration - a.currentTime + 1); });
-      a.addEventListener('pause', function () { if (cur === me && !a.ended) selfStop(2); });   // прервали (другой звук, экран) — не висит
+      a.addEventListener('pause', function () {
+        if (cur !== me || a.ended) return;
+        if (!x.off) { selfStop(2); return; }   // прервали (другой звук, экран) — не висит
+        setTimeout(function () { if (cur === me && a.paused) { var r = a.play(); if (r && r.catch) r.catch(function () {}); } }, 1500);
+      });
       a.addEventListener('error', function () { selfStop(2); });
       if (P.audioTrack) P.audioTrack(a);
       var pr = a.play();
       if (pr && pr.catch) pr.catch(function () { /* нет разрешения на звук без нажатия — сбой остаётся */ });
     }
+    // П52: замок старше LOCK_MS не держит — пока звук идёт по кругу, продлевать свой
+    if (x.off) me.lock = setInterval(function () { var v = lockOf(x.id); if (cur === me && Net.url && Net.up && v && v.dev === myDev()) Net.set('voxplay:' + x.id, { on: true, dev: myDev(), at: Net.now() }); }, 60000);
     if (P.hook) P.hook('vox', x.id, 'on');
   }
   function stop(id, quiet) {
@@ -225,6 +233,7 @@
     var was = cur;
     cur = null;
     clearTimeout(was.timer);
+    clearInterval(was.lock);
     var lk = !quiet && Net.url && Net.up ? lockOf(was.id) : null;   // свой замок — снять (кончился звук, отмена, «Стоп на всех»)
     if (lk && lk.dev === myDev()) Net.set('voxplay:' + was.id, { on: false, dev: lk.dev, at: Net.now() });
     if (was.audio) { try { was.audio.pause(); was.audio.currentTime = 0; } catch (e) { /* уже */ } }
@@ -263,7 +272,7 @@
     box.appendChild(U.h('label', { class: 'field' }, 'Аудиофайл на телефоне', fi));
     box.appendChild(fn);
     field('Фраза активации', 'on', 'что сказать, чтобы включить');
-    field('Фраза отмены (необязательно)', 'off', 'пусто — сбой прекратится сам, когда звук сыграет один раз');
+    field('Фраза отмены (необязательно)', 'off', 'есть — звук по кругу, пока её не скажут; пусто — сыграет один раз');
     box.appendChild(U.h('p', { class: 'hint', text: 'Фразы — обычными словами, по-русски. Команда уйдёт на все телефоны сети (и на те, что подключатся позже).' }));
     var btns = [{ label: 'СОХРАНИТЬ', keep: true, fn: function () {
       x.on = String(x.on || '').trim(); x.off = String(x.off || '').trim();
@@ -308,7 +317,7 @@
         U.h('b', { text: x.name || x.on }), U.h('span', { class: 'vox-sub', text: '«' + x.on + '»' + (x.off ? ' / «' + x.off + '»' : '') + ' · ' + (have[x.id] === x.v ? sizeText(x.size) : 'звука нет') + spread(x) }));
     });
     return U.card('НОВЫЕ ГОЛОСА',
-      U.h('p', { class: 'hint', text: 'Свои голосовые команды: телефон, который услышал фразу активации, играет звук и показывает сбой; фраза отмены — стоп. Команды и звуки уходят на все телефоны сети.' }),
+      U.h('p', { class: 'hint', text: 'Свои голосовые команды: телефон, который услышал фразу активации, играет звук и показывает сбой; фраза отмены — стоп (пока её не сказали, звук идёт по кругу). Команды и звуки уходят на все телефоны сети.' }),
       rows.length ? U.h('div', { class: 'vox-list' }, rows) : U.h('p', { class: 'hint', text: 'Команд пока нет.' }),
       U.h('div', { class: 'row2' },
         U.btn('+ Добавить команду', function () { edit(null, U); }),

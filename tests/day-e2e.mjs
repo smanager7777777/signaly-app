@@ -12,6 +12,9 @@
 // «необязательно» не держит); файл «не позже»; завершившему день общие не приходят; нет ответа на выбор — отказ; отказались
 // все — запрос заново без выбора; все завершили — снято (by none); особые задания — за первое своя награда, дальше общая;
 // «Благодарность» — первому: текст, 3/4 — снимок (поддельная камера), закрыл — thanks.closed и thanksimg; эфир без записей «до игры».
+// П52 (06, 938, 939; Т85): «ОЖИДАЙТЕ» — свободен, но на главу ещё есть непришедшее; открывшееся «необязательное» держит; «завершить
+// за него» на пульте; повторное назначение — своя надпись, назначающему — «отказались все»; «действует до главы»; случайное
+// действие награды; «Благодарность» за выбранное задание; вкладки пульта и сворачивание карточек.
 // node tests/day-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, python3)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -60,6 +63,9 @@ game.tasks = [
   tk({ id: 'i1', title: 'Особое один', chapter: 2, who: ['aA'], ideo: true }),
   tk({ id: 'i2', title: 'Особое два', chapter: 2, who: ['aA'], ideo: true }),
   tk({ id: 'i3', title: 'Особое три', chapter: 2, who: ['aB'], ideo: true }),
+  // П52: B в главе 2 ждёт r1; dl1 — из главы 1, действует до главы 2
+  tk({ id: 'r1', title: 'Поздняя проверка', chapter: 2, who: ['aB'], open: 'manual' }),
+  tk({ id: 'dl1', title: 'Долгое поручение', who: ['aA'], open: 'manual', opt: true, till: 2 }),
 ];
 game.ideo = { first: [{ who: ['aA'], text: 'своя награда A', actions: [note('ПЕРВОЕ A')] }, { who: [], text: 'награда остальным', actions: [note('ПЕРВОЕ ВСЕМ')] }],
   restText: 'обычная похвала', rest: [note('СЛЕДУЮЩЕЕ')], thanks: { on: true, chapter: 2, title: 'ЛУЧШИЙ РАБОТНИК', text: par(40) } };
@@ -134,10 +140,25 @@ ok(await waitFor(async () => (await pM.locator('.peer.on').count()) >= 3, 8000),
 // авторежим: E, F, G, T — ключом; D — кнопкой на пульте
 await pM.evaluate(() => ['aE', 'aF', 'aG', 'aT'].forEach((id) => window.sgPlayer.net.set('auto:' + id, true)));
 await pM.evaluate(() => window.sgPlayer.net.set('chapter', { n: 1, at: window.sgPlayer.net.now(), force: true }));
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ГЛАВА' }).click();
 const dcard = pM.locator('.ccard', { hasText: 'ДЕНЬ И АВТОРЕЖИМ' });
 ok(await waitFor(async () => (await dcard.count()) === 1), 'пульт: карточка «ДЕНЬ И АВТОРЕЖИМ»');
-await dcard.locator('tr[data-acc=aD] button').click();
+ok((await pM.locator('#console-tabs button').allTextContents()).join() === 'СЕТЬ,ТЕЛЕФОНЫ,ГЛАВА,ЗАДАНИЯ,ЭФФЕКТЫ,ГОЛОСА,ПЕРЕМЕННЫЕ,ПЕРЕПИСКА', 'П52: восемь вкладок пульта');
+const ctab = (t) => pM.evaluate((t) => [...document.querySelectorAll('#console-tabs button')].find((b) => b.textContent === t).click(), t);
+ok(await pM.evaluate(() => { const n = document.getElementById('console-tabs'), b = n.querySelectorAll('button'); return n.scrollWidth > n.clientWidth && b[0].offsetTop === b[7].offsetTop; }), 'П52: вкладки — одной строкой, листаются');
+await ctab('ПЕРЕПИСКА');
+ok(await pM.evaluate(() => { const n = document.getElementById('console-tabs').getBoundingClientRect(), b = document.querySelector('#console-tabs .on').getBoundingClientRect(); return b.left >= n.left - 1 && b.right <= n.right + 1; }) &&
+  (await pM.locator('.ccard', { hasText: 'УВЕДОМЛЕНИЕ' }).count()) === 1, 'П52: открытая вкладка на виду; «УВЕДОМЛЕНИЕ» — в ПЕРЕПИСКЕ');
+await ctab('ГЛАВА');
+const cdc = pM.locator('.ccard', { hasText: 'ОБРАТНЫЙ ОТСЧЁТ' });
+await cdc.locator('.ct').click();
+ok(!(await cdc.locator('input').first().isVisible()), 'П52: карточка свёрнута нажатием на заголовок');
+await pM.screenshot({ path: `${shots}/day-0-console.png` });
+await ctab('ЗАДАНИЯ'); await ctab('ГЛАВА');
+ok(!(await cdc.locator('input').first().isVisible()) && await pM.evaluate(() => /ОБРАТНЫЙ ОТСЧЁТ/.test(localStorage.getItem('sg-cfold') || '')), 'П52: пульт помнит, что свёрнуто');
+await cdc.locator('.ct').click();
+ok(await cdc.locator('input').first().isVisible(), 'П52: снова развёрнута');
+await dcard.locator('tr[data-acc=aD] button', { hasText: 'АВТО' }).click();
 ok(await waitFor(async () => /ВКЛЮЧИТЬ АВТОРЕЖИМ/.test(await dlgTitle(pM))), 'пульт: «Включить авторежим?»');
 await clickBtn(pM, '^Включить$');
 
@@ -220,8 +241,10 @@ await pB.screenshot({ path: `${shots}/day-4-offer-bar.png` });
 ok(await waitFor(async () => { const v = await cst('taskasg:s2'); return v && v.again === true && !v.acc; }, 20000), 'B не ответил за срок — отказ; отказались все — запрос заново (again)');
 ok(await waitFor(async () => (await dlgTitle(pB)) === ''), 'B: окно с выбором закрылось само');
 ok(await waitFor(async () => (await pC.locator('#dlg.on .ask-cand[data-acc=aB]').count()) === 1, 8000), 'C: снова окно запроса, B — кандидат');
+ok(/ОТКАЗАЛИСЬ ВСЕ/.test(await pC.locator('#dlg.on .ask-again').textContent()), 'П52: назначающему — «ОТКАЗАЛИСЬ ВСЕ», без имён');
 await askB();
 ok(await waitFor(async () => (await ids(pB, 'Open')) === 's2' && (await ids(pB, 'Offer')) === ''), 'B: теперь без выбора — в «Текущих»');
+ok(await waitFor(async () => (await titles(pB)).includes('НАЗНАЧЕНО ПРИКАЗОМ')), 'П52: B — окно со своей надписью');
 await closeDlg(pB); await enter(pB, 'S2DONE'); await closeDlg(pB);
 ok(await waitFor(async () => { const r = await dayRow(pB); return r && !r.pressed; }), 'B: выполнил — строка «конец дня» снова есть');
 await holdDay(pB);
@@ -230,7 +253,9 @@ ok(!(await cst('daydone:1')), 'день ещё не завершён (ждём C
 // П51 (Т83-8 б): все кандидаты завершили день — общее задание снимается
 await pM.evaluate(() => window.sgPlayer.net.set('taskopen:s3', { at: window.sgPlayer.net.now() }));
 ok(await waitFor(async () => { const v = await cst('task:s3'); return v && v.st === 'drop' && v.by === 'none'; }), 'все кандидаты завершили день — задание снято без награды');
+await ctab('ЗАДАНИЯ');
 ok(await waitFor(async () => /СНЯТО/.test(await pM.locator('.ctask[data-task=s3]').textContent())), 'пульт: «СНЯТО»');
+await ctab('ГЛАВА');
 await pC.evaluate(() => { const P = window.sgPlayer.P; P.mine().storyRead = P.mine().storyRead || {}; P.mine().storyRead.rdC = Date.now(); P.save(); });
 ok(await waitFor(async () => { const r = await dayRow(pC); return r && !r.pressed; }), 'C: прочитал — строка появилась');
 await holdDay(pC);
@@ -248,6 +273,9 @@ ok(await waitFor(async () => { await closeDlg(pA); return (await titles(pA)).inc
 await sleep(800); await closeDlg(pB);
 ok(!(await titles(pB)).includes('НЕ ДОЛЖНО'), 'B: за снятое награды нет');
 ok((await ids(pA, 'Done')).indexOf('z1') < 0, 'снятое не в «ВЫПОЛНЕННОМ»');
+ok(!(await cst('task:dl1')), 'П52: «действует до главы 2» — в конце главы 1 не закрыто');
+await pM.evaluate(() => window.sgPlayer.net.set('taskopen:dl1', { at: window.sgPlayer.net.now() }));
+ok(await waitFor(async () => (await ids(pA, 'Open')).split(',').includes('dl1')) && (await pA.evaluate(() => window.sgPlayer.P.dayLeft().t)).includes('dl1'), 'П52: в главе 2 — в «Текущих»; открывшееся «необязательное» держит «конец дня»');
 
 // 7а. П51 (К6-г; 06, 537, 620, 927; Т83-23 б): особые задания главы 2
 await enter(pA, 'I1DONE');
@@ -277,7 +305,24 @@ ok(await waitFor(async () => { await closeDlg(pB); return (await titles(pB)).inc
 await sleep(2500);
 ok((await cst('thanks')).acc === 'aA' && !(await titles(pB)).includes('ЛУЧШИЙ РАБОТНИК'), 'благодарность — одна на игру');
 ok(await pM.evaluate(() => window.SG.taskInfluence(window.sgPlayer.P.game, window.sgPlayer.net.state, 2).pts.aA) === 2, 'влияние: благодарность +2 в своей главе');
-ok(await waitFor(async () => /БЛАГОДАРНОСТЬ \(глава 2\).*ждёт на терминале/.test(await pM.locator('.cthanks').textContent())), 'пульт: строка «Благодарность»');
+await ctab('ЗАДАНИЯ');
+ok(await waitFor(async () => /БЛАГОДАРНОСТЬ \(глава 2 и дальше\).*ждёт на терминале/.test(await pM.locator('.cthanks').textContent())), 'пульт: строка «Благодарность»');
+
+// 7а-2. П52 (06, 938): B сделал всё, что есть, но на главу 2 ещё ждёт r1 — «ОЖИДАЙТЕ»; «завершить за него» — с пульта
+await closeDlg(pB);
+ok(await waitFor(async () => pB.evaluate(() => window.sgPlayer.P.dayRest())), 'П52: B — сейчас делать нечего, на главу ещё есть');
+await pB.evaluate(() => window.sgPlayer.P.setTab('tasks'));
+ok(await waitFor(async () => (await pB.locator('#tab-tasks .zdn-rest').textContent().catch(() => '')) === 'ОЖИДАЙТЕ') && (await dayRow(pB)) === null, 'П52: строка в ЗДН, «конца дня» нет');
+await pB.screenshot({ path: `${shots}/day-6-rest.png` });
+await pM.evaluate(() => window.sgPlayer.net.set('taskopen:r1', { at: window.sgPlayer.net.now() }));
+ok(await waitFor(async () => (await ids(pB, 'Open')) === 'r1' && !(await pB.evaluate(() => window.sgPlayer.P.dayRest()))), 'П52: задание пришло — строки нет');
+await ctab('ГЛАВА');
+await dcard.locator('tr[data-acc=aB] .cday-end').click();
+ok(await waitFor(async () => /ЗАВЕРШИТЬ ДЕНЬ ЗА ПЕРСОНАЖА/.test(await dlgTitle(pM))), 'П52: пульт — «завершить за него», с подтверждением');
+await clickBtn(pM, '^Завершить$');
+ok(await waitFor(async () => { const v = await cst('dayend:aB'); return v && v.ch === 2 && v.by === 'master'; }) && await waitFor(async () => { const r = await dayRow(pB); return r && r.pressed; }), 'П52: день B завершён мастером');
+ok(await waitFor(async () => /конец дня \(мастер\)/.test(await dcard.locator('tr[data-acc=aB]').textContent()) && (await dcard.locator('tr[data-acc=aB] .cday-end').count()) === 0), 'П52: на пульте — отметка, кнопки больше нет');
+await dcard.screenshot({ path: `${shots}/day-7-end-for.png` });
 
 // 7б. П51: условие «конца дня», глава 0, «Проверка» — на модели
 const D = await pM.evaluate(() => {
@@ -290,11 +335,29 @@ const D = await pM.evaluate(() => {
   const T = (st) => SG.dayTasks(G, st, 1, 'a').map((x) => x.id).join(), F = (ch) => SG.dayFiles(G, { account: 'a', chapter: ch, unlocked: [], received: [] }, {}).map((x) => x.id).join();
   const probs = SG.problems(G, { 'pre.mp3': 1 }).map((p) => p.text);
   const inf = { 'taskasg:c': { acc: 'a', by: 'boss', at: 1 } };
-  return { t0: T({}), t1: T(inf), t2: T({ 'task:p': { st: 'done' }, 'task:t': { st: 'done' }, 'task:e@a': { st: 'done' }, 'task:q': { st: 'drop' } }), f1: F(1), f2: F(2), ch0: G.blocks[0].chapter,
+  return { t0: T({}), t1: T(inf), t2: T({ 'task:p': { st: 'done' }, 'task:t': { st: 'done' }, 'task:e@a': { st: 'done' }, 'task:q': { st: 'drop' } }), f1: F(1), f2: F(2),
+    tO: T({ 'taskopen:o': { at: 1 } }), fO: (() => { const G2 = SG.normalize(JSON.parse(JSON.stringify(G))); G2.blocks.find((x) => x.id === 'fo').start = true;
+      return SG.dayFiles(G2, { account: 'a', chapter: 1, unlocked: [], received: [] }, {}).map((x) => x.id).join(); })(), ch0: G.blocks[0].chapter,
     pT: probs.filter((x) => /Задание «.»: личное/.test(x)).join(), pF: probs.filter((x) => /Файл «/.test(x)).map((x) => x.slice(6, 8)).join(), pN: probs.some((x) => /«Б» без номера/.test(x)), pR: probs.some((x) => /Радио: «эфир»/.test(x)) };
 });
 ok(D.t0 === 'p,t,e,q' && D.t1 === 'p,c,t,e,q' && D.t2 === '', 'держат: личные (и не открытые), «вместе», «каждому»; общее — только назначенное; «необязательное» — нет: ' + D.t0 + ' / ' + D.t1);
 ok(D.f1 === 'f1' && D.f2 === 'f2,fg' && D.ch0 === 0, 'файлы: не пришедший — держит; «до игры», «необязательный», чужой, искажённый до своей главы — нет: ' + D.f1 + ' / ' + D.f2);
+ok(D.tO === 'p,o,t,e,q' && D.fO.split(',').includes('fo'), 'П52 (06, 938): «необязательные» задание и файл открылись — держат: ' + D.tO + ' / ' + D.fO);
+const M = await pM.evaluate(() => {
+  const SG = window.SG, G = SG.normalize({ accounts: [{ id: 'a' }, { id: 'b' }], chapters: [{}, {}, {}], ideo: { thanks: { on: true, task: 'big', text: 'x' } },
+    tasks: [{ id: 'sm', title: 'sm', ideo: true, who: ['a'] }, { id: 'big', title: 'big', ideo: true, who: ['b'], till: 2 }, { id: 'c2', title: 'c2', ideo: true, chapter: 2, who: ['a'] }] });
+  const st = { 'task:sm': { st: 'done', acc: 'a', at: 1, by: 'phone' }, 'task:big': { st: 'done', acc: 'b', at: 9, by: 'phone' } };
+  const w1 = SG.thanksWinner(G, { 'task:sm': st['task:sm'] }), w2 = SG.thanksWinner(G, st), w3 = SG.thanksWinner(G, { 'task:big': { st: 'done', acc: 'b', at: 9, by: 'end' } });
+  G.ideo.thanks.task = '';
+  const w4 = SG.thanksWinner(G, { 'task:c2': { st: 'done', acc: 'a', at: 5, by: 'phone' } });
+  const e2 = Object.keys(SG.taskEndKeys(G, {}, 2)).join(), e3 = Object.keys(SG.taskEndKeys(G, {}, 3)).join();
+  const acts = [{ type: 'x', n: 0 }, { type: 'x', n: 1, rnd: true }, { type: 'x', n: 2, rnd: true, co: true }, { type: 'x', n: 3, rnd: true, co: true }], R = (co, r) => SG.taskReward({ actions: acts }, co, r).map((a) => a.n).join();
+  return { w: [w1, w2 && w2.acc, w3, w4 && w4.acc].join('|'), e2, e3, r: [R(false, 0), R(false, 0.99), R(true, 0), R(true, 0.6)].join('|'),
+    s: [1, 2, 3].map((c) => SG.taskStatus(G, G.tasks[1], 'b', {}, c)).join() };
+});
+ok(M.w === '|b||a', 'П52: «Благодарность» — только за выбранное задание, выполненное самим; не выбрано — и в следующей главе: ' + M.w);
+ok(M.e2 === 'task:sm' && M.e3 === 'task:big,task:c2' && M.s === 'now,now,', 'П52: «действует до главы 2» — живёт в главах 1 и 2, закрывается после второй: ' + M.e2 + ' / ' + M.e3 + ' / ' + M.s);
+ok(M.r === '0,1|0,3|2|3', 'П52: награда — из отмеченных «случайно» одно: ' + M.r);
 ok(/«p»/.test(D.pT) && !/«[oqcte]»/.test(D.pT) && D.pF === 'f1' && D.pN && D.pR, '«Проверка»: нет «не позже», нет номера, запись «до игры» в эфире: ' + D.pF);
 ok(await pM.evaluate(() => { const SG = window.SG, G = SG.normalize({ accounts: [{ id: 'a' }, { id: 'b' }], tasks: [{ id: 'x', who: ['a', 'b'] }, { id: 'w', who: ['a', 'b'] }], taskBoss: 'z' });
   const st = { 'taskasg:w': { acc: 'a', at: 1, by: 'boss' }, 'busy:b': 20 }, t = G.tasks[0];

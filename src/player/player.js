@@ -587,6 +587,13 @@
       il.textContent = game.texts.idleText || '';
       box.appendChild(il);
     }
+    // П52 (06, 938): свободен сейчас, но на главу ещё есть непришедшее
+    if (P.dayRest && P.dayRest()) {
+      var rs = document.createElement('p');
+      rs.className = 'zdn-idle zdn-rest';
+      rs.textContent = game.texts.dayRest || '';
+      box.appendChild(rs);
+    }
     var dr = P.dayRow ? P.dayRow() : null;
     if (dr) {
       var db = document.createElement('button');

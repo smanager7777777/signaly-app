@@ -167,7 +167,7 @@ await pA.screenshot({ path: `${shots}/tasks-2-wait.png` });
 await closeDlg(pA);
 
 // 3. пульт: назначить B — у A пропадает, у B «Текущие» и текст открыт
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ЗАДАНИЯ' }).click();
 const card = pM.locator('.ctask[data-task=t2]');
 ok(await waitFor(async () => /ЖДЁТ НАЗНАЧЕНИЯ/.test(await card.textContent())), 'пульт: «Починить насос» — ЖДЁТ НАЗНАЧЕНИЯ');
 await card.locator('select').selectOption('aB');
@@ -275,7 +275,7 @@ ok(!(await titles(pB)).includes('НАГРАДА ВЫПОЛНИВШЕМУ') && (a
 // 11. перекос (A 3, B 2 → верхние 100 % > 60 %): в запросе — только нижние (D); пульт показывает влияние и перекос
 await enter(pA, 'OB4'); await closeDlg(pA);
 ok(await waitFor(async () => (await pC.locator('#dlg.on .ask-cand').count()) === 1 && (await pC.locator('#dlg.on .ask-cand[data-acc=aD]').count()) === 1), 'перекос: в запросе только нижний (D)');
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ЗАДАНИЯ' }).click();
 ok(await waitFor(async () => /ПЕРЕКОС/.test(await pM.locator('.ccard', { hasText: 'ВЛИЯНИЕ' }).textContent().catch(() => '')) &&
   (await pM.locator('.cinf tr[data-acc=aA] td.n').textContent()) === '3'), 'пульт: «ВЛИЯНИЕ — ГЛАВА 1», A — 3, ПЕРЕКОС');
 await pM.screenshot({ path: `${shots}/tasks-5-influence.png` });
@@ -326,7 +326,7 @@ ok(await pC.locator('#dlg.on .ask-cand.off[data-acc=aD]').count() === 1 && /НЕ
   await pC.locator('#dlg.on .ask-cand.off').count() === 1, 'окно Капитана: все кандидаты, не в сети (D) — «НЕТ СВЯЗИ» (Т80-3 б)');
 await pC.screenshot({ path: `${shots}/tasks-6-offline.png` });
 ok(await waitFor(async () => { const v = await cst('call:aC:task:on1'); return v && v.on && v.until > v.at; }), 'вызов: call:aC:task:on1 — пишется с запросом, до срока (923, Т81-16 а)');
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ЗАДАНИЯ' }).click();
 ok(await waitFor(async () => /ВЫЗОВ: Пилот Тест, \d+:\d\d/.test(await pM.locator('.ctask[data-task=on1]').textContent().catch(() => ''))), 'пульт: «ВЫЗОВ: <имя>, M:SS» (Т81-18 а)');
 await pM.screenshot({ path: `${shots}/tasks-7-call.png` });
 await pC.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });

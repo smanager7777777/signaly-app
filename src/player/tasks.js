@@ -22,7 +22,10 @@
    откроет приложение (не дольше срока запроса); открыл — телефон пишет on: false, ack; назначено — on: false.
    П51 (06, 930; Т83): «конец дня» — одно условие с «все дела сделаны» (SG.dayTasks, P.dayFiles); ответ на задание с выбором —
    wait мин; dayleft:<персонаж> = {ch, t, f} — сколько заданий и файлов держит (пульт). К6-г (06, 537, 620, 927; Т83-23 б):
-   особые задания — ideoGive (ideo:<персонаж> = {first, got}), «Благодарность» — thanks, thanksimg (thanksTick, P.thanksOpen). */
+   особые задания — ideoGive (ideo:<персонаж> = {first, got}), «Благодарность» — thanks, thanksimg (thanksTick, P.thanksOpen).
+   П52 (06, 938, 939; Т85): P.dayRest — строка ЗДН «сейчас свободен, на главу ещё есть непришедшее»; повторное назначение — окно
+   со своей надписью (taskOrder), назначающему — «отказались все» (taskAgain); награда — у самого задания (rnd — одно случайное
+   из отмеченных, SG.taskReward); «Благодарность» — за выбранное задание; dayend с by: 'master' — завершил мастер. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
@@ -74,7 +77,7 @@
     var R = st('taskRw'), k = co ? key + '#co' : key;
     if (R[k] || (co && R[key])) return false;
     R[k] = Date.now();
-    var acts = co ? t.actions.filter(function (a) { return a && a.co; }) : t.actions;
+    var acts = SG.taskReward(t, co);   // П52 (Т85-6 а): из отмеченных «случайно» — одно
     if (acts.length) P.doActions(acts);
     return true;
   }
@@ -126,7 +129,7 @@
   function sync() {
     if (!P.game || !P.acc() || !T().length) return;
     var s = stateMap(), who = me(), ch = P.state.chapter || 1;
-    var seen = st('taskSeen'), dseen = st('taskDoneSeen'), news = [], offers = [], ch2 = false;
+    var seen = st('taskSeen'), dseen = st('taskDoneSeen'), news = [], orders = [], offers = [], ch2 = false;
     T().forEach(function (t) {
       var key = SG.taskKey(t.id, t.mode === 'each' ? who : '');
       var v = s[key], k = SG.taskStatus(P.game, t, who, s, ch);
@@ -139,7 +142,8 @@
       if (v && v.st === 'done' && t.mode !== 'each' && SG.taskParts(P.game, t, s).indexOf(who) >= 0 &&
         (v.acc || SG.taskRewarder(P.game, t, s, key)) !== who && t.actions.some(function (a) { return a && a.co; }) && reward(t, key, true)) ch2 = true;
       if (v && v.st === 'done' && t.ideo && SG.ideoWho(P.game, t, s, key).indexOf(who) >= 0) ideoGive(t, key);   // П51 (К6-г)
-      if (k === 'now' && !seen[t.id]) { seen[t.id] = Date.now(); news.push(t); ch2 = true; }
+      // П52 (Т84-9 б): повторное назначение (отказались все) — без выбора, окно со своей надписью
+      if (k === 'now' && !seen[t.id]) { seen[t.id] = Date.now(); ((s['taskasg:' + t.id] || {}).again ? orders : news).push(t); ch2 = true; }
       // П50 (Т72-37 а): задание с выбором — окно один раз на назначение; закрыл без выбора — плашка «ждут ответа» в ЗДН
       if (k === 'offer') { var ok = t.id + '@' + ((s['taskasg:' + t.id] || {}).at || 0); if (!st('taskOfferSeen')[ok]) { st('taskOfferSeen')[ok] = Date.now(); offers.push(t); ch2 = true; } }
       // П49 (Т81-8 в; 06, 924): действия при получении — один раз на задание у этого персонажа (выдать прибор и т. п.)
@@ -152,9 +156,11 @@
     });
     first = false;
     if (ch2) P.save();
-    if (news.length) show(function () {
-      P.notice(txt('taskNew'), news.length === 1 ? news[0].title : news.map(function (t) { return '— ' + t.title; }).join('\n'),
-        { sound: 'task', buttons: [{ label: 'ЗДН', fn: function () { P.setTab('tasks'); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] });
+    [[news, 'taskNew'], [orders, 'taskOrder']].forEach(function (x) {
+      if (x[0].length) show(function () {
+        P.notice(txt(x[1]), x[0].length === 1 ? x[0][0].title : x[0].map(function (t) { return '— ' + t.title; }).join('\n'),
+          { sound: 'task', buttons: [{ label: 'ЗДН', fn: function () { P.setTab('tasks'); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] });
+      });
     });
     offers.forEach(function (t) { show(function () { if (P.tasksOffer().some(function (x) { return x.id === t.id; })) P.taskOfferOpen(t); }); });
     asks();
@@ -176,6 +182,12 @@
     var c = SG.taskChoice(P.game, t, s, ch, true, Net.now());
     var box = document.createElement('div');
     box.className = 'task-ask';
+    if ((s['taskasg:' + t.id] || {}).again) {   // П52 (Т84-10 б): без имён
+      var ag = document.createElement('p');
+      ag.className = 'ask-again';
+      ag.textContent = txt('taskAgain');
+      box.appendChild(ag);
+    }
     var p = document.createElement('p');
     p.innerHTML = SG.markup('**' + t.title + '**' + (t.text && SG.taskShown(t, 'now').text ? '\n' + t.text : ''));
     box.appendChild(p);
@@ -273,7 +285,7 @@
   /* П49 (Т81-21 б): снимок «нижних» у открывшегося задания с галочкой «только нижним» — видят одни и те же, пока задание живо */
   function lowSnaps(s, ch) {
     T().forEach(function (t) {
-      if (!t.low || t.chapter !== ch || s['taskskew:' + t.id] || !SG.taskIsOpen(P.game, t, s, '')) return;
+      if (!t.low || !SG.taskIn(t, ch) || s['taskskew:' + t.id] || !SG.taskIsOpen(P.game, t, s, '')) return;
       var inf = SG.taskInfluence(P.game, s, ch);
       Net.set('taskskew:' + t.id, { on: !!inf.skew, low: inf.skew ? inf.bottom.slice() : [], at: Net.now() });
     });
@@ -327,6 +339,16 @@
     o.t = SG.dayTasks(P.game, stateMap(), P.state.chapter || 1, me()).map(function (t) { return t.id; });
     o.f = (P.dayFiles ? P.dayFiles() : []).map(function (b) { return b.id; });
     return o;
+  };
+  /* П52 (06, 938 (2)): сейчас делать нечего (нет текущих, выбора и пришедших непрочитанных файлов), но на главу ещё что-то придёт */
+  P.dayRest = function () {
+    if (!P.game || !P.acc() || !T().length || SG.dayEnded(stateMap(), me(), P.state.chapter || 1)) return false;
+    var l = P.dayLeft();
+    if (!l.t.length && !l.f.length) return false;
+    if (list('now').length || list('offer').length || (P.storyPending && P.storyPending())) return false;
+    if (!l.f.length) return true;
+    var vis = SG.visibleBlocks(P.game, P.flatState ? P.flatState() : P.state).map(function (b) { return b.id; });
+    return !l.f.some(function (id) { return vis.indexOf(id) >= 0; });
   };
   function busyNow() { var l = P.dayLeft(); return l.t.length || l.f.length || (P.storyPending && P.storyPending()); }
   function idleMine() { var s = stateMap(), v = s['idle:' + me()]; return v && v.ch === (P.state.chapter || 1) ? v : null; }
@@ -397,7 +419,7 @@
     if (!P.game || !P.acc() || !online() || !(cfg().wait > 0)) return;
     var s = stateMap(), ch = P.state.chapter || 1;
     T().forEach(function (t) {
-      if (t.chapter !== ch || t.mode !== 'one' || !s['taskasg:' + t.id] || SG.isTaskClosed(s[SG.taskKey(t.id)])) return;
+      if (!SG.taskIn(t, ch) || t.mode !== 'one' || !s['taskasg:' + t.id] || SG.isTaskClosed(s[SG.taskKey(t.id)])) return;
       var late = -offerLeft(t, s);
       if (late < 0) return;
       SG.taskAssignees(P.game, t, s).some(function (id) {
@@ -484,7 +506,7 @@
       thT = setTimeout(function () {
         thT = 0;
         var x = P.game && P.acc() && online() && !(Net.state || {}).thanks && SG.thanksWinner(P.game, stateMap()), a = x && SG.byId(P.game.accounts, x.acc);
-        if (x && x.acc === me()) Net.set('thanks', { acc: x.acc, name: (a && a.name) || '', num: (a && a.num) || '', task: x.title, at: Net.now() });
+        if (x && x.acc === me()) Net.set('thanks', { acc: x.acc, name: (a && a.name) || '', num: (a && a.num) || '', task: x.title, ch: P.state.chapter || 1, at: Net.now() });
       }, 1500);
       return;
     }

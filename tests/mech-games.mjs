@@ -56,7 +56,7 @@ await enter(pT, 'GAME2');
 ok(/Снова — через/.test(await text(pT)), 'повтор с паузой — «снова через …»');
 await closeDlg(pT);
 // с пульта — Медику; выход — провал
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ЗАДАНИЯ' }).click();
 const gcard = pM.locator('.ccard', { hasText: 'МИНИ-ИГРЫ' });
 ok(await gcard.count() === 1, 'пульт: карточка «МИНИ-ИГРЫ»');
 await gcard.locator('label', { hasText: 'Медик Тест' }).locator('input').check();

@@ -134,22 +134,29 @@ console.log('Редактор: вкладки и строки списков с 
 
 /* 3а. П51 (К6-г, Т83-16 а): карточка «Особые задания», галочки задания, поля сюжетного файла — в редакторе */
 {
-  const ed = await openEditor(SG.normalize(Object.assign(clone(packGame), { ideo: null })));
+  const ed = await openEditor(SG.normalize(Object.assign(clone(packGame), { ideo: { first: [{ who: [], text: 'прежняя' }] } })));
   const before = errors.length;
   const G = () => ed.evaluate(() => window.sgEditor.project().game);
   const press = (sel, txt) => ed.evaluate(([sel, txt]) => { const b = [...document.querySelectorAll(sel)].find((x) => x.textContent.includes(txt)); if (b) b.click(); return !!b; }, [sel, txt]);
   const field = (label) => ed.locator('.f', { has: ed.locator(`label:text-is("${label}")`) }).locator('input, textarea, select').first();
   await press('#nav button', 'Задания');
-  await ed.locator('.ideo-add').click();
+  // П52 (Т85-2 б): прежние награды по счёту — видны, пока есть; убрать кнопкой
   await field('Что получит (текст)').fill('первая награда');
-  await ed.locator('.ideo-card label', { hasText: 'Включить: первому' }).locator('input').check();
+  ok((await G()).ideo.first[0].text === 'первая награда', 'редактор: прежние награды по счёту из старого пакета видны');
+  await ed.locator('.ideo-clear').click();
+  ok((await ed.locator('.ideo-old').count()) === 0 && (await G()).ideo.first.length === 0, 'редактор: прежние награды убраны');
+  await ed.locator('.ideo-card label', { hasText: 'Включить' }).locator('input').check();
   await ed.locator('.ideo-card').locator('textarea').last().fill('текст благодарности');
   if (!(await ed.locator('#panel .list .row').count())) await press('#panel .tools button.main', '+ Добавить');
   await ed.locator('#panel .list .row').first().click();
-  await ed.locator('label', { hasText: 'Необязательное: не держит' }).locator('input').check();
+  await ed.locator('label', { hasText: 'Необязательное: пока не открылось' }).locator('input').check();
   await ed.locator('label', { hasText: 'Особое (идеологическое)' }).locator('input').check();
+  await field('Действует до главы (0 — только в своей)').fill('2');
+  const marked = (await G()).tasks.find((t) => t.ideo).id;
+  await press('#nav button', 'Задания');
+  await field('За какое задание').selectOption(marked);
   let g = await G();
-  ok(g.ideo.first.length === 1 && g.ideo.first[0].text === 'первая награда' && g.ideo.thanks.on && g.ideo.thanks.text === 'текст благодарности' && g.tasks.some((t) => t.opt && t.ideo), 'редактор: награды особых заданий, «Благодарность», «необязательное», «особое»');
+  ok(g.ideo.thanks.task === marked && g.tasks.find((t) => t.id === marked).till === 2 && g.ideo.thanks.on && g.ideo.thanks.text === 'текст благодарности' && g.tasks.some((t) => t.opt && t.ideo), 'редактор: награды особых заданий, «Благодарность», «необязательное», «особое»');
   await ed.evaluate(() => { const g = window.sgEditor.project().game; g.blocks.unshift({ id: 'b_st', title: 'Сюжетный тест', section: '', who: [], chapter: 1, start: false, story: true, items: [] }); });
   await press('#nav button', 'Блоки данных');
   await press('#panel .list .row', 'Сюжетный тест');

@@ -305,12 +305,13 @@ export const g = {
     { id: 'tt9', title: 'Находка нижним', chapter: 1, opt: true, who: ['aA', 'aB', 'aC'], mode: 'team', open: 'manual', low: true, text: 'Видят только те, у кого меньше влияния (при перекосе).' },
     { id: 'tt10', title: 'Кто в сети', chapter: 1, who: ['aA', 'aB', 'aD'], mode: 'one', open: 'manual', text: 'Не в сети — с пометкой; система выбирает тех, кто в сети.' },
     // П51 (К6-г): особые задания (два — первая награда и следующая), «Благодарность» — первому
-    { id: 'tt11', title: 'Особое поручение 1', chapter: 1, who: ['aT', 'aA', 'aB'], mode: 'each', open: 'manual', opt: true, ideo: true, text: 'Прочитать вслух лозунг смены.' },
-    { id: 'tt12', title: 'Особое поручение 2', chapter: 1, who: ['aT', 'aA', 'aB'], mode: 'each', open: 'manual', opt: true, ideo: true, text: 'Записать лозунг смены.' },
+    { id: 'tt11', title: 'Особое поручение 1', chapter: 1, who: ['aT', 'aA', 'aB'], mode: 'each', open: 'manual', opt: true, ideo: true, view: 'closed', reward: 'запасная батарея и случайная деталь', text: 'Прочитать вслух лозунг смены.',
+      actions: [{ type: 'notify', title: 'ВЫДАНО', text: 'Запасная батарея.', to: 'self' }].concat(['Кабель', 'Плата', 'Фильтр'].map((n) => ({ type: 'notify', title: 'ВЫДАНО', text: n + '.', to: 'self', rnd: true }))) },
+    { id: 'tt12', title: 'Особое поручение 2', chapter: 1, who: ['aT', 'aA', 'aB'], mode: 'each', open: 'manual', opt: true, ideo: true, till: 2, text: 'Записать лозунг смены.' },
   ],
   taskBoss: 'aT',
-  ideo: { first: [{ who: [], text: 'запасная батарея', actions: [] }], restText: 'устная похвала', rest: [],
-    thanks: { on: true, chapter: 1, title: 'БЛАГОДАРНОСТЬ ЗА СМЕНУ', text: Array.from({ length: 24 }, (_, i) => 'Строка ' + (i + 1) + ': экипаж ценит вашу работу.').join('\n\n') } },
+  ideo: {
+    thanks: { on: true, task: 'tt12', chapter: 1, title: 'БЛАГОДАРНОСТЬ ЗА СМЕНУ', text: Array.from({ length: 24 }, (_, i) => 'Строка ' + (i + 1) + ': экипаж ценит вашу работу.').join('\n\n') } },
   votes: [{ id: 'v1', name: 'Музыка', title: 'КАКУЮ МУЗЫКУ?', options: ['Альбом 1', 'Альбом 2'], seconds: 6, term: 'music' }],
   rules: [{ id: 'r1', name: 'Пробой', on: 'event', event: 'breach', actions: [{ type: 'notify', title: 'ПРОБОЙ', text: 'Пробой корпуса!', to: [] }] },
     // П49 (Т80-1 а, Т81-20 б): перекос влияния — тестировщику (назначающему)

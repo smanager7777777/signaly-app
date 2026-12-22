@@ -144,7 +144,7 @@ ok(await waitFor(async () => !(await st(pA, spyKey)), 8000), 'шпион пер�
 // пульт может прервать
 await enter(pT, '7101');
 await waitFor(async () => !!(await st(pA, spyKey)));
-await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
+await pM.locator('#console-tabs button', { hasText: 'ГЛАВА' }).click();
 await pM.locator('#console-tabs button', { hasText: 'ТЕЛЕФОНЫ' }).click();
 await pM.locator('.ccard', { hasText: 'ПРОСЛУШКА' }).locator('button', { hasText: 'Прервать' }).first().click();
 ok(await waitFor(async () => !(await st(pA, spyKey)) && /СОЕДИНЕНИЕ ПРЕРВАНО/.test(await pT.locator('#tab-spy').textContent())), 'мастер прервал с пульта');
@@ -298,7 +298,7 @@ ok(await waitFor(async () => !(await st(pA, spyKey))), 'отключился');
 const pc = () => pM.locator('.ccard', { hasText: 'ПРОСЛУШКА И ВЗЛОМ' });
 const pmDlg = await pM.locator('#dlg.on').textContent().catch(() => '');
 for (let i = 0; i < 6 && await pM.locator('#dlg.on').count(); i++) await closeDlg(pM);
-await pM.evaluate(() => { const b = [...document.querySelectorAll('#console-tabs button')]; b.find((x) => x.textContent === 'ИГРА').click(); b.find((x) => x.textContent === 'ТЕЛЕФОНЫ').click(); });
+await pM.evaluate(() => { const b = [...document.querySelectorAll('#console-tabs button')]; b.find((x) => x.textContent === 'ГЛАВА').click(); b.find((x) => x.textContent === 'ТЕЛЕФОНЫ').click(); });
 if (pmDlg) console.log('    (у мастера было окно: ' + pmDlg.slice(0, 80) + ')');
 ok(await waitFor(async () => /Психолог Тест: текст \+ звук \+ видео/.test(await pc().textContent().catch(() => ''))), 'пульт: «Психолог Тест: текст + звук + видео»');
 await pM.evaluate(() => { const b = [...document.querySelectorAll('.ccard .spy-kr button')].find((x) => x.closest('.spy-kr').textContent.indexOf('Психолог Тест') >= 0 && x.textContent === '− звук'); b.click(); });
