@@ -158,6 +158,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* П48 (К6-б, Т72-31 а): запрос назначающему — кандидаты, полоса до решения системы; свёрнутый — плашка в ЗДН */
 .item.task.wait.ask{opacity:1;border-color:var(--accent)}
 .task-ask .ask-bar{height:6px;border:1px solid var(--dim);margin:10px 0 12px}
+.thanks .thanks-text{max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;font-size:18px;line-height:1.6;text-align:center;color:var(--accent);padding:4px 6px}
+.modal.thanks-win .dlg-title{text-align:center;font-size:20px}
+.modal.thanks-win .dlg-box{border-width:2px;border-color:var(--accent)}
 .task-ask .ask-bar i{display:block;height:100%;background:var(--text);width:100%;transition:width 1s linear}
 .task-ask .ask-cand{display:block;width:100%;margin:6px 0;padding:12px;border:1px solid var(--dim);text-align:left;letter-spacing:.06em}
 .task-ask .ask-cand.on{border-color:var(--text);background:var(--text-30);color:var(--accent)}

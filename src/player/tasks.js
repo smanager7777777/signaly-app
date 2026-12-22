@@ -19,13 +19,16 @@
    — для правил), снимок «нижних» у задания с галочкой «только нижним» (taskskew:<id>), «я в сети» (here:<персонаж> раз в 20 с);
    действия «при получении» задания (getActions) — телефон исполнителя один раз. «Вызов» (923): вместе с taskreq пишется
    call:<назначающий>:task:<id> = {on, at, until, title, text} — служба Android телефона назначающего вибрирует, пока он не
-   откроет приложение (не дольше срока запроса); открыл — телефон пишет on: false, ack; назначено — on: false. */
+   откроет приложение (не дольше срока запроса); открыл — телефон пишет on: false, ack; назначено — on: false.
+   П51 (06, 930; Т83): «конец дня» — одно условие с «все дела сделаны» (SG.dayTasks, P.dayFiles); ответ на задание с выбором —
+   wait мин; dayleft:<персонаж> = {ch, t, f} — сколько заданий и файлов держит (пульт). К6-г (06, 537, 620, 927; Т83-23 б):
+   особые задания — ideoGive (ideo:<персонаж> = {first, got}), «Благодарность» — thanks, thanksimg (thanksTick, P.thanksOpen). */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
 
   // ключи центра, которые читают задания (П50: + taskans, idle, auto, dayend, daydone, busy)
-  var KEYS = /^(task(open|asg|req|skew|ans)?:|here:|call:|idle:|auto:|dayend:|daydone:|busy:)/;
+  var KEYS = /^(task(open|asg|req|skew|ans)?:|here:|call:|idle:|auto:|dayend:|daydone:|busy:|ideo:|thanks$)/;
   function m() { return P.mine(); }
   function st(k) { var x = m(); if (!x[k] || typeof x[k] !== 'object' || Array.isArray(x[k])) x[k] = {}; return x[k]; }
   function me() { return P.state && P.state.account; }
@@ -62,6 +65,7 @@
     var sh = SG.taskShown(t, k);
     var parts = [sh.text ? (t.text || '') : GREY];
     if (t.reward) parts.push('**' + txt('taskReward') + ':** ' + (sh.reward ? t.reward : GREY));
+    if (k === 'done') parts.push(ideoText(t).trim());
     P.dialog({ title: t.title || 'ЗАДАНИЕ', cls: 'task-win task-' + (k || 'none'), text: parts.filter(Boolean).join('\n\n') });
   };
 
@@ -74,9 +78,27 @@
     if (acts.length) P.doActions(acts);
     return true;
   }
+  function ideoText(t) { var x = st('ideoTxt')[t.id]; return x ? '\n\n**' + txt('ideoReward') + ':** ' + x : ''; }
   function doneWin(t) {
-    var text = t.title + (t.reward ? '\n\n**' + txt('taskReward') + ':** ' + t.reward : '');
+    var text = t.title + (t.reward ? '\n\n**' + txt('taskReward') + ':** ' + t.reward : '') + ideoText(t);
     show(function () { P.notice(txt('taskDone'), text); });
+  }
+  /* П51 (К6-г; 06, 537, 620): награда особого задания — за первое у персонажа своя, за следующие — общая; один раз на ключ.
+     Что выдано — у центра (ideo:<персонаж>) и на телефоне: сменил телефон или был без сети — второй раз не выдаётся */
+  function ideoGive(t, key) {
+    if (!t.ideo) return;
+    var who = me(), L = st('taskLoc')['ideo:' + who] || {}, C = (Net.state || {})['ideo:' + who] || {};
+    var got = Object.assign({}, C.got, L.got), first = C.first || L.first || '';
+    if (got[key]) return;
+    var row = null, cfg0 = SG.ideoCfg(P.game);
+    got[key] = 1;
+    if (!first) { first = key; row = SG.ideoFirst(P.game, who); }
+    else row = { text: cfg0.restText, actions: cfg0.rest };
+    setKey('ideo:' + who, { first: first, got: got });
+    if (!row) return;
+    if (row.text) st('ideoTxt')[t.id] = row.text;
+    P.save();
+    if (row.actions.length) P.doActions(row.actions);
   }
   function show(fn) { if (P.storyHold && P.storyHold(false, fn)) return; P.later(fn); }
 
@@ -89,6 +111,7 @@
     var key = SG.taskKey(t.id, t.mode === 'each' ? who : '');
     setKey(key, { st: 'done', acc: who, at: Net.now(), by: 'phone', rw: true });
     reward(t, key);
+    ideoGive(t, key);
     st('taskDoneSeen')[key] = 1;
     st('taskSeen')[t.id] = st('taskSeen')[t.id] || Date.now();
     P.save();
@@ -115,6 +138,7 @@
       // П48 (Т78-4 в): участник, который не выполнял, — действия «всем участникам»
       if (v && v.st === 'done' && t.mode !== 'each' && SG.taskParts(P.game, t, s).indexOf(who) >= 0 &&
         (v.acc || SG.taskRewarder(P.game, t, s, key)) !== who && t.actions.some(function (a) { return a && a.co; }) && reward(t, key, true)) ch2 = true;
+      if (v && v.st === 'done' && t.ideo && SG.ideoWho(P.game, t, s, key).indexOf(who) >= 0) ideoGive(t, key);   // П51 (К6-г)
       if (k === 'now' && !seen[t.id]) { seen[t.id] = Date.now(); news.push(t); ch2 = true; }
       // П50 (Т72-37 а): задание с выбором — окно один раз на назначение; закрыл без выбора — плашка «ждут ответа» в ЗДН
       if (k === 'offer') { var ok = t.id + '@' + ((s['taskasg:' + t.id] || {}).at || 0); if (!st('taskOfferSeen')[ok]) { st('taskOfferSeen')[ok] = Date.now(); offers.push(t); ch2 = true; } }
@@ -134,7 +158,9 @@
     });
     offers.forEach(function (t) { show(function () { if (P.tasksOffer().some(function (x) { return x.id === t.id; })) P.taskOfferOpen(t); }); });
     asks();
+    offersCheck();
     closeAll();
+    thanksTick();
     redraw();
   }
 
@@ -184,6 +210,8 @@
     if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     P.dialog({ title: txt('taskAsk'), cls: 'task-ask-win', html: box, buttons: [
       { label: txt('taskAskBtn'), keep: true, fn: function () {
+        // П51 (06, 930): пока окно открыто, кандидат завершил день — окно заново, без него
+        if (pick.some(function (id) { return SG.dayEnded(stateMap(), id, ch); })) { P.sound('err'); askWin = null; P.taskAskOpen(t); return; }
         if (pick.length !== Math.min(t.picks, c.length)) { P.sound('err'); return; }
         assign(t, pick, 'boss');
         askWin = null; clearInterval(askTimer);
@@ -196,6 +224,7 @@
   function assign(t, accs, by) {
     var v = { acc: accs[0], at: Net.now(), by: by };
     if (accs.length > 1) v.accs = accs.slice();
+    if ((stateMap()['taskasg:' + t.id] || {}).again) v.again = true;   // П51 (Т83-8 в): отказались все — теперь без выбора
     setKey('taskasg:' + t.id, v);
     callOff(t, 'done');
     redraw();
@@ -266,8 +295,10 @@
   function asks() {
     var req = autoTick();
     if (!req.length || P.game.taskBoss !== me()) return;
-    req.filter(function (t) { return !askSeen[t.id]; }).forEach(function (t) {
-      askSeen[t.id] = 1;
+    var s0 = stateMap();
+    function ak(t) { return t.id + ((s0['taskasg:' + t.id] || {}).again ? '@again' : ''); }   // П51: повторный запрос — снова окно
+    req.filter(function (t) { return !askSeen[ak(t)]; }).forEach(function (t) {
+      askSeen[ak(t)] = 1;
       show(function () { if (askWin == null && P.taskAsks().some(function (x) { return x.id === t.id; })) P.taskAskOpen(t); });
     });
   }
@@ -284,61 +315,116 @@
     putKeys(SG.taskStubKeys(P.game, s));
     putKeys(SG.taskEndKeys(P.game, s, ch));
     putKeys(SG.taskAutoKeys(P.game, s, ch));
+    putKeys(SG.taskNoneKeys(P.game, s, ch));   // П51 (Т83-8 б)
     if (!s['daydone:' + ch] && !SG.dayWaiting(P.game, s, ch).length) Net.set('daydone:' + ch, true);
   }
-  /* «Все дела сделаны» (530, 634; Т72-38 а): idle мин без заданий и непрочитанных сюжетных файлов — окно и строка в ЗДН */
+  /* «Все дела сделаны» и «конец дня» — одно условие (06, 930; Т83-4 а): закрыты все задания главы персонажа и прочитаны все его
+     сюжетные файлы, в том числе ещё не пришедшие. Держится idle мин (634) — окно и строка в ЗДН; в главе не было ничего своего — строка сразу, окно — через idle мин */
   var idleSince = 0;
-  function busyNow() { return P.tasksOpen().length || P.tasksOffer().length || (P.storyLeft ? P.storyLeft().n : 0); }
+  P.dayLeft = function () {
+    var o = { t: [], f: [] };
+    if (!P.game || !P.acc()) return o;
+    o.t = SG.dayTasks(P.game, stateMap(), P.state.chapter || 1, me()).map(function (t) { return t.id; });
+    o.f = (P.dayFiles ? P.dayFiles() : []).map(function (b) { return b.id; });
+    return o;
+  };
+  function busyNow() { var l = P.dayLeft(); return l.t.length || l.f.length || (P.storyPending && P.storyPending()); }
   function idleMine() { var s = stateMap(), v = s['idle:' + me()]; return v && v.ch === (P.state.chapter || 1) ? v : null; }
   function idleTick() {
     if (!P.game || !P.acc() || !T().length) return;
+    leftWrite();
     if (busyNow()) { idleSince = 0; return; }
     if (!idleSince) idleSince = Date.now();
-    if (idleMine() || Date.now() - idleSince < cfg().idle * 60000) return;
-    setKey('idle:' + me(), { ch: P.state.chapter || 1, at: Net.now() });
-    show(function () { P.notice(txt('idleTitle'), txt('idleText')); });
-    redraw();
+    var ch = P.state.chapter || 1, long = Date.now() - idleSince >= cfg().idle * 60000, v = idleMine();
+    // в главе не было ничего своего — строка «конец дня» сразу (Т83-У7), окно — всё равно через idle мин, не при входе
+    if (!v && (long || !SG.dayHas(P.game, stateMap(), ch, me()))) { v = { ch: ch, at: Net.now() }; setKey('idle:' + me(), v); redraw(); }
+    if (!v || !long || m().idleShown === v.at || SG.dayEnded(stateMap(), me(), ch)) return;
+    m().idleShown = v.at;
+    P.saveSoon();
+    show(function () {
+      P.notice(txt('idleTitle'), txt('idleText'), { buttons: [{ label: txt('dayBtn'), fn: function () { P.dayOpen(); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] });
+    });
   }
   setInterval(idleTick, 2000);
-  P.taskIdleOn = function () { return !!(P.game && P.acc() && idleMine() && !busyNow()); };
+  /* сколько держит «конец дня» — пульту (мастер видит, кто на чём застрял) */
+  function leftWrite() {
+    if (!Net.url || !Net.up) return;
+    var l = P.dayLeft(), k = 'dayleft:' + me(), v = { ch: P.state.chapter || 1, t: l.t.length, f: l.f.length };
+    if (JSON.stringify((Net.state || {})[k]) !== JSON.stringify(v)) Net.set(k, v);
+  }
+  P.taskIdleOn = function () { return !!(P.game && P.acc() && idleMine() && !busyNow() && !SG.dayEnded(stateMap(), me(), P.state.chapter || 1)); };
   /* задание с выбором (Т72-37 а): принять — taskans; отказаться — задание другому (система, без отказавшихся), без последствий (634) */
+  /* П51 (Т83-7 в): на ответ — wait мин (полоса); вышло — отказ, задание другому; Т83-8 — SG.taskRefuse */
+  function offerLeft(t, s) { return (+(s['taskasg:' + t.id] || {}).at || 0) + cfg().wait * 60000 - Net.now(); }
+  function offered(t) { return P.tasksOffer().some(function (x) { return x.id === t.id; }); }
+  var offerTimer = 0;
   P.taskOfferOpen = function (t) {
-    var sh = SG.taskShown(t, 'now');
+    var sh = SG.taskShown(t, 'now'), box = document.createElement('div');
     var parts = ['**' + (t.title || '') + '**', sh.text ? t.text || '' : '', t.reward ? '**' + txt('taskReward') + ':** ' + (sh.reward ? t.reward : GREY) : ''];
+    box.className = 'task-ask rich';
+    var p = document.createElement('div');
+    p.innerHTML = SG.markup(P.fillVars ? P.fillVars(parts.filter(Boolean).join('\n\n')) : parts.filter(Boolean).join('\n\n'));
+    var bar = document.createElement('div');
+    bar.className = 'ask-bar';
+    bar.appendChild(document.createElement('i'));
+    box.appendChild(p); box.appendChild(bar);
+    function tick() {
+      if (!box.isConnected) { clearInterval(offerTimer); return; }
+      bar.firstChild.style.width = Math.max(0, Math.min(100, offerLeft(t, stateMap()) / (cfg().wait * 600))) + '%';
+      if (!offered(t)) { clearInterval(offerTimer); if (P.stack.length && P.stack[P.stack.length - 1].id === 'dlg') P.closeTop(); }
+    }
     P.sound('task');
-    P.dialog({ title: txt('offerTitle'), cls: 'task-offer-win', text: parts.filter(Boolean).join('\n\n'), buttons: [
+    P.dialog({ title: txt('offerTitle'), cls: 'task-offer-win', html: box, buttons: [
       { label: txt('offerYes'), fn: function () { offerAnswer(t, true); } },
       { label: txt('offerNo'), cls: 'dim', fn: function () { offerAnswer(t, false); } },
       { label: txt('taskAskLater'), cls: 'dim' }] });   // закрыть без ответа — плашка «ждут ответа» в ЗДН
+    clearInterval(offerTimer);
+    offerTimer = setInterval(tick, 1000);
+    tick();
   };
+  function refuse(t, who) {
+    var s = stateMap(), ch = P.state.chapter || 1, nv = SG.taskRefuse(P.game, t, s, ch, who, Net.now());
+    // все отказались: запрос назначающему заново — со своим сроком и вызовом (923); срок — раньше самого запроса, иначе
+    // другой телефон увидит прежний, уже вышедший, и система назначит сразу. Все завершили день — снимет closeAll
+    if (nv.again && online() && SG.taskAvail(P.game, t, s, ch).length) {
+      Net.set('taskreq:' + t.id, { at: nv.at });
+      if (P.game.taskBoss) Net.set(callKey(t), { on: true, at: nv.at, until: nv.at + cfg().wait * 60000, title: txt('taskAsk'), text: t.title || '' });
+    }
+    setKey('taskasg:' + t.id, nv);
+  }
+  /* вышло время ответа — отказ: сначала телефон самого персонажа, через 3 с — любой в сети (его телефон мог выключиться) */
+  function offersCheck() {
+    if (!P.game || !P.acc() || !online() || !(cfg().wait > 0)) return;
+    var s = stateMap(), ch = P.state.chapter || 1;
+    T().forEach(function (t) {
+      if (t.chapter !== ch || t.mode !== 'one' || !s['taskasg:' + t.id] || SG.isTaskClosed(s[SG.taskKey(t.id)])) return;
+      var late = -offerLeft(t, s);
+      if (late < 0) return;
+      SG.taskAssignees(P.game, t, s).some(function (id) {
+        if (!SG.taskOffered(P.game, t, s, id) || (id !== me() && late < 3000)) return false;
+        refuse(t, id);
+        return true;   // остальных — следующим проходом, по новому состоянию
+      });
+    });
+  }
+  setInterval(offersCheck, 2000);
   function offerAnswer(t, yes) {
-    var s = stateMap(), ch = P.state.chapter || 1, who = me();
-    if (!P.tasksOffer().some(function (x) { return x.id === t.id; })) return;
+    if (!offered(t)) return;
     if (yes) {
       st('taskSeen')[t.id] = Date.now();   // в «Текущие» без второго окна «новое задание»
-      setKey('taskans:' + t.id + '@' + who, { ok: true, at: Net.now() });
-    } else {
-      var v = s['taskasg:' + t.id] || {}, no = (Array.isArray(v.no) ? v.no : []).concat([who]);
-      var rest = SG.taskAssignees(P.game, t, s).filter(function (id) { return id !== who; });
-      var s2 = Object.assign({}, s);
-      s2['taskasg:' + t.id] = Object.assign({}, v, { no: no });
-      var pick = SG.taskChoice(P.game, t, s2, ch, false, Net.now()).filter(function (id) { return rest.indexOf(id) < 0; }).slice(0, Math.max(0, t.picks - rest.length));
-      var accs = rest.concat(pick), nv = { at: Net.now(), by: 'auto', no: no };
-      if (accs.length) { nv.acc = accs[0]; if (accs.length > 1) nv.accs = accs; }
-      setKey('taskasg:' + t.id, nv);
-    }
+      setKey('taskans:' + t.id + '@' + me(), { ok: true, at: Net.now() });
+    } else refuse(t, me());
     P.sound('ok');
     redraw();
   }
-  /* «Конец дня» (748, 861; Т72-39 а, Т72-40): строка в ЗДН, когда все открытые задания главы закрыты, своих дел нет и нет
-     непрочитанных файлов, от которых что-то зависит (действия после «прочтено»); экран с кнопкой — держать hold с */
-  function accNum(id) { var a = SG.byId(P.game.accounts || [], id); return a ? String(a.num || a.name || '?') : '?'; }
+  /* «Конец дня» (748, 861; Т72-39 а, Т72-40): строка в ЗДН — вместе с «все дела сделаны» (условие одно — 06, 930); экран с кнопкой —
+     держать hold с. Кого ждём — номера (Т83-14 б; нет номера — «?», об этом предупреждает «Проверка») */
+  function accNum(id) { var a = SG.byId(P.game.accounts || [], id); return (a && a.num) || '?'; }
   P.dayRow = function () {
     if (!P.game || !P.acc() || !T().length) return null;
     var s = stateMap(), ch = P.state.chapter || 1, v = s['dayend:' + me()], pressed = !!(v && v.ch === ch);
     var done = !!s['daydone:' + ch], wait = SG.dayWaiting(P.game, s, ch);
-    var free = !P.tasksOpen().length && !P.tasksOffer().length && !(P.storyLeft && P.storyLeft().dep);
-    if (!done && !pressed && !(free && SG.dayReady(P.game, s, ch))) return null;
+    if (!done && !pressed && !(idleMine() && !busyNow())) return null;
     return { pressed: pressed, done: done, wait: wait.map(accNum),
       text: done ? txt('dayDone') : pressed ? txt('dayWait') + ' ' + wait.map(accNum).join(' ') : txt('dayBtn') };
   };
@@ -370,6 +456,7 @@
       bar.firstChild.style.width = Math.round(p * 100) + '%';
       if (p < 1) { raf = requestAnimationFrame(step); return; }
       t0 = 0;
+      if (busyNow()) { P.sound('err'); P.closeTop(); redraw(); return; }   // пока держал, что-то пришло
       setKey('dayend:' + me(), { ch: P.state.chapter || 1, at: Net.now() });
       if (navigator.vibrate) navigator.vibrate(200);
       P.sound('ok');
@@ -381,6 +468,87 @@
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { b.addEventListener(n, stop); });
     P.dialog({ title: txt('dayBtn'), cls: 'day-win', html: box, buttons: [{ label: 'ЗАКРЫТЬ', cls: 'dim', fn: stop }] });
   };
+  /* ---------- П51 (К6-г; 06, 417, 927; Т72-41, Т83-23 б): «Благодарность» ----------
+     Первый, кто сам выполнил особое задание главы N (SG.thanksWinner), — его телефон пишет thanks = {acc, name, num, task, at} и
+     показывает текст; пролистал до 3/4 (весь текст на экране — через 3 с) — снимок фронтальной камерой; закрыл — thanksimg
+     (data:image/jpeg…) и thanks.closed = время: терминал показывает строку, пока её не откроют (открыли — терминал пишет
+     thanks.shown и стирает thanksimg: снимок ни в какие архивы не попадает). Не закрыл (телефон выключился) — окно придёт снова. */
+  var thT = 0;
+  function thanksTick() {
+    if (!P.game || !P.acc() || !online() || !SG.ideoCfg(P.game).thanks.on) return;
+    var N = Net.state || {}, v = N.thanks;
+    if (!v) {
+      var w = SG.thanksWinner(P.game, stateMap());
+      if (!w || w.acc !== me() || thT) return;
+      // двое выполнили почти вместе — даём состоянию дойти: победитель у всех один (раньше по времени центра)
+      thT = setTimeout(function () {
+        thT = 0;
+        var x = P.game && P.acc() && online() && !(Net.state || {}).thanks && SG.thanksWinner(P.game, stateMap()), a = x && SG.byId(P.game.accounts, x.acc);
+        if (x && x.acc === me()) Net.set('thanks', { acc: x.acc, name: (a && a.name) || '', num: (a && a.num) || '', task: x.title, at: Net.now() });
+      }, 1500);
+      return;
+    }
+    if (v.acc !== me() || v.closed) return;
+    if (m().thanksRead === v.at) { thanksSend(v); return; }   // прочитал без сети — отдать
+    if (document.querySelector('#dlg.on.thanks-win')) return;
+    show(function () { if (m().thanksRead !== v.at && !document.querySelector('#dlg.on.thanks-win')) P.thanksOpen(); });
+  }
+  setInterval(function () { var v = (Net.state || {}).thanks; if (v && v.acc === me() && !v.closed && !P.stack.length) thanksTick(); }, 3000);
+  function thanksSend(v) {
+    var img = m().thanksImg || '';
+    if (img) Net.set('thanksimg', img);
+    Net.set('thanks', Object.assign({}, v, { shot: !!img, closed: Net.now() }));
+    delete m().thanksImg;
+    P.save();
+  }
+  /* снимок фронтальной камерой: data:image/jpeg (до 640 пикс.), нет камеры или права — '' */
+  P.frontShot = function () {
+    if (window.SG_NO_CAM || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve('');
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }).then(function (stream) {
+      var v = document.createElement('video');
+      v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = stream;
+      function off() { stream.getTracks().forEach(function (t) { t.stop(); }); }
+      return new Promise(function (ok) {
+        var end = setTimeout(function () { ok(''); }, 5000);
+        v.addEventListener('playing', function () {
+          setTimeout(function () {   // камере — полсекунды на свет
+            clearTimeout(end);
+            var w = v.videoWidth, h = v.videoHeight, k = Math.min(1, 640 / Math.max(w, h, 1)), c = document.createElement('canvas');
+            if (!w || !h) { ok(''); return; }
+            c.width = Math.round(w * k); c.height = Math.round(h * k);
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            ok(c.toDataURL('image/jpeg', 0.72));
+          }, 600);
+        });
+        var pr = v.play(); if (pr && pr.catch) pr.catch(function () { clearTimeout(end); ok(''); });
+      }).then(function (d) { off(); return d; });
+    }).catch(function () { return ''; });
+  };
+  P.thanksOpen = function () {
+    var th = SG.ideoCfg(P.game).thanks, box = document.createElement('div'), tx = document.createElement('div'), asked = false;
+    box.className = 'thanks';
+    tx.className = 'thanks-text rich';
+    tx.innerHTML = SG.markup(P.fillVars ? P.fillVars(th.text) : th.text);
+    box.appendChild(tx);
+    function btnEl() { return document.querySelector('#dlg.thanks-win .dlg-btns .btn'); }
+    function ready() { var b = btnEl(); if (b) b.disabled = false; }
+    function reach() {
+      if (asked || !tx.isConnected) return;
+      asked = true;
+      P.frontShot().then(function (d) { if (d) { m().thanksImg = d; P.saveSoon(); } ready(); });
+    }
+    function look() { if ((tx.scrollTop + tx.clientHeight) / Math.max(1, tx.scrollHeight) >= 0.75) reach(); }
+    tx.addEventListener('scroll', look);
+    P.sound('note');
+    P.dialog({ title: th.title || txt('thanksTitle'), cls: 'thanks-win', html: box, buttons: [{ label: txt('thanksBtn'), fn: function () {
+      m().thanksRead = ((Net.state || {}).thanks || {}).at || 1;
+      P.save();
+      thanksTick();
+    } }] });
+    var b0 = btnEl();
+    if (b0) b0.disabled = true;   // закрыть можно, когда дочитал до 3/4 и снимок сделан (или камеры нет)
+    if (tx.scrollHeight <= tx.clientHeight + 2) setTimeout(reach, 3000);
+  };
   function redraw() {
     if (P.renderTasks && document.getElementById('tab-tasks').classList.contains('on')) P.renderTasks();
     if (P.alertSync) P.alertSync();
@@ -388,7 +556,7 @@
   var later = 0;
   function soon() { clearTimeout(later); later = setTimeout(sync, 80); }
   Net.on('state', function (key) {
-    if (/^(task(open|asg|req|skew|ans)?:|idle:|auto:|dayend:|daydone:)/.test(key)) soon();
+    if (/^(task(open|asg|req|skew|ans)?:|idle:|auto:|dayend:|daydone:|ideo:|thanks$)/.test(key)) soon();
     if (/^call:/.test(key)) setTimeout(callAck, 200);
   });
   Net.on('welcome', function () {
@@ -397,6 +565,8 @@
     // своё записанное без сети — центру (выполнено монотонно: повтор не вредит)
     var L = st('taskLoc'), N = Net.state || {};
     Object.keys(L).forEach(function (k) { if (!N[k] || (L[k].st === 'done' && (!N[k].st || (L[k].rw && !N[k].rw)))) Net.set(k, L[k]); });
+    var ik = 'ideo:' + me(), li = L[ik], ci = N[ik];   // П51: награды особых заданий, выданные без сети
+    if (li && ci && Object.keys(li.got || {}).some(function (k) { return !(ci.got || {})[k]; })) Net.set(ik, { first: ci.first || li.first, got: Object.assign({}, ci.got, li.got) });
   });
   // местное (действие «Задание → открыть» без сети — onState без центра) — в свою копию
   P.on('state', function (k, v) { if (/^task(open|asg)?:/.test(k) && v != null && P.acc() && !(Net.state || {})[k]) { st('taskLoc')[k] = v; P.saveSoon(); soon(); } });

@@ -132,6 +132,37 @@ console.log('Редактор: вкладки и строки списков с 
   await ed.context().close();
 }
 
+/* 3а. П51 (К6-г, Т83-16 а): карточка «Особые задания», галочки задания, поля сюжетного файла — в редакторе */
+{
+  const ed = await openEditor(SG.normalize(Object.assign(clone(packGame), { ideo: null })));
+  const before = errors.length;
+  const G = () => ed.evaluate(() => window.sgEditor.project().game);
+  const press = (sel, txt) => ed.evaluate(([sel, txt]) => { const b = [...document.querySelectorAll(sel)].find((x) => x.textContent.includes(txt)); if (b) b.click(); return !!b; }, [sel, txt]);
+  const field = (label) => ed.locator('.f', { has: ed.locator(`label:text-is("${label}")`) }).locator('input, textarea, select').first();
+  await press('#nav button', 'Задания');
+  await ed.locator('.ideo-add').click();
+  await field('Что получит (текст)').fill('первая награда');
+  await ed.locator('.ideo-card label', { hasText: 'Включить: первому' }).locator('input').check();
+  await ed.locator('.ideo-card').locator('textarea').last().fill('текст благодарности');
+  if (!(await ed.locator('#panel .list .row').count())) await press('#panel .tools button.main', '+ Добавить');
+  await ed.locator('#panel .list .row').first().click();
+  await ed.locator('label', { hasText: 'Необязательное: не держит' }).locator('input').check();
+  await ed.locator('label', { hasText: 'Особое (идеологическое)' }).locator('input').check();
+  let g = await G();
+  ok(g.ideo.first.length === 1 && g.ideo.first[0].text === 'первая награда' && g.ideo.thanks.on && g.ideo.thanks.text === 'текст благодарности' && g.tasks.some((t) => t.opt && t.ideo), 'редактор: награды особых заданий, «Благодарность», «необязательное», «особое»');
+  await ed.evaluate(() => { const g = window.sgEditor.project().game; g.blocks.unshift({ id: 'b_st', title: 'Сюжетный тест', section: '', who: [], chapter: 1, start: false, story: true, items: [] }); });
+  await press('#nav button', 'Блоки данных');
+  await press('#panel .list .row', 'Сюжетный тест');
+  await field('Не позже, минут от начала главы (0 — нет)').fill('12');
+  await field('С какой главы виден').selectOption('0');
+  g = await G();
+  const b = g.blocks.find((x) => x.id === 'b_st');
+  ok(b.openMin === 12 && b.chapter === 0 && SG.normalize(clone(g)).blocks.find((x) => x.id === 'b_st').chapter === 0, 'редактор: файл «не позже» и глава «до игры» (0)');
+  const mine = errors.slice(before);
+  ok(!mine.length, 'без ошибок страницы' + (mine.length ? ': ' + mine.slice(0, 3).join(' | ') : ''));
+  await ed.context().close();
+}
+
 console.log('Плеер: пакет с сырыми объектами (normalize при загрузке)');
 {
   // в пакет — как из Twine: сырые объекты без normalize (плеер нормализует при загрузке)

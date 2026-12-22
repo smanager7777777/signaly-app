@@ -112,14 +112,16 @@
       var doneBy = t.mode === 'each' ? cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'done'; })
         : (s[SG.taskKey(t.id)] && s[SG.taskKey(t.id)].st === 'done' ? [s[SG.taskKey(t.id)].acc || asg || ''] : []);
       var allDone = t.mode === 'each' ? doneBy.length === cands.length && cands.length > 0 : doneBy.length > 0;
-      var stTxt = allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
+      var v0 = s[SG.taskKey(t.id)], gone = v0 && v0.st === 'drop';   // П51: снято (все кандидаты завершили день) — без награды
+      var stTxt = gone ? 'СНЯТО' + (v0.by === 'none' ? ' — все кандидаты завершили день' : '') : allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
         !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + asgs.map(accName).join(', ') + (s['taskasg:' + t.id] && s['taskasg:' + t.id].by === 'auto' ? ' (выбрала система)' : '') :
           'ЖДЁТ НАЗНАЧЕНИЯ' + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) + callLine(g, s, t) : '')) :
         t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
       var btns = [];
+      if (gone) allDone = true;
       if (!allDone && t.open && !s['taskopen:' + t.id]) btns.push(btn('Открыть', function () { if (!need()) return; Net.set('taskopen:' + t.id, { at: Net.now() }); done('ОТКРЫТО'); }, 'dim'));
       if (!allDone && t.mode === 'one' && cands.length > t.picks && t.picks === 1) {
-        var ps = sel(cands.map(function (id) { return [id, accName(id)]; }), taskPick[t.id] || asg || cands[0]);
+        var ps = sel(cands.map(function (id) { return [id, accName(id) + (SG.dayEnded(s, id, ch) ? ' (конец дня)' : '')]; }), taskPick[t.id] || asg || cands[0]);
         ps.addEventListener('change', function () { taskPick[t.id] = ps.value; });
         btns.push(ps, btn(asg ? 'Переназначить' : 'Назначить', function () {
           if (!need()) return;
@@ -134,7 +136,7 @@
         btns.push(h('div', { class: 'cwho' }, cands.map(function (id) {
           var c = h('input', { type: 'checkbox', checked: pl.indexOf(id) >= 0 });
           c.addEventListener('change', function () { var i = pl.indexOf(id); if (c.checked && i < 0) pl.push(id); if (!c.checked && i >= 0) pl.splice(i, 1); });
-          return h('label', {}, c, accName(id));
+          return h('label', {}, c, accName(id) + (SG.dayEnded(s, id, ch) ? ' (конец дня)' : ''));
         })), btn((asg ? 'Переназначить' : 'Назначить') + ' (' + t.picks + ')', function () {
           if (!need()) return;
           if (pl.length !== t.picks) { P.dialog({ title: 'ОТМЕТЬТЕ ' + t.picks, warn: true, text: 'Отмечено: ' + pl.length + '.' }); return; }
@@ -180,8 +182,11 @@
     var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
     var rows = g.accounts.map(function (a) {
       var idle = s['idle:' + a.id], de = s['dayend:' + a.id], au = SG.taskAuto(s, a.id);
+      // П51 (06, 930): что ещё держит «конец дня» — задания (считает пульт) и файлы (сообщает телефон: dayleft)
+      var lf = s['dayleft:' + a.id], nt = SG.dayTasks(g, s, ch, a.id).length, nf = lf && lf.ch === ch ? +lf.f || 0 : null;
+      var left = nt || nf ? 'осталось: ' + [nt ? 'заданий ' + nt : '', nf ? 'файлов ' + nf : ''].filter(Boolean).join(', ') : '';
       return h('tr', { 'data-acc': a.id }, h('td', { text: (a.num ? a.num + ' · ' : '') + (a.name || '?') }),
-        h('td', { text: idle && idle.ch === ch ? 'свободен' : '' }), h('td', { text: de && de.ch === ch ? 'конец дня' : '' }),
+        h('td', { class: 'cleft', text: left || (idle && idle.ch === ch ? 'свободен' : '') }), h('td', { text: de && de.ch === ch ? 'конец дня' : '' }),
         h('td', {}, btn(au ? 'АВТО: ВКЛ' : 'АВТО: ВЫКЛ', function () {
           if (!need()) return;
           P.dialog({ title: au ? 'ВЫКЛЮЧИТЬ АВТОРЕЖИМ?' : 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: au ? (a.name || '?') + ' снова получает задания как обычно.' :
@@ -192,8 +197,7 @@
     var wait = SG.dayWaiting(g, s, ch).map(function (id) { var a = SG.byId(g.accounts, id); return a ? String(a.num || a.name || '?') : '?'; });
     var dd = !!s['daydone:' + ch];
     return card('ДЕНЬ И АВТОРЕЖИМ — ГЛАВА ' + ch, h('table', { class: 'cday' }, h('tbody', {}, rows)),
-      h('p', { class: 'hint' + (dd ? ' warn' : ''), text: (SG.dayReady(g, s, ch) ? 'Открытые задания главы закрыты. ' : 'Задания главы ещё идут. ') +
-        (dd ? 'ДЕНЬ ЗАВЕРШЁН.' : 'Не завершили: ' + (wait.join(' ') || '—') + '.') }),
+      h('p', { class: 'hint' + (dd ? ' warn' : ''), text: (dd ? 'ДЕНЬ ЗАВЕРШЁН.' : 'Не завершили: ' + (wait.join(' ') || '—') + '.') }),
       dd ? null : btn('Завершить день за всех', function () {
         if (!need()) return;
         P.dialog({ title: 'ЗАВЕРШИТЬ ДЕНЬ ЗА ВСЕХ?', text: 'Сработают правила «день завершён» этой главы.', buttons: [
@@ -208,7 +212,11 @@
       var side = a.id === g.taskBoss ? 'назначает' : inf.top.indexOf(a.id) >= 0 ? 'верхние' : 'нижние';
       return h('tr', { 'data-acc': a.id }, h('td', { text: a.name || '?' }), h('td', { class: 'n', text: String(inf.pts[a.id] || 0) }), h('td', { text: side }));
     });
-    return card('ВЛИЯНИЕ — ГЛАВА ' + ch, h('table', { class: 'cinf' }, h('tbody', {}, rows)),
+    // П51 (927): «Благодарность» — кому и что с ней (снимок — только терминалу, здесь не показывается: Т72-41)
+    var tc = SG.ideoCfg(g).thanks, th = s.thanks;
+    var thl = !tc.on ? null : h('p', { class: 'hint cthanks', text: 'БЛАГОДАРНОСТЬ (глава ' + tc.chapter + '): ' + (!th ? 'ещё никому.' :
+      accName(th.acc) + ' — ' + (!th.closed ? 'читает.' : (th.shown ? 'открыта на терминале.' : 'ждёт на терминале.') + (th.shot ? '' : ' Снимка нет.'))) });
+    return card('ВЛИЯНИЕ — ГЛАВА ' + ch, thl, h('table', { class: 'cinf' }, h('tbody', {}, rows)),
       h('p', { class: 'hint' + (inf.skew ? ' warn' : ''), text: 'Доля верхних: ' + inf.share + ' % (порог ' + cfg.share + ' %, считается с ' + cfg.min + ' очков; всего ' + inf.total + '). ' +
         (inf.skew ? 'ПЕРЕКОС — в запросах выбор только из нижних.' : 'Перекоса нет.') }));
   }

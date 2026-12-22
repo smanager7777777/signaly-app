@@ -99,6 +99,9 @@ export const g = {
     { id: 'kZdnOk6', code: 'ZDN6OK', answer: 'Готово.', actions: [{ type: 'task', task: 'tt6', op: 'done' }] },
     // П49: прибор при получении, «только нижним», «в сети» и «вызов» (ZDN10 — с любого телефона)
     ...['8', '9'].map((n) => ({ id: 'kZdn' + n, code: 'ZDN' + n, who: ['aT'], answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt' + n, op: 'open' }] })),
+    // П51: особые задания — ZDN11 / ZDN12 открыть, …OK — выполнить
+    ...['11', '12'].flatMap((n) => [{ id: 'kZdn' + n, code: 'ZDN' + n, answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt' + n, op: 'open' }] },
+      { id: 'kZdnOk' + n, code: 'ZDN' + n + 'OK', answer: 'Готово.', actions: [{ type: 'task', task: 'tt' + n, op: 'done' }] }]),
     { id: 'kZdn10', code: 'ZDN10', answer: 'Задание открыто.', actions: [{ type: 'task', task: 'tt10', op: 'open' }] },
     { id: 'kNap', code: 'ID-ENGIN', app: 'pNap', answer: 'Напарник найден: начинайте.', actions: [{ type: 'task', task: 'tt8', op: 'done' }] },
     { id: 'kBadge', code: 'BADGE-A', answer: 'Инженер Тест' },
@@ -285,10 +288,11 @@ export const g = {
   ticker: { k: 3, adsEvery: 2, adsOrder: 'seq', ads: ['n4', 'n5'] },
   // П47 (К6-а): задания ЗДН — для тестировщика (вымышленные; открываются кодом ZDN1)
   tasks: [
-    { id: 'tt1', title: 'Проверить датчики', chapter: 1, who: ['aT'], mode: 'one', view: 'hideReward', open: 'manual', text: 'Обойти три датчика у шлюза.',
+    // П51: opt — «необязательные» (открываются кодом, у тестировщика «конец дня» не держат)
+    { id: 'tt1', title: 'Проверить датчики', chapter: 1, opt: true, who: ['aT'], mode: 'one', view: 'hideReward', open: 'manual', text: 'Обойти три датчика у шлюза.',
       reward: 'файл о датчиках', actions: [{ type: 'notify', title: 'НАГРАДА', text: 'Вы получили доступ к журналу датчиков.', to: 'self' }] },
     { id: 'tt2', title: 'Отремонтировать клапан', chapter: 1, who: ['aT', 'aA'], mode: 'one', asgBy: 'master', view: 'closed', after: ['tt1'], text: 'Клапан у шлюза 2.', reward: 'запчасть' },
-    { id: 'tt3', title: 'Сверить журнал смены', chapter: 1, who: ['aT', 'aA'], mode: 'each', open: 'manual', text: 'Сверить записи за смену.' },
+    { id: 'tt3', title: 'Сверить журнал смены', chapter: 1, opt: true, who: ['aT', 'aA'], mode: 'each', open: 'manual', text: 'Сверить записи за смену.' },
     // П48 (К6-б): запросы назначающему (тестировщику)
     { id: 'tt4', title: 'Осмотреть трюм', chapter: 1, who: ['aA', 'aB'], mode: 'one', open: 'manual', text: 'Осмотреть трюм 2.' },
     { id: 'tt5', title: 'Спорный ремонт', chapter: 1, who: ['aA', 'aB'], mode: 'one', open: 'manual', infKind: 'dispute', text: 'Двое хотят чинить одно.' },
@@ -296,12 +300,17 @@ export const g = {
       actions: [{ type: 'notify', title: 'НАГРАДА', text: 'Выполнившему.', to: 'self' }, { type: 'notify', title: 'НАГРАДА УЧАСТНИКАМ', text: 'Каждому участнику.', to: 'self', co: true }] },
     { id: 'tt7', title: 'Обделённым', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'one', open: 'manual', text: 'Кому меньше досталось.' },
     // П49 (Т81-8 в, Т81-21 б, Т80-3 б)
-    { id: 'tt8', title: 'Опрос напарника', chapter: 1, who: ['aT'], mode: 'one', open: 'manual', text: 'Чтобы начать, отсканируйте прибором «Сканер напарника» бейдж Инженера.',
+    { id: 'tt8', title: 'Опрос напарника', chapter: 1, opt: true, who: ['aT'], mode: 'one', open: 'manual', text: 'Чтобы начать, отсканируйте прибором «Сканер напарника» бейдж Инженера.',
       getActions: [{ type: 'app', app: 'pNap' }] },
-    { id: 'tt9', title: 'Находка нижним', chapter: 1, who: ['aA', 'aB', 'aC'], mode: 'team', open: 'manual', low: true, text: 'Видят только те, у кого меньше влияния (при перекосе).' },
+    { id: 'tt9', title: 'Находка нижним', chapter: 1, opt: true, who: ['aA', 'aB', 'aC'], mode: 'team', open: 'manual', low: true, text: 'Видят только те, у кого меньше влияния (при перекосе).' },
     { id: 'tt10', title: 'Кто в сети', chapter: 1, who: ['aA', 'aB', 'aD'], mode: 'one', open: 'manual', text: 'Не в сети — с пометкой; система выбирает тех, кто в сети.' },
+    // П51 (К6-г): особые задания (два — первая награда и следующая), «Благодарность» — первому
+    { id: 'tt11', title: 'Особое поручение 1', chapter: 1, who: ['aT', 'aA', 'aB'], mode: 'each', open: 'manual', opt: true, ideo: true, text: 'Прочитать вслух лозунг смены.' },
+    { id: 'tt12', title: 'Особое поручение 2', chapter: 1, who: ['aT', 'aA', 'aB'], mode: 'each', open: 'manual', opt: true, ideo: true, text: 'Записать лозунг смены.' },
   ],
   taskBoss: 'aT',
+  ideo: { first: [{ who: [], text: 'запасная батарея', actions: [] }], restText: 'устная похвала', rest: [],
+    thanks: { on: true, chapter: 1, title: 'БЛАГОДАРНОСТЬ ЗА СМЕНУ', text: Array.from({ length: 24 }, (_, i) => 'Строка ' + (i + 1) + ': экипаж ценит вашу работу.').join('\n\n') } },
   votes: [{ id: 'v1', name: 'Музыка', title: 'КАКУЮ МУЗЫКУ?', options: ['Альбом 1', 'Альбом 2'], seconds: 6, term: 'music' }],
   rules: [{ id: 'r1', name: 'Пробой', on: 'event', event: 'breach', actions: [{ type: 'notify', title: 'ПРОБОЙ', text: 'Пробой корпуса!', to: [] }] },
     // П49 (Т80-1 а, Т81-20 б): перекос влияния — тестировщику (назначающему)

@@ -21,7 +21,8 @@
      Прислал — как у всех. */
   function testerNet(r) {
     var view = r.views.reduce(function (a, b) { return (+b.level || 0) >= (+a.level || 0) ? b : a; });
-    function has(t) { return t.file && P.mediaUrl(t.file); }
+    var pre = SG.preFiles(P.game);
+    function has(t) { return t.file && !pre[t.file] && P.mediaUrl(t.file); }
     return { level: Math.max(1, Math.floor(+view.level || r.views.length)), view: view, tx: (r.tx || []).filter(has),
       jams: (r.jams || []).filter(function (j) { return (!j.view || j.view === view.name) && has(j); }), tester: true };
   }
@@ -30,7 +31,8 @@
     if (r && (!v || typeof v !== 'object' || !(+v.level >= 1)) && P.acc() && P.acc().tester) return testerNet(r);
     if (!r || !v || typeof v !== 'object' || !(+v.level >= 1)) return { level: 0, view: null, tx: [], jams: [] };
     var view = r.views.filter(function (x) { return x.name === v.view; })[0] || r.views[Math.min(r.views.length, Math.floor(+v.level)) - 1] || null;
-    function pick(list, ids) { ids = Array.isArray(ids) ? ids : []; return (list || []).filter(function (t) { return ids.indexOf(t.id) >= 0 && t.file && P.mediaUrl(t.file); }); }
+    var pre = SG.preFiles(P.game);   // П51 (06, 931): записи файлов, выданных до игры, в эфире не бывают — узнать их можно, только если владелец поделился
+    function pick(list, ids) { ids = Array.isArray(ids) ? ids : []; return (list || []).filter(function (t) { return ids.indexOf(t.id) >= 0 && t.file && !pre[t.file] && P.mediaUrl(t.file); }); }
     return { level: Math.floor(+v.level), view: view, tx: pick(r.tx, v.tx), jams: pick(r.jams, v.jams) };
   }
   P.radioLevel = function () { return net().level; };

@@ -5,7 +5,8 @@
    при добавлении; телефон, у которого звука нет (подключился позже, был без сети), просит его у мастера (voxneed) и
    получает voxfile на свой адрес dev:<телефон>. Звуки и список хранятся на каждом телефоне (IndexedDB «sg-vox»).
    Телефон, который услышал фразу активации, сразу играет звук и показывает сбой (на экране — обе фразы); фраза отмены
-   останавливает звук и сбой (звук кончился — сбой тоже). Фразы слушает тот же голос (Vosk в службе, P.voiceCode);
+   останавливает звук и сбой (звук кончился — сбой тоже). П51: фразы отмены нет — сбой всегда снимается сам после одного
+   воспроизведения (и когда звука нет, он не запустился или его прервали). Фразы слушает тот же голос (Vosk в службе, P.voiceCode);
    у персонажа без функции «Голос» на время команд микрофон слушает и в фоне (П50, Т82-8 в). П50 (Т82-7, Т82-13 а): звук —
    только у первого услышавшего (замок voxplay:<id>), пульт — «звук у N из M телефонов» (voxhave:<телефон>). Пульт: «СТОП НА ВСЕХ». */
 (function () {
@@ -189,18 +190,30 @@
     lay.querySelector('.vox-t').textContent = 'СБОЙ';
     lay.querySelector('.vox-n').textContent = x.name || '';
     lay.querySelector('.vox-on').textContent = 'Активация: «' + x.on + '»';
-    lay.querySelector('.vox-off').textContent = x.off ? 'Отмена: «' + x.off + '»' : '';
+    lay.querySelector('.vox-off').textContent = x.off ? 'Отмена: «' + x.off + '»' : 'Прекратится само';
     lay.querySelector('.vox-miss').hidden = !!urls[x.id];
     lay.classList.add('on');
     document.body.classList.add('vox-on');
     if (P.glitch) P.glitch();
     if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 300]);
-    cur = { id: x.id, audio: null, at: Date.now() };
+    cur = { id: x.id, audio: null, at: Date.now(), timer: 0 };
+    var me = cur;
+    /* П51: фразы отмены нет — один раз сыграло и сбой снят; звука нет или он не играет — через sec секунд */
+    function selfStop(sec) {
+      if (x.off) return;
+      clearTimeout(me.timer);
+      me.timer = setTimeout(function () { if (cur === me) stop(''); }, sec * 1000);
+    }
+    selfStop(4);
     if (urls[x.id]) {
       var a = new Audio(urls[x.id]);
       a.volume = 1;
       a.addEventListener('ended', function () { if (cur && cur.audio === a) stop(''); });
       cur.audio = a;
+      a.addEventListener('playing', function () { selfStop((isFinite(a.duration) && a.duration > 0 ? a.duration - a.currentTime : 300) + 1); });
+      a.addEventListener('durationchange', function () { if (!a.paused && isFinite(a.duration)) selfStop(a.duration - a.currentTime + 1); });
+      a.addEventListener('pause', function () { if (cur === me && !a.ended) selfStop(2); });   // прервали (другой звук, экран) — не висит
+      a.addEventListener('error', function () { selfStop(2); });
       if (P.audioTrack) P.audioTrack(a);
       var pr = a.play();
       if (pr && pr.catch) pr.catch(function () { /* нет разрешения на звук без нажатия — сбой остаётся */ });
@@ -211,6 +224,7 @@
     if (!cur || (id && cur.id !== id)) return;
     var was = cur;
     cur = null;
+    clearTimeout(was.timer);
     var lk = !quiet && Net.url && Net.up ? lockOf(was.id) : null;   // свой замок — снять (кончился звук, отмена, «Стоп на всех»)
     if (lk && lk.dev === myDev()) Net.set('voxplay:' + was.id, { on: false, dev: lk.dev, at: Net.now() });
     if (was.audio) { try { was.audio.pause(); was.audio.currentTime = 0; } catch (e) { /* уже */ } }
@@ -249,7 +263,7 @@
     box.appendChild(U.h('label', { class: 'field' }, 'Аудиофайл на телефоне', fi));
     box.appendChild(fn);
     field('Фраза активации', 'on', 'что сказать, чтобы включить');
-    field('Фраза отмены', 'off', 'что сказать, чтобы остановить');
+    field('Фраза отмены (необязательно)', 'off', 'пусто — сбой прекратится сам, когда звук сыграет один раз');
     box.appendChild(U.h('p', { class: 'hint', text: 'Фразы — обычными словами, по-русски. Команда уйдёт на все телефоны сети (и на те, что подключатся позже).' }));
     var btns = [{ label: 'СОХРАНИТЬ', keep: true, fn: function () {
       x.on = String(x.on || '').trim(); x.off = String(x.off || '').trim();

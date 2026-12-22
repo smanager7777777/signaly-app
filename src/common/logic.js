@@ -68,7 +68,11 @@
     dayAsk: 'Перед завершением проверьте, всё ли прочитано.',
     dayHold: 'УДЕРЖИВАЙТЕ КНОПКУ',
     dayWait: 'НЕ ЗАВЕРШИЛИ:',
-    dayDone: 'ДЕНЬ ЗАВЕРШЁН'
+    dayDone: 'ДЕНЬ ЗАВЕРШЁН',
+    // П51 (К6-г; 06, 537, 620, 927): награда за особое задание и «Благодарность»
+    ideoReward: 'ОСОБАЯ НАГРАДА',
+    thanksTitle: 'БЛАГОДАРНОСТЬ',
+    thanksBtn: 'ЗАКРЫТЬ'
   };
   /* Цвета интерфейса персонажей (П-50): палитра пакета. Из основного цвета выводятся фон, панели, приглушённый и выделение. */
   var DEFAULT_PALETTE = [
@@ -265,7 +269,8 @@
       b.title = b.title || '';
       b.section = folderKey(b.section);
       b.who = Array.isArray(b.who) ? b.who : [];
-      b.chapter = b.chapter || 1;
+      // П51 (Т72-24 а; 06, 931): глава 0 — выдано до игры: виден с начала, считается прочитанным, в эфир радио не попадает
+      b.chapter = b.chapter === 0 || b.chapter === '0' ? 0 : +b.chapter || 1;
       b.start = !!b.start;
       b.items = Array.isArray(b.items) ? b.items : [];
       b.share = !!b.share;
@@ -280,6 +285,10 @@
       b.readDelay = numOr(b.readDelay, 15, 0, 3600);   // П34 (06, 644): по умолчанию 15 с (было 60)
       b.readActions = Array.isArray(b.readActions) ? b.readActions : [];
       b.mOf = typeof b.mOf === 'string' ? b.mOf : '';
+      // П51 (Т83-16 а): openMin — «не позже», мин от начала главы: файл откроется сам (таймер центра; 0 — нет); opt —
+      // «необязательно»: не держит «конец дня»
+      b.openMin = Math.max(0, +b.openMin || 0);
+      b.opt = !!b.opt;
       // П45 (Т67-3 а, Т67-4 б): «объявление цикла» — в НОВОСТЯХ первым, видно только последнее; «редакция того же» — id прежней новости
       b.cycle = !!b.cycle;
       b.revOf = typeof b.revOf === 'string' ? b.revOf.trim() : '';
@@ -447,6 +456,7 @@
     g.tasks = (Array.isArray(g.tasks) ? g.tasks : []).filter(function (t) { return t && typeof t === 'object'; }).map(normTask);
     g.taskBoss = typeof g.taskBoss === 'string' ? g.taskBoss : '';
     g.influence = infCfg(g);
+    g.ideo = normIdeo(g.ideo);
     return g;
   }
 
@@ -517,7 +527,26 @@
     // П50 (К6-в; 06, 817 (3), 920; Т79-3 а): в конце главы невыполненное — self «само» (выполнено, с наградой: есть сюжетный
     // итог) или drop «снимается» (без награды: идеологические, мини-события, тайники, чужие каюты)
     t.endMode = t.endMode === 'drop' ? 'drop' : 'self';
+    // П51 (Т83-16 а): «необязательно» — не держит «конец дня», в конце главы закрывается по endMode
+    t.opt = !!t.opt;
+    // П51 (К6-г; 06, 537, 620, 927): особое (идеологическое) задание — награды по game.ideo
+    t.ideo = !!t.ideo;
     return t;
+  }
+  /* П51 (К6-г; 06, 537, 620, 927; Т83-23 б): награды особых (идеологических) заданий — tasks[].ideo.
+     game.ideo.first — [{id, who, text, actions}]: за первое выполненное персонажем (строка, где он отмечен; пустое «Кто» — все
+     остальные); restText / rest — за каждое следующее (пусто — ничего); thanks — «Благодарность», одна на игру: первому, кто
+     выполнил особое задание главы chapter: {on, chapter, title, text}. */
+  function normIdeo(x) {
+    x = x && typeof x === 'object' ? x : {};
+    var th = x.thanks && typeof x.thanks === 'object' ? x.thanks : {};
+    return {
+      first: (Array.isArray(x.first) ? x.first : []).filter(function (r) { return r && typeof r === 'object'; }).map(function (r) {
+        return { id: r.id || uid('if'), who: Array.isArray(r.who) ? r.who : [], text: String(r.text || ''), actions: Array.isArray(r.actions) ? r.actions : [] };
+      }),
+      restText: String(x.restText || ''), rest: Array.isArray(x.rest) ? x.rest : [],
+      thanks: { on: !!th.on, chapter: Math.max(1, parseInt(th.chapter, 10) || 1), title: String(th.title || ''), text: String(th.text || '') }
+    };
   }
   var TASK_END = [['self', 'само — выполнено, с наградой (есть сюжетный итог)'], ['drop', 'снимается — без награды (нет сюжетного итога)']];
   /* П47 (14, ошибка 24): задание из пакета без SG.normalize (Twine, «+ Добавить», проверки) — читать через копию с умолчаниями */
@@ -573,7 +602,7 @@
     if (isGone(d)) return '';
     if ((chapter || 1) !== t.chapter || !taskIsOpen(game, t, st, accId)) return '';
     var low = taskLowList(game, t, st, chapter);
-    if (t.mode === 'one') return !A.length ? (low && low.indexOf(accId) < 0 || taskRefused(st, t, accId) ? '' : 'wait') :
+    if (t.mode === 'one') return !A.length ? (low && low.indexOf(accId) < 0 || taskRefused(st, t, accId) || dayEnded(st, accId, chapter) ? '' : 'wait') :
       A.indexOf(accId) >= 0 ? (taskOffered(game, t, st, accId) ? 'offer' : 'now') : '';
     if (low && low.indexOf(accId) < 0) return '';
     return 'now';
@@ -613,6 +642,8 @@
       var n = cfg[t.infKind] != null ? cfg[t.infKind] : 1;
       (Array.isArray(v.accs) && v.accs.length ? v.accs : v.acc ? [v.acc] : []).forEach(function (id) { if (id in pts) pts[id] += n; });
     });
+    var th = st.thanks;   // П51 (Т72-33 а): «Благодарность» — в главе, за которую дана
+    if (th && th.acc in pts && ideoCfg(game).thanks.chapter === (chapter || 1)) pts[th.acc] += cfg.thanks;
     var side = accIds(game).filter(function (id) { return id !== boss; });
     var ord = side.slice().sort(function (a, b) { return pts[b] - pts[a] || side.indexOf(a) - side.indexOf(b); });
     var top = ord.filter(function (id) { return pts[id] > 0; }).slice(0, cfg.top);
@@ -621,6 +652,36 @@
     var tsum = top.reduce(function (s, id) { return s + pts[id]; }, 0);
     var share = total ? Math.round(tsum * 100 / total) : 0;
     return { pts: pts, top: top, bottom: bottom, total: total, share: share, skew: total >= cfg.min && share > cfg.share && bottom.length > 0 };
+  }
+  function ideoCfg(game) { return normIdeo(game && game.ideo); }
+  /* награда за первое особое задание этого персонажа: своя строка, иначе — общая (пустое «Кто») */
+  function ideoFirst(game, acc) {
+    var l = ideoCfg(game).first;
+    return l.filter(function (r) { return r.who.indexOf(acc) >= 0; })[0] || l.filter(function (r) { return !r.who.length; })[0] || null;
+  }
+  /* кому положена награда за выполненное особое задание: участники; каждому своё — владельцу ключа */
+  function ideoWho(game, t, st, key) {
+    t = tn(t);
+    if (t.mode === 'each') return [key.split('@')[1] || ''];
+    var v = st[key] || {}, l = taskParts(game, t, st);
+    return v.acc && l.indexOf(v.acc) < 0 ? l.concat([v.acc]) : l;
+  }
+  /* «Благодарность» (927; Т83-23 б): первый, кто сам выполнил особое задание главы N (заглушка, конец главы и авторежим — не в
+     счёт); null — ещё никто или выключено */
+  function thanksWinner(game, st) {
+    var th = ideoCfg(game).thanks, best = null;
+    if (!th.on) return null;
+    st = st || {};
+    (game.tasks || []).map(tn).forEach(function (t) {
+      if (!t.ideo || t.chapter !== th.chapter) return;
+      taskKeysOf(game, t, st, true).forEach(function (o) {
+        var v = st[o.key];
+        if (!isDone(v) || v.by === 'stub' || v.by === 'end' || v.by === 'auto') return;
+        var acc = v.acc || o.acc || taskAssignee(game, t, st);
+        if (acc && !taskAuto(st, acc) && (!best || (+v.at || 0) < best.at)) best = { acc: acc, task: t.id, title: t.title, at: +v.at || 0 };
+      });
+    });
+    return best;
   }
   /* П49 (Т80-1 а, Т81-21 б): «при перекосе — только нижним». Снимок taskskew:<id> = {on, low: [ids], at} — какие «нижние»
      были, когда задание открылось (пишет первый телефон в сети); пока снимка нет — по нынешнему влиянию главы задания.
@@ -660,14 +721,20 @@
      сразу, как назначены (пишет любой телефон в сети), в выборе кандидатов его нет. Заглушки: «не позже» открыло задание
      (taskopen late) — незакрытые задания из его «после» (и их «после») выполняются заглушкой (by stub, как обычное — 600, 921);
      в конце главы (мастер перешёл к следующей — Т79-4 а) невыполненное прошлой главы — «само» или «снимается» (endMode; 920).
-     «Конец дня» (748, 861): когда все открытые задания главы закрыты и нет ожидающих «не позже»; персонаж держит кнопку —
-     dayend:<персонаж> = {ch, at}; нажали все (кроме авторежима) — daydone:<глава> = true (правило «день завершён»). */
+     П51 (06, 930; Т83-4 а, Т83-7 в, Т83-8, Т83-16 а): условие одно. Персонаж свободен, когда закрыты ВСЕ его задания главы
+     (dayTasks: личные, «вместе» и «каждому», где он участник, общие — только назначенные ему; и те, что ещё не открылись) и
+     прочитаны ВСЕ его сюжетные файлы (dayFiles: и ещё не пришедшие файлы главы); «необязательно» (opt) не держит. Свободен idle
+     мин (не было в главе ничего — сразу) — idle:<персонаж>, окно «все дела сделаны» и строка «конец дня» вместе. Пока не нажал —
+     общие задания с выбором; нет ответа wait мин — отказ (пишет любой телефон в сети); нажал (dayend:<персонаж> = {ch, at}) —
+     общие ему не приходят. Отказались все — запрос назначающему заново, уже без выбора (taskasg.again); все кандидаты
+     завершили день — задание снимается (drop, by none). Нажали все (кроме авторежима) — daydone:<глава> = true. */
   function taskAuto(st, acc) { return !!((st || {})['auto:' + acc]); }
   function taskRefused(st, t, acc) { var v = (st || {})['taskasg:' + t.id]; return !!(v && Array.isArray(v.no) && v.no.indexOf(acc) >= 0); }
   function taskOffered(game, t, st, acc) {
     t = tn(t); st = st || {};
     if (t.mode !== 'one' || !taskShared(game, t)) return false;
     var v = st['taskasg:' + t.id], idle = st['idle:' + acc], ans = st['taskans:' + t.id + '@' + acc];
+    if (v && (v.again || (Array.isArray(v.yes) && v.yes.indexOf(acc) >= 0))) return false;   // П51: повторный запрос — без выбора; принял раньше
     if (!v || (v.by !== 'boss' && v.by !== 'auto') || !idle || idle.ch !== t.chapter || !(+v.at >= +idle.at)) return false;
     return !(ans && ans.ok && +ans.at >= +v.at);
   }
@@ -726,15 +793,83 @@
     });
     return out;
   }
-  /* конец дня можно: все открытые задания главы закрыты, «не позже» больше никого не ждёт */
-  function dayReady(game, st, chapter) {
+  /* ---------- П51 (06, 930; Т83-4 а, Т83-16 а, Т83-У7, У8, У25): что держит «конец дня» персонажа ---------- */
+  function dayEnded(st, acc, chapter) { var v = (st || {})['dayend:' + acc]; return !!(v && v.ch === (chapter || 1)); }
+  /* завязано ли задание на персонажа: личное (кандидатов не больше, чем назначить), «вместе», «каждому»; общее — назначенное ему */
+  function taskMine(game, t, st, acc) {
+    t = tn(t);
+    if (!acc || !allowed(t.who, acc)) return false;
+    var open = taskIsOpen(game, t, st, acc);
+    if (t.mode === 'one') {
+      if (taskCands(game, t).length <= t.picks || st['taskasg:' + t.id] || (t.low && open)) return taskAssignees(game, t, st).indexOf(acc) >= 0;
+      return false;
+    }
+    var low = t.low && (open || st['taskskew:' + t.id]) ? taskLowList(game, t, st, t.chapter) : null;
+    return !low || low.indexOf(acc) >= 0;
+  }
+  /* незакрытые задания главы, которые держат «конец дня» (и ещё не открывшиеся) */
+  function dayTasks(game, st, chapter, acc) {
     st = st || {};
-    var T = (game.tasks || []).map(tn).filter(function (t) { return t.chapter === (chapter || 1); });
-    return T.every(function (t) {
-      var open = taskIsOpen(game, t, st, '');
-      if (!open) return !(t.openMin > 0);
-      return taskKeysOf(game, t, st, true).every(function (o) { return isClosed(st[o.key]); });
+    return (game.tasks || []).map(tn).filter(function (t) {
+      return t.chapter === (chapter || 1) && !t.opt && !isClosed(st[taskKey(t.id, t.mode === 'each' ? acc : '')]) && taskMine(game, t, st, acc);
     });
+  }
+  /* сюжетный файл — чей и какой главы: «М» — по своей паре; искажённый — с главы, где читается */
+  function fileOwn(game, b, acc) { var p = mPair(game, b); return allowed((b.who || []).length ? b.who : (p && p.who) || [], acc); }
+  function fileChapter(game, b) {
+    var p = mPair(game, b), c = b.chapter === 0 ? 0 : +b.chapter || 1;
+    c = Math.max(c, +b.garble || 0);
+    return p ? Math.max(c, +p.chapter || 0, +p.garble || 0) : c;
+  }
+  /* непрочитанные сюжетные файлы, которые держат «конец дня»: уже открытые и ещё не пришедшие файлы этой главы */
+  function dayFiles(game, state, read) {
+    var ch = state.chapter || 1, vis = {};
+    visibleBlocks(game, state).forEach(function (b) { vis[b.id] = 1; });
+    return (game.blocks || []).filter(function (b) {
+      if (!b.story || b.opt || b.chapter === 0 || (read || {})[b.id]) return false;
+      return !!vis[b.id] || (fileOwn(game, b, state.account) && fileChapter(game, b) === ch);
+    });
+  }
+  /* было ли у персонажа в главе хоть что-то (нет — «конец дня» сразу, Т83-У7) */
+  function dayHas(game, st, chapter, acc) {
+    var ch = chapter || 1;
+    return (game.tasks || []).map(tn).some(function (t) { return t.chapter === ch && taskMine(game, t, st || {}, acc); }) ||
+      (game.blocks || []).some(function (b) { return b.story && b.chapter !== 0 && fileOwn(game, b, acc) && fileChapter(game, b) === ch; });
+  }
+  /* кандидаты, которым общее задание ещё можно дать (не завершили день; noRef — и не отказались) */
+  function taskAvail(game, t, st, chapter, noRef) {
+    t = tn(t);
+    var strict = taskLowList(game, t, st, chapter);
+    return taskCands(game, t).filter(function (id) {
+      return (!strict || strict.indexOf(id) >= 0) && !dayEnded(st, id, chapter) && !(noRef && taskRefused(st, t, id));
+    });
+  }
+  /* общее задание открыто, никому не назначено, а все кандидаты завершили день — снимается без награды (Т83-8 б) */
+  function taskNoneKeys(game, st, chapter) {
+    st = st || {};
+    var out = {};
+    (game.tasks || []).map(tn).forEach(function (t) {
+      if (t.chapter !== (chapter || 1) || !taskShared(game, t) || isClosed(st[taskKey(t.id)]) || taskAssignees(game, t, st).length || !taskIsOpen(game, t, st, '')) return;
+      if (!taskAvail(game, t, st, chapter).length) out[taskKey(t.id)] = { st: 'drop', acc: '', by: 'none' };
+    });
+    return out;
+  }
+  /* отказ acc от задания (сам или вышло время): новое значение taskasg — другой по выбору системы; все отказались — again без
+     исполнителя: запрос назначающему заново, без выбора (Т83-8 в) */
+  function taskRefuse(game, t, st, chapter, acc, now) {
+    t = tn(t);
+    var v = st['taskasg:' + t.id] || {}, no = (Array.isArray(v.no) ? v.no : []).filter(function (id) { return id !== acc; }).concat([acc]);
+    var rest = taskAssignees(game, t, st).filter(function (id) { return id !== acc; });
+    var yes = rest.filter(function (id) { return !taskOffered(game, t, st, id); });
+    var s2 = Object.assign({}, st);
+    s2['taskasg:' + t.id] = Object.assign({}, v, { no: no });
+    var pick = taskChoice(game, t, s2, chapter, false, now).filter(function (id) { return rest.indexOf(id) < 0; }).slice(0, Math.max(0, t.picks - rest.length));
+    var accs = rest.concat(pick);
+    if (!accs.length) return { at: now, by: 'auto', no: [], again: true };
+    var nv = { at: now, by: 'auto', no: no, acc: accs[0] };
+    if (accs.length > 1) nv.accs = accs;
+    if (yes.length) nv.yes = yes;
+    return nv;
   }
   /* кто ещё не нажал «конец дня» (авторежим — как нажал) */
   function dayWaiting(game, st, chapter) {
@@ -747,19 +882,17 @@
     st = st || {};
     return (game.tasks || []).map(tn).filter(function (t) {
       return t.chapter === (chapter || 1) && taskShared(game, t) && !isClosed(st[taskKey(t.id)]) && !taskAssignees(game, t, st).length &&
-        taskIsOpen(game, t, st, '') && taskCands(game, t).some(function (id) { return !taskRefused(st, t, id); });
+        taskIsOpen(game, t, st, '') && taskAvail(game, t, st, chapter, true).length > 0;
     });
   }
   /* П48 (348, 595; Т72-32 а): кандидаты для выбора — при перекосе только «нижние» (если их хватает); порядок: для окна
-     (forBoss) — сначала менее занятые, потом с меньшим влиянием; для системы — сначала с меньшим влиянием */
+     (forBoss) — сначала менее занятые, потом с меньшим влиянием; для системы — П51 (Т83-1 в; меняет Т72-32 а): без перекоса —
+     так же, при перекосе — сначала с меньшим влиянием. Завершившие день и отказавшиеся — не кандидаты */
   function taskChoice(game, t, st, chapter, forBoss, now) {
     t = tn(t);
-    var c = taskCands(game, t), inf = taskInfluence(game, st, chapter);
+    var c = taskAvail(game, t, st, chapter, true), inf = taskInfluence(game, st, chapter);
     if (inf.skew) { var low = c.filter(function (id) { return inf.bottom.indexOf(id) >= 0; }); if (low.length >= t.picks) c = low; }
-    var strict = taskLowList(game, t, st, chapter);   // П49: галочка «только нижним» — только они, даже если их меньше
-    if (strict) c = c.filter(function (id) { return strict.indexOf(id) >= 0; });
-    // П50 (634, 604): отказавшиеся — не кандидаты; авторежим — нет среди кандидатов (если есть кто-то ещё)
-    c = c.filter(function (id) { return !taskRefused(st, t, id); });
+    // П50 (604): авторежим — нет среди кандидатов (если есть кто-то ещё); галочка «только нижним» (П49) и отказавшиеся — в taskAvail
     var live = c.filter(function (id) { return !taskAuto(st, id); });
     if (live.length) c = live;
     var load = {}, on = {};
@@ -767,7 +900,7 @@
     var base = c.slice();
     // П49 (Т80-3 б): система выбирает сначала тех, кто в сети; окну назначающего — все (не в сети — с пометкой, в конце)
     return c.sort(function (a, b) {
-      var x = forBoss ? on[a] - on[b] || load[a] - load[b] || inf.pts[a] - inf.pts[b] : on[a] - on[b] || inf.pts[a] - inf.pts[b] || load[a] - load[b];
+      var x = forBoss || !inf.skew ? on[a] - on[b] || load[a] - load[b] || inf.pts[a] - inf.pts[b] : on[a] - on[b] || inf.pts[a] - inf.pts[b] || load[a] - load[b];
       return x || base.indexOf(a) - base.indexOf(b);
     });
   }
@@ -2139,6 +2272,11 @@
         emit: delayAll([{ t: 'set', key: 'taskopen:' + t.id, value: { at: '{{now}}', late: true } }], t.openMin * 60000) });
       if (t.doneEvent) list.push({ id: 'tkd-' + t.id, on: 'event', event: t.doneEvent, chapters: [t.chapter], emit: emit([{ type: 'task', task: t.id }]) });
     });
+    // П51 (Т83-16 а): сюжетный файл «не позже» — откроется сам у тех, кому виден (уже открыт — телефон ничего не покажет)
+    (game.blocks || []).forEach(function (b) {
+      if (b.story && b.openMin > 0 && b.chapter !== 0 && !b.start) list.push({ id: 'bkm-' + b.id, on: 'state', key: 'chapter', n: b.chapter || 1,
+        emit: delayAll(emit([{ type: 'open', blocks: [b.id], to: b.who || [] }]), b.openMin * 60000) });
+    });
     game.notices.forEach(function (n) {
       if (!n.chapter) return;
       list.push({ id: 'n-' + n.id, on: 'state', key: 'chapter', n: n.chapter,
@@ -2444,7 +2582,39 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    dayProblems(game, err, warn);
     return out;
+  }
+  /* П51 (06, 930, 931; Т83-14 б, Т83-16 а; К6-г): что может держать «конец дня» вечно; номера; эфир; особые задания */
+  function dayProblems(game, err, warn) {
+    var T = (game.tasks || []).map(tn), ideo = ideoCfg(game), nameOf = function (id) { var a = byId(game.accounts || [], id); return (a && a.name) || '?'; };
+    if (T.length) {
+      T.forEach(function (t) {
+        if (t.opt || t.openMin > 0 || taskShared(game, t) || (t.mode === 'one' && taskCands(game, t).length > t.picks)) return;
+        if (t.open || t.after.length) err('Задание «' + t.title + '»: личное и открывается не с начала главы, а «не позже» не задано — может не открыться и держать «конец дня». Поставьте «не позже» или «необязательно».');
+      });
+      (game.blocks || []).forEach(function (b) {
+        if (!b.story || b.opt || b.start || b.openMin > 0 || b.chapter === 0 || mPair(game, b)) return;
+        err('Файл «' + (b.title || '?') + '»: открывается не сразу, а «не позже» не задано — может не прийти и держать «конец дня». Поставьте «не позже» или «необязательно».');
+      });
+      (game.accounts || []).forEach(function (a) { if (!a.num) warn('Персонаж «' + (a.name || '?') + '» без номера: в строке «кого ждём» вместо номера будет «?».'); });
+    }
+    var pre = preFiles(game), rad = game.radio || {};
+    (rad.tx || []).concat(rad.jams || []).forEach(function (t) {
+      if (pre[t.file]) err('Радио: «' + (t.name || t.file) + '» — запись файла «' + pre[t.file] + '», выданного до игры: в эфир она не попадёт. Уберите её из передач.');
+    });
+    var its = T.filter(function (t) { return t.ideo; }), th = ideo.thanks;
+    if (its.length) {
+      var who = {};
+      its.forEach(function (t) { taskCands(game, t).forEach(function (id) { who[id] = 1; }); });
+      var no = Object.keys(who).filter(function (id) { return !ideoFirst(game, id); });
+      if (no.length) warn('Особые задания: нет награды за первое — ' + no.map(nameOf).join(', ') + '.');
+    }
+    if (th.on) {
+      if (th.chapter > (game.chapters || []).length) err('«Благодарность»: главы ' + th.chapter + ' нет.');
+      else if (!its.some(function (t) { return t.chapter === th.chapter; })) err('«Благодарность»: в главе ' + th.chapter + ' нет особых заданий — её никто не получит.');
+      if (!th.text.trim()) warn('«Благодарность»: нет текста.');
+    }
   }
   /* П47 (К6-а): задания — ссылки «после», круг, открытие без события, выполнение без способа */
   function taskProblems(game, err, warn) {
@@ -2642,6 +2812,19 @@
     return { views: views, tx: list(r.tx), jams: list(r.jams) };
   }
 
+  /* П51 (06, 931): записи сюжетных файлов, выданных до игры (глава 0; и их «М»), — в эфир радио не попадают */
+  function preFiles(game) {
+    var o = {};
+    ((game && game.blocks) || []).forEach(function (b) {
+      var p = mPair(game, b);
+      if (!b.story || !(b.chapter === 0 || (p && p.chapter === 0))) return;
+      if (b.audio) o[b.audio] = b.title || '?';
+      if (b.flash) o[b.flash] = b.title || '?';
+      (b.items || []).forEach(function (it) { if (it && it.file) o[it.file] = b.title || '?'; });
+    });
+    return o;
+  }
+
   function usedFiles(game) {
     var used = {};
     game.accounts.concat(game.blocks).forEach(function (o) {
@@ -2793,7 +2976,9 @@
     taskStatus: taskStatus, taskAssignee: taskAssignee, taskAssignees: taskAssignees, taskParts: taskParts, taskShared: taskShared,
     taskInfluence: taskInfluence, taskLowList: taskLowList, taskSkewKeys: taskSkewKeys, taskOnline: taskOnline, HERE_MS: HERE_MS, taskLoad: taskLoad, taskRequests: taskRequests, taskChoice: taskChoice, TASK_INF: TASK_INF,
     TASK_END: TASK_END, taskOffered: taskOffered, taskRefused: taskRefused, taskAuto: taskAuto, taskKeysOf: taskKeysOf, taskStubKeys: taskStubKeys,
-    taskEndKeys: taskEndKeys, taskAutoKeys: taskAutoKeys, dayReady: dayReady, dayWaiting: dayWaiting, isTaskClosed: isClosed, infCfg: infCfg, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
+    taskEndKeys: taskEndKeys, taskAutoKeys: taskAutoKeys, dayTasks: dayTasks, dayFiles: dayFiles, dayHas: dayHas, dayEnded: dayEnded, dayWaiting: dayWaiting,
+    taskMine: taskMine, taskAvail: taskAvail, taskNoneKeys: taskNoneKeys, taskRefuse: taskRefuse, normIdeo: normIdeo, ideoCfg: ideoCfg, ideoFirst: ideoFirst, ideoWho: ideoWho,
+    thanksWinner: thanksWinner, preFiles: preFiles, isTaskClosed: isClosed, infCfg: infCfg, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
     normCode: normCode,
     normBtn: normBtn,
     normBtnStep: normBtnStep,

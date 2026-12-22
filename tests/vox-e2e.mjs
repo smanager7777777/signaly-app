@@ -4,6 +4,7 @@
 // просит у мастера (voxneed) и получает на свой адрес; услышал фразу — звук и сбой с обеими фразами; фраза отмены —
 // стоп; звук кончился — сбой снят; без функции «Голос» слушает только «Новые голоса» (фразы кодов — нет); «Стоп на всех»;
 // «Удалить команду» — пропадает у всех. Распознавания в браузере нет — фраза подаётся P.voiceHeard (как проба голоса).
+// П51: фразы отмены нет — сбой снимается сам после одного воспроизведения (и когда звука на телефоне нет).
 // node tests/vox-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, python3)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -152,6 +153,17 @@ await heard(pD, 'выключи сирену');
 ok(await waitFor(async () => (await lay(pD)) === ''), 'П50: D — отмена');
 await pM.locator('#console-tabs button', { hasText: 'ИГРА' }).click();
 ok(await waitFor(async () => /звук у 3 из 3 телефонов/.test(await pM.locator('.vox-row').textContent())), 'П50: пульт — «звук у 3 из 3 телефонов»');
+
+// 8а. П51: фразы отмены нет — сбой сам после одного воспроизведения; звука нет — тоже не висит
+await pM.evaluate((c) => window.sgPlayer.net.set('vox', [Object.assign({}, c, { off: '' })]), cmd);
+ok(await waitFor(async () => (await pB.evaluate(() => (window.sgPlayer.P.voxList()[0] || {}).off)) === ''), 'П51: команда без фразы отмены');
+await heard(pB, 'включи сирену');
+ok(await waitFor(async () => /СБОЙ.*Прекратится само/s.test(await lay(pB))), 'П51: B — сбой, «Прекратится само»');
+ok(await waitFor(async () => (await lay(pB)) === '' && (await cst(pB, 'voxplay:' + cmd.id) || {}).on === false, 8000), 'П51: звук сыграл один раз — сбой снят, замок снят');
+await pD.evaluate((id) => window.sgPlayer.P.voxDrop(id), cmd.id);
+await heard(pD, 'включи сирену');
+ok(await waitFor(async () => /СБОЙ/.test(await lay(pD))), 'П51: D — сбой без звука');
+ok(await waitFor(async () => (await lay(pD)) === '', 8000), 'П51: D — звука нет, сбой всё равно снят сам');
 
 // 9. удалить команду — пропадает у всех
 await vcard.locator('.vox-row').click();

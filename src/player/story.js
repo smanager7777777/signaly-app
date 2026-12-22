@@ -33,24 +33,26 @@
   function m() { return P.mine(); }
   function st(k) { var x = m(); if (!x[k] || typeof x[k] !== 'object' || Array.isArray(x[k])) x[k] = {}; return x[k]; }
   function pend() { var x = m(); if (!Array.isArray(x.storyPend)) x.storyPend = []; return x.storyPend; }
-  function isRead(b) { return !!st('storyRead')[b.id]; }
+  function isRead(b) { return b.chapter === 0 || !!st('storyRead')[b.id]; }   // П51 (Т72-24 а): выданное до игры — прочитано
   function viewOn() { return $('view').classList.contains('on'); }
   function onTop() { var s = P.stack; return !!(s && s.length && s[s.length - 1].id === 'view'); }
 
   P.storyIsNew = function (b) { return b.story ? !isRead(b) : m().seen.indexOf(b.id) < 0; };
-  /* П50 (К6-в; 595, 861; Т82-10): непрочитанные сюжетные файлы — сколько (n), минут чтения осталось (min), сколько с действиями
-     после «прочтено» (dep: от них зависят события — «конец дня» ждёт их) */
+  /* П50 (595; Т82-10): непрочитанные сюжетные файлы — сколько (n), минут чтения осталось (min) */
   P.storyLeft = function () {
-    var o = { n: 0, min: 0, dep: 0 };
+    var o = { n: 0, min: 0 };
     if (!P.game || !P.acc() || !P.dataList) return o;
     P.dataList().forEach(function (b) {
       if (!b.story || isRead(b)) return;
       o.n++;
       o.min += left(b) / 60;
-      if ((b.readActions || []).length) o.dep++;
     });
     return o;
   };
+  /* П51 (06, 930; Т83-У7, У8): файлы, которые держат «конец дня», — все непрочитанные сюжетные (и ещё не пришедшие файлы главы);
+     действия после «прочтено», которые ещё не сработали (могут открыть новое), — тоже ждём */
+  P.dayFiles = function () { return P.game && P.acc() ? SG.dayFiles(P.game, P.flatState(), st('storyRead')) : []; };
+  P.storyPending = function () { return P.game && P.acc() ? pend().length : 0; };
   P.storyOpenNow = function () { return cur && cur.b.story && viewOn() ? cur.b : null; };
   function quietLeft(b) { return sec(S().quietMin, 10) * 60 - (st('storyQ')[b.id] || 0); }   // П33 (06, 592)
   P.storyQuiet = function () { var b = P.storyOpenNow(); return !!(b && P.acc() && !isRead(b) && !document.hidden && quietLeft(b) > 0); };
@@ -277,7 +279,7 @@
   function remind(now) {
     var s = S(), x = m(), at = st('storyAt'), rem = st('storyRem'), seen = x.seen, d1 = 0, d2 = 0, late = 0, ch = false;
     SG.visibleBlocks(P.game, P.flatState()).forEach(function (b) {
-      if (!b.story || seen.indexOf(b.id) >= 0) return;
+      if (!b.story || b.chapter === 0 || seen.indexOf(b.id) >= 0) return;
       if (!at[b.id]) { at[b.id] = now; ch = true; return; }
       var age = (now - at[b.id]) / 60000, r = rem[b.id] || 0;
       if (r >= 2) late++;   // П34: второе уже было — ждёт повтора окна
@@ -356,13 +358,13 @@
     var rd = st('storyRead'), lim = (now || Date.now()) - revMin();
     return SG.visibleBlocks(P.game, P.flatState()).filter(function (b) {
       var pub = b.pub || '';
-      return b.story && pub !== 'no' && rd[b.id] && (rd[b.id] <= lim || pub === 'now');
+      return b.story && pub !== 'no' && (b.chapter === 0 || (rd[b.id] && (rd[b.id] <= lim || pub === 'now')));   // П51: выданным до игры — можно поделиться сразу
     })
-      .sort(function (a, b) { return rd[b.id] - rd[a.id]; });
+      .sort(function (a, b) { return (rd[b.id] || 0) - (rd[a.id] || 0); });
   };
   function revealHint(now) {
     var x = m();
-    if (x.revealHinted || !P.revealList(now).some(function (b) { return !revOn(b.id); })) return false;   // П46: «ОпубСраз» уже на терминале
+    if (x.revealHinted || !P.revealList(now).some(function (b) { return b.chapter !== 0 && !revOn(b.id); })) return false;   // П46: «ОпубСраз» уже на терминале
     x.revealHinted = now;
     var s = S();
     if (String(s.revealHint || '').trim()) P.later(function () { P.notice(s.revealTitle || '', s.revealHint, { buttons: [{ label: 'РАСКРЫТИЕ', fn: P.revealOpen }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] }); });
