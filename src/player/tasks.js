@@ -590,18 +590,22 @@
       }, 1500);
       return;
     }
+    if (v.acc === me() && v.closed && m().thanksImg) { delete m().thanksImg; P.saveSoon(); }   // дошло до центра — на телефоне снимок не хранится
     if (v.acc !== me() || v.closed) return;
     if (m().thanksRead === v.at) { thanksSend(v); return; }   // прочитал без сети — отдать
     if (document.querySelector('#dlg.on.thanks-win')) return;
     show(function () { if (m().thanksRead !== v.at && !document.querySelector('#dlg.on.thanks-win')) P.thanksOpen(); });
   }
   setInterval(function () { var v = (Net.state || {}).thanks; if (v && v.acc === me() && !v.closed && !P.stack.length) thanksTick(); }, 3000);
+  P.thanksSync = thanksTick;   // проверки
+  // Сверка-1: пока центр не ответил, повторный вызов (таймер, состояние) уходил без снимка и стирал отметку shot — терминал его не показывал
+  var thSent = 0, thSentAt = 0;
   function thanksSend(v) {
+    if (thSent === v.at && Date.now() - thSentAt < 8000) return;
+    thSent = v.at; thSentAt = Date.now();
     var img = m().thanksImg || '';
     if (img) Net.set('thanksimg', img);
     Net.set('thanks', Object.assign({}, v, { shot: !!img, closed: Net.now() }));
-    delete m().thanksImg;
-    P.save();
   }
   /* снимок фронтальной камерой: data:image/jpeg (до 640 пикс.), нет камеры или права — '' */
   P.frontShot = function () {

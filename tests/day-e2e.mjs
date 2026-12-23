@@ -320,9 +320,16 @@ await sleep(1500);
 ok((await thBtn()) === true && !(await pA.evaluate(() => window.sgPlayer.P.mine().thanksImg)), 'A: пролистал до половины — снимка нет');
 await pA.evaluate(() => { const t = document.querySelector('.thanks-text'); t.scrollTop = t.scrollHeight; });
 ok(await waitFor(async () => (await thBtn()) === false && /^data:image\/jpeg/.test(await pA.evaluate(() => window.sgPlayer.P.mine().thanksImg || '')), 8000), 'A: 3/4 — снимок фронтальной камерой, закрыть можно');
-await clickBtn(pA, 'ЗАКРЫТЬ');
+// Сверка-1: пока центр не ответил, состояние меняется — второй раз «Благодарность» уходить не должна (уходила без снимка)
+await pA.evaluate(() => {
+  const N = window.SGNet, set = N.set; window.__thSets = 0;
+  N.set = (k, v) => { if (k !== 'thanks') { set(k, v); return; } window.__thSets++; setTimeout(() => set(k, v), 1200); };   // ответ центра — с опозданием
+  [...document.querySelectorAll('#dlg .dlg-btns .btn')].find((x) => /ЗАКРЫТЬ/.test(x.textContent)).click();
+  return new Promise((r) => setTimeout(() => { window.sgPlayer.P.thanksSync(); window.sgPlayer.P.thanksSync(); N.set = set; r(); }, 400));
+});
+ok(await pA.evaluate(() => window.__thSets) === 1, 'A: «Благодарность» ушла один раз');
 ok(await waitFor(async () => { const v = await cst('thanks'), i = await cst('thanksimg'); return v && v.closed > 0 && v.shot === true && /^data:image\/jpeg/.test(i || ''); }), 'центр: thanks.closed и thanksimg — терминалу');
-ok(!(await pA.evaluate(() => window.sgPlayer.P.mine().thanksImg)), 'A: снимка на телефоне не осталось');
+ok(await waitFor(() => pA.evaluate(() => !window.sgPlayer.P.mine().thanksImg)), 'A: снимка на телефоне не осталось');
 await closeDlg(pA); await enter(pA, 'I2DONE');
 ok(await waitFor(async () => { await closeDlg(pA); return (await titles(pA)).includes('СЛЕДУЮЩЕЕ'); }), 'A: за второе — общая награда');
 ok((await titles(pA)).filter((x) => x === 'ПЕРВОЕ A').length === 1, 'A: за первое — один раз');
