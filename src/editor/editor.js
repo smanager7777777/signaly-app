@@ -1462,7 +1462,7 @@
             h('div', { class: 'grid2' }, fld('Название (полоса и окно)', d, 'name', { after: drawList }), fld('Персонаж', d, 'acc', { options: [['', '— не выбран —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), after: drawList })),
             h('div', { class: 'f' }, h('label', { text: 'Чем снимается' }), h('div', { class: 'inline' }, (g.res || []).map(function (r) {
               var c = h('input', { type: 'checkbox', checked: d.res.indexOf(r.id) >= 0 });
-              c.addEventListener('change', function () { d.res = d.res.filter(function (x) { return x !== r.id; }); if (c.checked) d.res.push(r.id); changed(); });
+              c.addEventListener('input', function () { d.res = d.res.filter(function (x) { return x !== r.id; }); if (c.checked) d.res.push(r.id); changed(); });
               return h('label', { class: 'check' }, c, r.name);
             }))),
             check('Любым веществом', d, 'any'), check('Высказаться другому (скан бейджа и фраза с экрана)', d, 'say', render),
