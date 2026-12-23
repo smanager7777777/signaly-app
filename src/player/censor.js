@@ -93,8 +93,8 @@
   setInterval(tick, 500);
 
   /* ---------- услышанное ---------- */
-  P.hearOn = function () { return !!(P.game && P.acc() && (cur || P.censorOn() || (P.perfHear && P.perfHear()))); };
-  P.hearFree = function () { return !!(P.game.censor && P.game.censor.free) || !!(cur && cur.words.length > 14); };
+  P.hearOn = function () { return !!(P.game && P.acc() && (cur || (P.lineOn && P.lineOn()) || P.censorOn() || (P.perfHear && P.perfHear()))); };
+  P.hearFree = function () { return !!(P.lineOn && P.lineOn()) || !!(P.game.censor && P.game.censor.free) || !!(cur && cur.words.length > 14); };
   P.hearWords = function () {
     var out = {};
     if (P.censorOn()) SG.censorWords(P.game.censor).forEach(function (x) { out[x] = 1; });
@@ -104,6 +104,7 @@
   };
   P.heardAll = function (text) {
     if (!P.game || !P.acc()) return;
+    if (P.lineHeard && P.lineHeard(text)) return;   // П63
     if (P.perfHeard && P.perfHeard(text)) return;
     if (cur) { heard(text, false); return; }
     if (!P.censorOn()) return;

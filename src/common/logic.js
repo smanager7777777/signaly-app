@@ -94,6 +94,12 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П63 (К11)
+    lineAsk: 'ГОВОРИТЕ',
+    lineOk: 'ВАС СЛЫШАТ',
+    lineNo: 'ПОПРОБУЙТЕ ПОЗЖЕ',
+    lineDeny: 'ЛИНИЯ НЕДОСТУПНА',
+    airNew: 'НОВОЕ В ЭФИРЕ',
     // П61, П62 (К10)
     tempNew: 'В инвентаре что-то новое.',
     spyDeny: 'ДОСТУП ЗАПРЕЩЁН',
@@ -376,6 +382,7 @@
       b.revOf = typeof b.revOf === 'string' ? b.revOf.trim() : '';
       // П46 (06, 833; контракт twine2/05, 26): отметка публикации — '' «ОпубМож» (по умолчанию), 'now' «ОпубСраз»
       // (после «Прочтено» владельца телефон публикует сам), 'no' — снята (в списке «РАСКРЫТИЯ» нет); у «М» — всегда ''
+      b.air = !!b.air;   // П63 (432): запись файла может попасть на радио других персонажей
       b.pub = (b.pub === 'now' || b.pub === 'no') && !b.mOf ? b.pub : '';
     });
     g.story = Object.assign(clone(DEFAULT_STORY), g.story && typeof g.story === 'object' ? g.story : {});
@@ -518,6 +525,8 @@
     });
     normSpy(g);
     g.temp = normTemp(g.temp);   // П61 (К10)
+    g.line = normLine(g.line);   // П63 (К11)
+    g.air = normAir(g.air);
     normSpyKinds(g);
     // П26 (Т37-6 А): порог движения «в руках» (м/с²; дрожание между замерами датчика)
     g.handsThr = +g.handsThr > 0 ? Math.min(2, +g.handsThr) : 0.08;
@@ -2023,6 +2032,40 @@
     if (!HACK_RESULT.some(function (m) { return m[0] === x.result; })) x.result = 'blockbeep';
     x.blockMin = n(x.blockMin, 1, 0, 120); x.beepN = Math.round(n(x.beepN, 3, 0, 20));
   }
+  /* П63 (К11; 06, 879, 896, 914): горячая линия — src/player/line.js */
+  function normLine(l) {
+    l = l && typeof l === 'object' ? l : {};
+    l.on = !!l.on; l.ch = Math.max(1, parseInt(l.ch, 10) || 2); l.secs = Math.max(5, +l.secs || 60);
+    ['code', 'title', 'ask', 'triggers', 'okText', 'noText', 'denyText'].forEach(function (k) { l[k] = String(l[k] || ''); });
+    l.useCensor = l.useCensor !== false; l.denyWho = Array.isArray(l.denyWho) ? l.denyWho : []; l.okActions = Array.isArray(l.okActions) ? l.okActions : [];
+    return l;
+  }
+  function resolveOwn(game, code) { var c = norm(code); return (game.codes || []).some(function (x) { return norm(x.code) === c; }); }
+  function lineHit(game, text) {
+    return String(text || '').split('\n').concat([String(text || '').replace(/\n/g, ' ')]).some(function (t) {
+      var w = voiceNorm(t).split(' ');
+      return rowsOf(game.line.triggers).some(function (r) { return seqAt(w, voiceNorm(r).split(' ').filter(Boolean), 0) >= 0; }) || (game.line.useCensor && !!censorFind(game.censor, t));
+    });
+  }
+  /* П63 (06, 432, 680, 829 (4), 880): чужие записи на радио телефона — game.air: {on, ch — с какой главы, n — сколько на шкале, sec — сколько
+     слушать, чтобы запись считалась начатой}. Файл — сюжетный, с записью и отметкой air; владелец прочитал (центр: air:<персонаж> = [id]);
+     фильтр снят и у него, и у меня; не на терминале (reveal:, pub 'now'); моего такого файла нет. */
+  function normAir(a) { a = a && typeof a === 'object' ? a : {}; a.on = !!a.on; a.ch = Math.max(1, parseInt(a.ch, 10) || 2); a.n = Math.max(1, parseInt(a.n, 10) || 3); a.sec = Math.max(1, +a.sec || 15); return a; }
+  function airFree(game, st, acc) { var v = st['censor:' + acc], all = st['censor:all']; return !(game.censor && game.censor.on) || !!(all && all.off) || !!(v && v.off); }
+  function airPool(game, st, acc, chapter, mine) {
+    var out = [], pre = preFiles(game), shown = {};
+    if (!game.air.on || (chapter || 1) < game.air.ch || !airFree(game, st, acc)) return out;
+    Object.keys(st).forEach(function (k) { if (/^reveal:/.test(k) && st[k]) shown[k.split(':').slice(2).join(':')] = 1; });
+    game.accounts.forEach(function (a) {
+      var l = st['air:' + a.id];
+      if (a.id === acc || !Array.isArray(l) || !airFree(game, st, a.id)) return;
+      l.forEach(function (id) {
+        var b = byId(game.blocks, id);
+        if (b && b.air && b.audio && !pre[b.audio] && b.pub !== 'now' && !shown[id] && (mine || []).indexOf(id) < 0 && !out.some(function (x) { return x.id === id; })) out.push({ id: id, file: b.audio });
+      });
+    });
+    return out;
+  }
   /* П61 (К10; 06, 403, 513, 894): временный инструмент — game.temp: {on, name, ch, who ([] — все, у кого нет своих программ), kindMin,
      real — сколько персонажей на шкале, noise — сколько ложных каналов, except: {персонаж: [кого не ловит]}, noticeMin, noticeText} */
   var TEMP_KINDS = ['hack', 'text', 'av'];
@@ -3133,6 +3176,12 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П63 (К11): горячая линия
+    if (game.line && game.line.on) {
+      if (!game.line.code) err('Горячая линия: нет номера.');
+      else if (resolveOwn(game, game.line.code)) err('Горячая линия: номер совпадает с другим кодом.');
+      if (!rowsOf(game.line.triggers).length && !(game.line.useCensor && game.censor.on)) err('Горячая линия: нет ни одного повода — дозвониться нельзя.');
+    }
     // П60 (К8): фильтр и особые задания
     var cz = game.censor;
     if (cz && cz.on) {
@@ -3637,7 +3686,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

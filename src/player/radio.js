@@ -33,8 +33,32 @@
     var view = r.views.filter(function (x) { return x.name === v.view; })[0] || r.views[Math.min(r.views.length, Math.floor(+v.level)) - 1] || null;
     var pre = SG.preFiles(P.game);   // П51 (06, 931): записи файлов, выданных до игры, в эфире не бывают — узнать их можно, только если владелец поделился
     function pick(list, ids) { ids = Array.isArray(ids) ? ids : []; return (list || []).filter(function (t) { return ids.indexOf(t.id) >= 0 && t.file && !pre[t.file] && P.mediaUrl(t.file); }); }
-    return { level: Math.floor(+v.level), view: view, tx: pick(r.tx, v.tx), jams: pick(r.jams, v.jams) };
+    return { level: Math.floor(+v.level), air: airList(), view: view, tx: pick(r.tx, v.tx), jams: pick(r.jams, v.jams) };
   }
+  /* ---------- П63 (06, 432, 680, 829 (4), 880): чужие записи — только на телефоне ----------
+     Дошёл до конца, прослушав больше air.sec секунд, — больше не попадётся; выпавшие в прошлый раз — после остальных. */
+  function airMine() { var m = P.mine(); return (m.received || []).concat(m.unlocked || []); }
+  function heardMap() { var m = P.mine(); if (!m.airHeard || typeof m.airHeard !== 'object') m.airHeard = {}; return m.airHeard; }
+  function airList() {
+    if (!P.game.air || !P.game.air.on || !P.acc()) return [];
+    var h = heardMap(), own = (P.dataList ? P.dataList() : []).map(function (b) { return b.id; }).concat(airMine());
+    return SG.airPool(P.game, Net.state || {}, P.state.account, P.state.chapter || 1, own).filter(function (x) { return !h[x.id] && P.mediaUrl(x.file); });
+  }
+  function airPick(l) {
+    var m = P.mine(), was = Array.isArray(m.airLast) ? m.airLast : [], fresh = l.filter(function (x) { return was.indexOf(x.id) < 0; }), old = l.filter(function (x) { return was.indexOf(x.id) >= 0; }), out = [];
+    function take(a) { return a.splice(Math.floor(Math.random() * a.length), 1)[0]; }
+    while (out.length < P.game.air.n && (fresh.length || old.length)) out.push(take(fresh.length ? fresh : old));
+    m.airLast = out.map(function (x) { return x.id; });
+    m.airSeen = l.map(function (x) { return x.id; });
+    return out.map(function (x) { return { id: 'air:' + x.id, bid: x.id, file: x.file, gain: 100, width: 1 }; });
+  }
+  P.airNew = function () { if (!P.game || !P.acc() || !net().level) return false; var s = P.mine().airSeen || []; return airList().some(function (x) { return s.indexOf(x.id) < 0; }); };
+  /* центру — какие мои прочитанные файлы могут попасть в чужой эфир */
+  setInterval(function () {
+    if (!P.game || !P.game.air || !P.game.air.on || !P.acc() || P.preview || !Net.url || !Net.up) return;
+    var r = P.mine().storyRead || {}, l = P.game.blocks.filter(function (b) { return b.air && b.audio && r[b.id]; }).map(function (b) { return b.id; }), k = 'air:' + P.state.account, v = (Net.state || {})[k];
+    if (l.length && JSON.stringify(v) !== JSON.stringify(l)) Net.set(k, l);
+  }, 3000);
   P.radioLevel = function () { return net().level; };
 
   /* ---------- строка «РАДИО» — первой в ИНВ (П44, 06, 830: из СВЗ перенесена в инвентарь; меняет Т44-2 в и 829 (1)) ----------
@@ -51,7 +75,9 @@
       : '<span class="lm rdo-static" aria-label="НЕТ СИГНАЛА"></span>';   // Т64-4 а: в виде «иконки» — серая плашка с помехами
     el.innerHTML = classic ? '<span class="ic">⌁</span><span class="t"><span class="cn">РАДИО</span>' + sub + '</span>'
       : '<span class="mi">' + iconSvg(ICON) + '</span><span class="ml">РАДИО</span>' + sub;
-    if (lv) el.querySelector('.lm').textContent = pendingText(n) || 'ЭФИР';
+    var nw = lv && P.airNew();
+    if (nw) el.classList.add('has-new');
+    if (lv) el.querySelector('.lm').textContent = nw ? (P.game.texts.airNew || 'НОВОЕ В ЭФИРЕ') : pendingText(n) || 'ЭФИР';
     el.addEventListener('click', function () { if (!(P.invCfg && P.invCfg())) P.radioTap(); });   // П46: в «Настройке» — галочка
     return el;
   };
@@ -91,6 +117,7 @@
   function layout(n) {
     rd.taken = [];
     rd.pts = n.tx.map(function (t) { return point('tx', t); });
+    airPick(n.air || []).forEach(function (t) { rd.pts.push(point('air', t)); });   // П63
     var v = n.view || {}, lo = Math.max(0, Math.min(+v.jamsMin || 0, +v.jamsMax || 0)), hi = Math.max(+v.jamsMin || 0, +v.jamsMax || 0);
     var want = lo + Math.floor(Math.random() * (hi - lo + 1));
     var fresh = n.jams.filter(function (j) { return lastJams.indexOf(j.id) < 0; }), old = n.jams.filter(function (j) { return lastJams.indexOf(j.id) >= 0; });
@@ -159,8 +186,13 @@
       var k = near(p, f), v = !rd.on ? 0 : exact ? (p === exact ? 1 : 0) : p === top ? k : k * (1 - best);
       v = Math.max(0, Math.min(1, p.base * v));
       rd.vols[p.id] = Math.round(v * 1000) / 1000;
-      if (v > 0) voice(p, p.t.file);
+      if (v > 0 && !p.gone) voice(p, p.t.file);
       if (p.g) p.g.gain.value = v;
+      if (p.kind === 'air' && !p.done && p.a) {   // П63 (680): задержался — в конце больше не повторится
+        p.t0 = v > 0.2 ? (p.t0 || 0) + 0.1 : p.t0 || 0;
+        if (p.t0 > (window.SG_AIR_SEC || P.game.air.sec)) { p.done = true; p.a.loop = false; }
+      }
+      if (p.done && p.a && p.a.ended) { heardMap()[p.t.bid] = 1; P.saveSoon(); mute(p); p.gone = true; }
     });
     var view = rd.view || {}, nv = !rd.on || exact || !view.noise ? 0 : Math.max(0, Math.min(1, (+view.noiseVolume || 0) / 100 * noiseAt(view, f) * (1 - best)));
     rd.noiseVol = Math.round(nv * 1000) / 1000;

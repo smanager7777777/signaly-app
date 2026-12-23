@@ -959,6 +959,7 @@
   function enter(raw, source, app) {
     if (!game) return;
     app = app || '';
+    if (!app && acc() && P.lineCode && P.lineCode(raw)) return true;   // П63: номер горячей линии
     var r = SG.resolveCode(game, flatState(), raw, app);
     var T = game.texts;
     var ap = SG.toolOf(game, app);
