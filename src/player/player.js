@@ -338,27 +338,31 @@
     var el = document.createElement('button');
     el.className = 'item' + (b.story ? ' story' : '') + (SG.mPair(game, b) ? ' mfile' : '');   // П37: «М» — другим оттенком (Т54-22 а)
     el.dataset.id = b.id;
-    // П32 (06, 172; П31): сюжетный файл до «Прочтено» — точка «новое» цвета персонажа
+    // П32 (06, 172; П31): сюжетный файл до «Прочтено» — точка «новое» цвета персонажа; П70 (860): свой сюжетный — мигает, остальное — просто точка
     el.innerHTML = '<span class="ic">' + blockIcon(b) + '</span><span class="t">' + SG.esc(b.title || '—') + '</span>' +
-      (isNew ? (b.story ? '<span class="dot"></span>' : '<span class="new">НОВОЕ</span>') : '');
+      (isNew ? (b.story ? '<span class="dot"></span>' : newMark('')) : '');
     if (isNew && b.story && P.curHex) el.style.setProperty('--dot', P.curHex());
     el.addEventListener('click', function () { openBlock(b); });
     return el;
   }
+
+  function newMark(n) { return SG.docSecs(game) ? '<span class="dot still"></span>' : '<span class="new">НОВОЕ' + n + '</span>'; }
 
   /* Список «Файлы» (что видно персонажу): блоки, открытые события (П20), просмотренные вспышки (П32). */
   function dataList() {
     var list = SG.visibleBlocks(game, flatState()).filter(function (b) { return !b.hidden; });   // П17: скрытые — только кодом
     if (P.evBlocks) list = list.concat(P.evBlocks());
     if (P.storyVideos) list = list.concat(P.storyVideos());
+    if (acc() && SG.docSecs(game)) list = list.concat(SG.sharedBlocks(game, flatState(), Net.state, list).map(function (b) { b.items = b.items || []; return b; }));   // П70 (860): раскрытые другими
     return list;
   }
   P.dataList = function () { return game && acc() ? dataList() : []; };   // П50: непрочитанное для занятости и «конца дня»
-  function isNewB(b) { return P.storyIsNew ? P.storyIsNew(b) : mine().seen.indexOf(b.id) < 0; }
+  function isNewB(b) { if (b.shared && b.event) return false; return P.storyIsNew ? P.storyIsNew(b) : mine().seen.indexOf(b.id) < 0; }
   /* П44 (К3-г (4); Т44-2 в): разделы ДОК НОВОСТИ, АГИТАЦИЯ, ВИДЕО — папки верхнего уровня (SG.docSecOf); раздел виден,
      когда в нём что-то есть; в ФАЙЛАХ этих папок нет. Внутри — подпапки (своя строка пути в разделе). */
-  var DOCSECS = ['news', 'agit', 'video'];
-  var secFolder = { news: [], agit: [], video: [] };
+  var DOCSECS = SG.DOC_ORDER.map(function (n) { return SG.DOC_TABS[n - 1]; });   // П70: все десять разделов терминала, в его порядке
+  var secFolder = {};
+  DOCSECS.forEach(function (t) { secFolder[t] = []; });
   /* П45 (Т67-4 б): видна только последняя редакция — блок или событие, на которое ссылается чужое revOf («редакция того же»), скрыто;
      Т67-3 а: «объявление цикла» (cycle) — в НОВОСТЯХ только последнее пришедшее (время события или первого появления блока — docAt). */
   function arrived(b) { return +b.at || +((acc() ? mine().docAt : null) || {})[b.id] || 0; }
@@ -372,7 +376,7 @@
       var last = cyc.reduce(function (a, b) { return arrived(b) >= arrived(a) ? b : a; });
       all = all.filter(function (b) { return !b.cycle || b === last; });
     }
-    return all;
+    return SG.docSecs(game) ? SG.docSort(all, arrived) : all;   // П70: по дате в мире игры
   }
   function docSecSync(list) {
     var changed = false;
@@ -409,7 +413,9 @@
       });
       return out;
     }
+    if (SG.docSecs(game)) { f.length = 0; level = function () { return all.map(function (b) { return { block: b }; }); }; }   // П70: как на терминале — без подпапок
     while (f.length && !level(f).length) f.pop();
+    if (t === 'agit' && SG.docSecs(game) && posters(all).length > 1) box.appendChild(postersBtn(all));
     if (cy && !f.length) { var ce = itemButton(cy, isNewB(cy)); ce.classList.add('cycle'); box.appendChild(ce); }
     if (f.length) {
       var crumbs = document.createElement('div');
@@ -432,11 +438,33 @@
       var el = document.createElement('button');
       el.className = 'item folder';
       el.innerHTML = '<span class="ic">▸</span><span class="t">' + SG.esc(x.folder) + '</span>' +
-        '<span class="cnt">' + x.blocks.length + '</span>' + (fresh ? '<span class="new">НОВОЕ ' + fresh + '</span>' : '');
+        '<span class="cnt">' + x.blocks.length + '</span>' + (fresh ? (x.blocks.some(function (q) { return q.story && isNewB(q); }) && SG.docSecs(game) ? '<span class="dot"></span>' : newMark(' ' + fresh)) : '');
       el.addEventListener('click', function () { P.sound('key'); secFolder[t] = x.path; renderDocSec(t); box.scrollTop = 0; });
       box.appendChild(el);
     });
   }
+  /* П70 (860): «Все плакаты» — первой в «Плакатах»: только картинки, один плакат на экране, листать вбок */
+  function posters(list) {
+    var out = [];
+    list.forEach(function (b) { (b.items || []).forEach(function (it) { if (it.type === 'image' && urls[it.file]) out.push(it.file); }); });
+    return out;
+  }
+  function postersBtn(list) {
+    var el = document.createElement('button');
+    el.className = 'item posters-all';
+    el.innerHTML = '<span class="ic">▤</span><span class="t"></span>';
+    el.querySelector('.t').textContent = game.texts.postersAll || SG.DEFAULT_TEXTS.postersAll;
+    el.addEventListener('click', function () {
+      P.sound('key');
+      var box = $('posters-run');
+      box.innerHTML = '';
+      posters(list).forEach(function (f) { var d = document.createElement('div'), i = document.createElement('img'); i.src = urls[f]; i.alt = ''; d.appendChild(i); box.appendChild(d); });
+      pushLayer('posters');
+      box.scrollLeft = 0;
+    });
+    return el;
+  }
+  $('posters-back').addEventListener('click', function () { closeTop(); });
   P.docSecStat = function () {
     var l = dataList(), o = {};
     DOCSECS.forEach(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); o[t] = { shown: !!b && !b.hidden, ids: secList(t, l).map(function (x) { return x.id; }) }; });
@@ -449,6 +477,12 @@
     renderFiles();
     if ($('tab-tasks').classList.contains('on')) renderTasks();
     alertSync();
+  }
+  /* П44: блоки разделов ДОК — не в ФАЙЛАХ; П70 (860): ЛИЧНОЕ — копия своих сюжетных файлов и всё, что не попало в разделы */
+  function mineList(list) {
+    var on = SG.docSecs(game);
+    list = list.filter(function (b) { return on && b.story ? !b.shared : !SG.docSecOf(game, b); });
+    return on ? SG.docSort(list.filter(function (b) { return b.story; }), arrived).concat(list.filter(function (b) { return !b.story; })) : list;
   }
   function renderFiles() {
     var box = $('tab-data');
@@ -464,7 +498,7 @@
     // П17 (Т8-5 А): скрытые блоки в списке не видны — их показывает только код
     var list = dataList();   // П20: события — папка «События» (или своя); П32: просмотренные вспышки — каталог видео
     docSecSync(list);
-    list = list.filter(function (b) { return !SG.docSecOf(game, b); });   // П44: НОВОСТИ, АГИТАЦИЯ, ВИДЕО — своими разделами ДОК
+    list = mineList(list);
     var isNew = isNewB;
     // папка, в которой стоит игрок; если её больше нет (блоки закрыли) — поднимаемся выше
     while (folder.length && !SG.folderLevel(list, folder).length) folder.pop();
@@ -504,7 +538,7 @@
       var el = document.createElement('button');
       el.className = 'item folder';
       el.innerHTML = '<span class="ic">▸</span><span class="t">' + SG.esc(x.folder) + '</span>' +
-        '<span class="cnt">' + x.blocks.length + '</span>' + (fresh ? '<span class="new">НОВОЕ ' + fresh + '</span>' : '');
+        '<span class="cnt">' + x.blocks.length + '</span>' + (fresh ? (x.blocks.some(function (q) { return q.story && isNewB(q); }) && SG.docSecs(game) ? '<span class="dot"></span>' : newMark(' ' + fresh)) : '');
       el.addEventListener('click', function () { folder = x.path; renderData(); $('tab-data').scrollTop = 0; });
       box.appendChild(el);
     });
@@ -708,6 +742,7 @@
     P.sound('key');
     if (k === 'red') P.showUnread();
     else if (k === 'yellow') { zdnSub = ''; setTab('tasks'); }
+    else if (k === 'green' && SG.docSecOf(game, lastNewPlain())) { setTab(SG.docSecOf(game, lastNewPlain())); }   // П70
     else if (k === 'green') { var nb = lastNewPlain(); folder = nb ? SG.folderPath(nb.section) : []; setTab('data'); renderData(); $('tab-data').scrollTop = 0; }
   });
 
@@ -964,6 +999,7 @@
     if (source === 'scan' && acc() && P.restScan && P.restScan(raw)) return true;   // П66: Рекреация; чужой QR — конец отдыха
     if (source === 'scan' && acc() && P.tripScan && P.tripScan(raw)) return true;   // П65: экспедиция — QR значат другое
     if (acc() && P.tabletScan && P.tabletScan(raw, app)) return true;   // П68: код планшета с чужого экрана
+    if (acc() && P.flowerScan && P.flowerScan(raw, app)) return true;   // П70 (177): предмет на бейдж другого
     if (acc() && P.cascadeScan && P.cascadeScan(raw, app)) return true;   // П69: QR системы, пока идёт каскад
     if (acc() && P.theftScan && P.theftScan(raw, app)) return true;   // П65: своя каюта после взлома, экран заблокированного, багаж
     var r = SG.resolveCode(game, flatState(), raw, app);
@@ -1111,6 +1147,7 @@
     var mgWas = !!(P.mgRunning && P.mgRunning());
     finishing = { app: null };
     if (r.code && r.code.sheet && P.sheetScan && (o.kind === 'open' || o.kind === 'already')) P.sheetScan(r.code, o);   // П57: красный лист
+    if (P.posterGot && (o.kind === 'open' || o.kind === 'already')) P.posterGot(o.blocks);   // П70 (545)
     if (ap && r.code && P.taskMate && (o.kind === 'open' || o.kind === 'already')) P.taskMate(ap, r.code.code);   // П53: напарник задания
     try { if (o.kind === 'open' || o.kind === 'already') doActions(o.actions, r.noNet); }
     finally { var hid = finishing.app; finishing = was; }
@@ -1792,7 +1829,14 @@
     });
     var sst = nav.querySelector('button[data-tab=sstv]');
     if (sst) nav.appendChild(sst);
-    DOCSECS.forEach(function (t) { nav.appendChild(nav.querySelector('button[data-tab=' + t + ']')); });   // П44: после ЗАМЕТОК
+    // П44: после ЗАМЕТОК; П70: названия и порядок — как на терминале, ФАЙЛЫ — «ЛИЧНОЕ» (своё название из меню — важнее)
+    var ds = SG.docSecs(game), dn = SG.docSecNames(game), dm = SG.menuTabs(game).filter(function (m) { return m.tab === 'data'; })[0];
+    DOCSECS.forEach(function (t) {
+      var b = nav.querySelector('button[data-tab=' + t + ']'), old = { news: 'НОВОСТИ', agit: 'АГИТАЦИЯ', video: 'ВИДЕО' }[t] || '';
+      b.textContent = ds ? dn[SG.DOC_TABS.indexOf(t)].toUpperCase() : old;
+      nav.appendChild(b);
+    });
+    if (ds && dm && !dm.label) nav.querySelector('button[data-tab=data]').textContent = game.texts.docMine || SG.DEFAULT_TEXTS.docMine;
     nav.appendChild(nav.querySelector('button[data-tab=tasks]'));   // П37: ЗДН — не в game.menu, в конце (первой не открывается)
     ['data', 'code'].forEach(function (id) { nav.querySelector('button[data-tab=' + id + ']').hidden = menuHidden(id); });
     $('code-scan').hidden = menuHidden('scan');   // П46: «Сканер» скрыт в меню пакета — нет и кнопки в КОД
@@ -1820,7 +1864,7 @@
   }
 
   /* ---------- вкладки ---------- */
-  var TABS = ['data', 'tasks', 'code', 'chat', 'sstv', 'photo', 'notes', 'news', 'agit', 'video', 'spy', 'hack', 'off', 'menu'];
+  var TABS = ['data', 'tasks', 'code', 'chat', 'sstv', 'photo', 'notes'].concat(DOCSECS, ['spy', 'hack', 'off', 'menu']);
   /* П37 (К3; Т44-2 в — П-115; 06, 532): нижнее меню #menu — 5 вкладок (SG.MENU_GROUPS); прежние вкладки — разделы.
      П39 (К3-б; П-120, П-121): разделы вкладки — отдельный экран-меню #tab-menu вместо полосы: «иконки» — сетка шириной 3
      (иконка 9×9 и короткое название, новое — точка в углу, Т57-3 в) или «классика» — строками, как папки (Т57-4 а);
@@ -1963,7 +2007,7 @@
   }
   var menuKey = '';   // по какому пакету и каким вынесенным вкладкам собрано меню
   function secNew(t) {
-    if (t === 'data') return acc() ? dataList().some(function (b) { return !SG.docSecOf(game, b) && isNewB(b); }) : false;
+    if (t === 'data') return acc() ? mineList(dataList()).some(isNewB) : false;
     if (DOCSECS.indexOf(t) >= 0) return acc() ? secList(t).some(isNewB) : false;
     var b = document.querySelector('#tabs button[data-tab=' + t + ']');
     return !!(b && +b.dataset.n);
@@ -1982,7 +2026,7 @@
     if (g === 'inv') { invMenu(wrap, classic); box.appendChild(wrap); invScroll(box, wrap); return; }
     visSecs(g).forEach(function (b) {
       var t = b.dataset.tab, el = document.createElement('button');
-      var rows = SG.menuIcon(game, t), dot = secNew(t) ? '<span class="sec-dot"></span>' : '';
+      var rows = SG.menuIcon(game, t), dot = secNew(t) ? '<span class="sec-dot' + (SG.docSecs(game) && (t === 'data' ? mineList(dataList()) : DOCSECS.indexOf(t) >= 0 ? secList(t) : []).some(function (x) { return x.story && isNewB(x); }) ? ' blink' : '') + '"></span>' : '';
       el.setAttribute('data-sec', t);
       el.className = 'sec' + (classic ? ' item folder' : '') + (b.classList.contains('broken') ? ' broken' : '');
       el.innerHTML = classic ? '<span class="ic">▸</span><span class="t">' + SG.esc(b.textContent) + '</span>' + dot

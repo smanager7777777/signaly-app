@@ -403,7 +403,23 @@
     var R = st('revealed');
     Object.keys(R).forEach(function (id) { if (!R[id].ok) revSend(id); });
   });
-  Net.on('state', function (key) { if (/^reveal:/.test(key)) revSync(); });
+  Net.on('state', function (key) {
+    if (!/^reveal:/.test(key)) return;
+    revSync();
+    if (P.game && P.acc() && SG.docSecs(P.game)) { clearTimeout(docT); docT = setTimeout(function () { if (P.acc()) P.renderData(); }, 200); }   // П70: файл другого — в разделах ДОК
+  });
+  var docT = 0;
+  /* П70 (545, 620, 901): плакат или лозунг с бумаги — на терминал и всем в «Плакаты» («Рекламу») тем же ключом reveal: */
+  P.posterGot = function (blocks) {
+    var R = st('revealed'), ch = false;
+    (blocks || []).forEach(function (b) {
+      if (R[b.id] || !SG.posterPub(P.game, b, Net.state)) return;
+      R[b.id] = { at: Date.now(), ok: false, auto: true };
+      ch = true;
+      revSend(b.id);
+    });
+    if (ch) P.saveSoon();
+  };
   function publish(b) {
     st('revealed')[b.id] = { at: Date.now(), ok: false };
     P.save();
@@ -416,7 +432,7 @@
   function ask(b) {
     P.dialog({ title: 'РАСКРЫТИЕ', cls: 'reveal-ask', text: 'Вы точно хотите опубликовать данный файл?\n\n«' + (b.title || '—') + '»',
       buttons: [{ label: 'ДА', fn: function () {
-        P.dialog({ title: 'РАСКРЫТИЕ', cls: 'reveal-ask2', warn: true, text: 'Данный файл станет доступен для прочтения на терминале для всех, данное действие необратимо. Опубликовать?',
+        P.dialog({ title: 'РАСКРЫТИЕ', cls: 'reveal-ask2', warn: true, text: 'Данный файл станет доступен для прочтения на терминале' + (SG.docSecs(P.game) ? ' и в телефонах' : '') + ' для всех, данное действие необратимо. Опубликовать?',
           buttons: [{ label: 'ОПУБЛИКОВАТЬ', cls: 'warn', fn: function () { publish(b); } }, { label: 'ОТМЕНА', cls: 'dim', fn: P.revealOpen }] });
       } }, { label: 'НЕТ', cls: 'dim', fn: P.revealOpen }] });
   }

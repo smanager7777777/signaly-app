@@ -481,4 +481,32 @@ const cc = await pM.evaluate(() => { const P = window.sgPlayer.P, out = []; P.ca
 ok(/Идёт\. Целых 6 из 9, ремонтов 2/.test(cc) && /→ЛИФТ/.test(cc), 'пульт: ход каскада и «засчитать ремонт»: ' + cc);
 await pM.evaluate(() => window.SGNet.set('cascade', null));
 
+console.log('Терминал занят, предмет на бейдж другого (П70; 06, 177, 885, 886)');
+await pM.evaluate(() => window.SGNet.set('topline', null));
+await pM.evaluate(() => window.SGNet.set('termbusy', { acc: 'aA', num: '1', at: window.SGNet.now(), until: window.SGNet.now() + 6000 }));
+ok(await waitFor(async () => (await dl(pB)) === 'ТЕРМИНАЛ ЗАНЯТ: 1') && (await dl(pA)) !== 'ТЕРМИНАЛ ЗАНЯТ: 1', 'у остальных — строка «ТЕРМИНАЛ ЗАНЯТ: 1», у того, кто у терминала, — нет: ' + await dl(pB) + ' | ' + await dl(pA));
+ok(await waitFor(async () => !/ТЕРМИНАЛ/.test(await dl(pB)), 9000), 'срок вышел — строка убрана');
+for (const p of PAGES) await p.evaluate(() => { const P = window.sgPlayer.P, S = window.SG; window.SG_FLW_MIN = 60000;
+  const a = JSON.parse(JSON.stringify(P.game.apps[0])); Object.assign(a, { id: 'apFlw', name: 'Подарок', title: '', uses: 1, code: '', who: [], start: true }); P.game.apps.push(a);
+  P.game.flowers = S.normFlowers({ app: 'apFlw', min: 1, music: 'win.mp3', color: '#ff66aa' }); });
+const badge = await pA.evaluate(() => { const P = window.sgPlayer.P, a = window.SG.byId(P.game.accounts, 'aB'); return a.badge || window.SG.badgeOf(a.id); });
+const fs = (p) => p.evaluate(() => window.sgPlayer.P.flowerStat());
+await scan(pA, badge, 'use'); await sleep(200);
+ok(!(await fs(pA)).on, 'другим предметом — ничего');
+await closeDlg(pA);
+const hexOf = (p) => p.evaluate(() => document.querySelector('#sg-theme').textContent);
+const h0 = await hexOf(pA);
+await scan(pA, badge, 'apFlw');
+ok(await waitFor(async () => (await fs(pA)).shown && (await fs(pB)).shown) && (await fs(pB)).music, 'предметом на чужой бейдж — экран и музыка у обоих');
+ok((await hexOf(pA)) !== h0 && await pA.evaluate(() => window.sgPlayer.P.mine().appUses.apFlw === 1), 'экраны меняют цвет, одноразовый предмет истрачен');
+ok(await waitFor(async () => (await fs(pA)).frames > 1 && (await fs(pB)).frames > 1, 9000), 'видео с камер друг друга');
+await pB.screenshot({ path: `${shots}/mech-46-flower.png` });
+await pB.locator('#flw .btn', { hasText: 'СВЕРНУТЬ' }).click();
+ok(!(await fs(pB)).shown && (await fs(pB)).on, 'свернул — экран убран, цвет остался');
+await scan(pT, badge, 'apFlw');
+ok(/не время/.test(await text(pT)), 'занятого вторым подарком не отвлечь');
+await closeDlg(pT);
+await pA.locator('#flw .btn', { hasText: 'ПРЕРВАТЬ' }).click();
+ok(await waitFor(async () => !(await fs(pA)).on && !(await fs(pB)).on && !(await fs(pB)).cam) && (await hexOf(pA)) === h0, 'прервал один — кончилось у обоих, цвет прежний');
+
 await M.finish('СЦЕНЫ');

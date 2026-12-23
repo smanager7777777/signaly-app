@@ -474,6 +474,16 @@
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
   }
 
+  /* П70 (860, 901): разделы ДОК — те же, что на терминале */
+  function docSecsEd(g) {
+    var s = g.story || (g.story = {}), own;
+    if (s.docSecs == null) s.docSecs = true;
+    own = s.docSecNames = Array.isArray(s.docSecNames) ? s.docSecNames : [];
+    while (own.length < 10) own.push('');
+    return h('div', { class: 'card doc-secs' }, h('h3', { text: 'Разделы ДОК' }), check('Как на терминале: десять разделов по порядку и «ЛИЧНОЕ» (снято — прежние папки)', s, 'docSecs', render),
+      s.docSecs !== false ? h('div', {}, h('div', { class: 'hint', text: 'Раздел файла — в «Блоках данных»; не сюжетный блок попадает в раздел и по папке с его названием. Пустой раздел не виден. Файл, раскрытый одним, появляется у всех.' }),
+        [0, 5].map(function (k) { return h('div', { class: 'grid3' }, SG.DOC_ORDER.slice(k, k + 5).map(function (n) { return fld('Раздел ' + n, own, n - 1, { placeholder: SG.DOC_NAMES[n - 1] }); })); })) : null);
+  }
   function pGeneral() {
     var g = P.game;
     var T = g.texts;
@@ -489,7 +499,7 @@
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
       restPick: 'Рекреация: выберите музыку', restStart: 'Рекреация: началась ({n} — минут)', restEarly: 'Рекреация: рано', restEnough: 'Рекреация: больше нельзя', restLine: 'Рекреация: строка вверху', restBusy: 'Рекреация: исполнитель отдыхает', psyName: 'Тесты: предмет', psyWait: 'Тесты: ожидание', psyHints: 'Тесты: подсказки', psyAsked: 'Тесты: спросил', psyStop: 'Тесты: не говори',
-      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', cascNo: 'Каскад: чинит другой', cascWhole: 'Каскад: система цела', cascLook: 'Каскад: осмотр сломанной системы', cascEnd: 'Каскад: кончился во время ремонта',
+      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', docMine: 'ДОК: раздел своих файлов', postersAll: 'ДОК: просмотр всех плакатов', termBusy: 'Строка: терминал занят (дальше — номер)', flowerBusy: 'Предмет на бейдж другого: сейчас нельзя', cascNo: 'Каскад: чинит другой', cascWhole: 'Каскад: система цела', cascLook: 'Каскад: осмотр сломанной системы', cascEnd: 'Каскад: кончился во время ремонта',
       tabSilent: '«Допрос»: не вышло',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
@@ -515,6 +525,7 @@
         check('Звуки интерфейса (щелчки клавиш, сигналы «открыто», «ошибка», «сообщение»)', g, 'sounds'),
         soundSetEd(g),
         fld('Код настроек игрока', g, 'settingsCode', { hint: 'Игрок вводит его на вкладке «Код» и может выключить звуки у себя. Отдельного значка нет, чтобы не отвлекать.' })),
+      docSecsEd(g),
       h('div', { class: 'card' }, h('h3', { text: 'Связь (чаты)' }),
         h('div', { class: 'grid2' },
           fld('Имя мастера в чатах', g.chat, 'master', { hint: 'Так подписаны сообщения, которые мастер пишет с пульта («ПЕРЕПИСКА»). Там же можно выбрать другое имя: «Система» или любой персонаж.' }),
@@ -1007,6 +1018,9 @@
                   check('Скрытый: открывается только кодом, в списке не виден', b, 'hidden', drawList))),
               fld('Текст искажён до главы (нечитаемые знаки)', b, 'garble', { options: [[0, 'не искажён']].concat(chapterOptions().slice(1).map(function (o) { return [o[0], 'до «' + o[1].replace(/^\d+\. /, '') + '»']; })),
                 after: function () { b.garble = +b.garble; }, hint: 'До этой главы игрок видит текст блока искажёнными знаками; с неё — настоящий текст.' }),
+              // П70 (860): раздел ДОК и терминала, имя для всех
+              h('div', { class: 'grid2 doc-sec' }, fld('Раздел в ДОК и на терминале', b, 'docSec', { options: [[0, b.story ? 'по умолчанию — ' + SG.docSecNames(g)[SG.docSecNum(g, Object.assign({}, b, { docSec: 0 })) - 1] : 'по папке']].concat(SG.DOC_ORDER.map(function (n) { return [n, SG.docSecNames(g)[n - 1]]; })), after: function () { b.docSec = +b.docSec || 0; } }),
+                b.story ? fld('Имя для всех', b, 'showName', { placeholder: 'пусто — название блока', hint: 'Под ним файл видят другие. В начале — дата в мире игры: «−2 недели. …», по ней порядок в разделе.' }) : h('div')),
               // П51 (Т83-16 а): сюжетный файл держит «конец дня» своего персонажа, пока не прочитан
               b.story ? h('div', { class: 'grid2 story-day' },
                 fld('Не позже, минут от начала главы (0 — нет)', b, 'openMin', { type: 'number', after: function () { b.openMin = Math.max(0, +b.openMin || 0); },
@@ -1535,6 +1549,13 @@
           t.sounds.map(function (x, j) { return mediaSelect({ type: 'audio', get file() { return t.sounds[j]; }, set file(v) { if (v) t.sounds[j] = v; else t.sounds.splice(j, 1); } }, render); }),
           mediaSelect({ type: 'audio', get file() { return ''; }, set file(v) { if (v) t.sounds.push(v); } }, render))) : null);
   }
+  /* П70 (177): предмет на бейдж другого */
+  function flowersEd(g) {
+    var f = g.flowers = SG.normFlowers(g.flowers);
+    return h('div', { class: 'card flowers-card' }, h('h3', { text: 'Предмет на бейдж другого' }), h('div', { class: 'hint', text: 'Персонаж сканирует этим предметом чужой бейдж — у обоих экраны меняют цвет, играет музыка и видно видео с фронтальной камеры другого (без звука). Любой из двоих может свернуть или прервать.' }),
+      h('div', { class: 'grid3' }, fld('Предмет', f, 'app', { options: [['', '— нет —']].concat((g.apps || []).map(function (a) { return [a.id, a.name]; })) }), fld('Сколько минут', f, 'min', { type: 'number' }), fld('Цвет экранов', f, 'color', { type: 'color' })),
+      h('div', { class: 'f' }, h('label', { text: 'Музыка' }), mediaSelect({ type: 'audio', get file() { return f.music; }, set file(v) { f.music = v || ''; } }, render)));
+  }
   /* П69: каскад поломок */
   function cascadeEd(g) {
     var c = g.cascade = SG.normCascade(g.cascade), rings = (g.games || []).filter(function (x) { return x.kind === 'circle'; });
@@ -1630,7 +1651,7 @@
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
             med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g)];
+      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g), flowersEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {

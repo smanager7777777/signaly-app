@@ -67,6 +67,7 @@ const field = (label) => ed.locator('.f', { has: ed.locator(`label:text-is("${la
 
 // Общее
 await field('Мастерский код').fill('9999');
+await ed.locator('.doc-secs label', { hasText: 'Как на терминале' }).locator('input').uncheck();   // П70: здесь — прежние папки ДОК; разделы — story-e2e
 await field('Название (видно на экране входа)').fill('ТЕСТ');
 
 // Аккаунты через интерфейс

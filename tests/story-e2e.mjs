@@ -450,7 +450,7 @@ await pT.evaluate(() => window.sgPlayer.P.setTab('data'));
   ok(r.st.news.shown && r.st.agit.shown && r.st.news.ids.join() === 'tnw1' && r.st.agit.ids.filter((x) => !/^ev-/.test(x)).sort().join() === 'tag1,tag2', 'П44: разделы НОВОСТИ и АГИТАЦИЯ видны, в них — свои блоки: ' + JSON.stringify(r.st));
   ok(!/Сводка цикла|Плакат реактора|Объявление шлюза/.test(r.inFiles) && !/Новости|Агитация/.test(r.inFiles), 'П44: в ФАЙЛАХ этих папок нет');
   ok(r.ag === 'Агитплакаты,Реклама' && /Объявление шлюза/.test(r.inner) && /Сводка цикла/.test(r.nw), 'П44: АГИТАЦИЯ — подпапки «Агитплакаты», «Реклама»; НОВОСТИ — блок: ' + r.ag);
-  ok(/^data,notes,news,agit,video$|^data,news,agit,video$|^notes,data,news,agit,video$/.test(r.order.replace(/,?(spy|hack)/g, '')), 'П44: порядок разделов ДОК — ФАЙЛЫ, ЗАМЕТКИ, НОВОСТИ, АГИТАЦИЯ, ВИДЕО: ' + r.order);
+  ok(/^data,notes,news,agit,video$|^data,news,agit,video$|^notes,data,news,agit,video$/.test(r.order.replace(/,?(spy|hack|s\d+)\b/g, '')), 'П44: порядок разделов ДОК — ФАЙЛЫ, ЗАМЕТКИ, НОВОСТИ, АГИТАЦИЯ, ВИДЕО: ' + r.order);
   ok(!r.after.news.shown && (r.after.agit.shown === r.after.agit.ids.length > 0) && r.after.agit.ids.every((x) => /^ev-/.test(x)), 'П44: пустой раздел не виден (в АГИТАЦИИ может остаться реклама из строки — Т67-5 а)');
 }
 
@@ -667,6 +667,59 @@ console.log('П45: радио тестировщика без терминала
   await pT.evaluate(() => document.querySelector('#tab-menu [data-sec=radio]').click());
   ok(await waitFor(async () => (await pT.evaluate(() => window.sgPlayer.P.radioStat())).open), 'П45: радио тестировщика открывается');
   await pT.evaluate(() => window.sgPlayer.P.closeTop());
+}
+
+// П70: разделы ДОК — те же, что на терминале, и ЛИЧНОЕ; раскрытые другими; плакат с бумаги
+console.log('Разделы ДОК, раскрытые файлы, плакаты (П70; 06, 545, 860, 901)');
+{
+  const u = await pB.evaluate(() => { const S = window.SG, g = { story: { docSecNames: ['', '', 'Стены'] }, blocks: [] }, n = (b) => S.docSecNum(g, b);
+    return { sec: [{ story: true, title: 'Файл' }, { story: true, title: '2-1-1000М' }, { story: true, title: '2-2-Б009' }, { story: true, title: 'x', cycle: true }, { story: true, title: 'x', docSec: 8 }, { section: 'Стены' }, { section: 'Плакаты' }, { section: 'Агитация/Реклама' }, { section: 'агитация' }, { section: 'Видео' }, { section: 'Разное' }].map(n).join(),
+      days: [S.worldDays('−1 год 1 месяц. Отчёт', ''), S.worldDays('+7 лет. Письмо', ''), S.worldDays('', '1-1-0010'), S.worldDays('−2 недели.', ''), S.worldDays('Без даты', 'x')].join(), names: S.docSecNames(g).slice(1, 3).join(), old: S.docSecOf({ story: { docSecs: false } }, { section: 'Новости' }) + S.docSecOf({ story: { docSecs: false } }, { story: true }) }; });
+  ok(u.sec === '5,6,7,2,8,3,0,10,3,4,0' && u.names === 'Новости,Стены' && u.old === 'news', '860: раздел — номером, по коду, по папке; выключено — прежние папки: ' + JSON.stringify(u));
+  ok(u.days === '-395,2555,-7,-14,', '860: дата в мире игры — из имени или кода: ' + u.days);
+  for (const p of [pT, pB]) { await closeDlg(p); await p.evaluate(() => { const P = window.sgPlayer.P, g = P.game, S = window.SG;
+    while (P.stack.length) P.closeTop();
+    g.story.docSecs = true;
+    g.blocks.push(...S.normalize({ blocks: [
+      { id: 'ds1', title: 'Старая запись', showName: '−2 года. Старая запись', story: true, start: true, who: ['aT'], docSec: 5, audio: 'ev.mp3', items: [{ type: 'text', text: 'архив насосной' }] },
+      { id: 'ds2', title: '9-9-0100', showName: '−1 месяц. Отчёт', story: true, start: true, who: ['aT'], docSec: 5, items: [{ type: 'text', text: 'отчёт' }] },
+      { id: 'ds3', title: 'Плакат шлюза', section: 'Плакаты', items: [{ type: 'image', file: 'ev.png' }] }, { id: 'ds4', title: 'Плакат маяка', section: 'Плакаты', start: true, items: [{ type: 'image', file: 'ev.png' }] }] }).blocks);
+    g.codes.push(S.normCode ? S.normCode({ id: 'kds', code: 'PST1', opens: ['ds3'] }) : Object.assign(JSON.parse(JSON.stringify(g.codes.find((c) => (c.opens || []).length))), { id: 'kds', code: 'PST1', opens: ['ds3'], who: [], chapter: 1, when: [], app: '', actions: [], variants: [] }));
+    P.renderModules(); P.renderData(); }); }
+  await pT.locator('#menu button[data-top=dok]').click();
+  const secs = (p) => p.evaluate(() => [...document.querySelectorAll('#tab-menu .sec')].map((e) => e.textContent).join());
+  const m1 = await secs(pT);
+  ok(/^ЛИЧНОЕ,/.test(m1) && m1.indexOf('ПЛАКАТЫ') < m1.indexOf('АРХИВ') && m1.indexOf('АРХИВ') < m1.indexOf('ЗАПИСИ ЭКИПАЖА') && !/НАЙДЕННОЕ|АГИТАЦИЯ/.test(m1), '860: ЛИЧНОЕ и разделы по порядку терминала, пустых нет: ' + m1);
+  ok(await pT.locator('#tab-menu .sec[data-sec=s5] .sec-dot.blink').count() === 1, '860: в разделе свой новый сюжетный — точка мигает');
+  await pT.screenshot({ path: `${shots}/story-8-docsecs.png` });
+  await pT.locator('#tab-menu .sec[data-sec=s5]').click();
+  const ids = (p) => p.evaluate(() => window.sgPlayer.P.docSecStat().screen);
+  const a1 = await ids(pT);
+  ok(a1.indexOf('ds1') >= 0 && a1.indexOf('ds1') < a1.indexOf('ds2') && !a1.some((x) => /^folder:/.test(x)), '860: по дате в мире игры, без подпапок: ' + a1.join());
+  await pT.evaluate(() => window.sgPlayer.P.setTab('data'));
+  ok(await pT.locator('#tab-data .item[data-id=ds1]').count() === 1 && await pT.locator('#tab-data .item[data-id=ds4]').count() === 0, 'ЛИЧНОЕ — копия своих сюжетных; плаката там нет');
+  // раскрыл — у всех: под именем для всех, без «нового» и без «Прочтено»
+  await pT.evaluate(() => { const S = window.SGNet; S.set('reveal:aT:ds1', { id: 'ds1', title: 'Старая запись', acc: 'aT', at: Date.now() }); });
+  await pB.evaluate(() => window.sgPlayer.P.setTab('data'));
+  ok(await waitFor(() => pB.evaluate(() => window.sgPlayer.P.docSecStat().s5.ids.includes('sh-ds1'))), '860: раскрытый файл — в том же разделе у других');
+  await pB.evaluate(() => window.sgPlayer.P.setTab('s5'));
+  const sh = pB.locator('#tab-s5 .item[data-id=sh-ds1]');
+  ok((await sh.textContent()).includes('−2 года. Старая запись') && await sh.locator('.dot').count() === 0 && await pB.locator('#tab-data .item[data-id=sh-ds1]').count() === 0, 'под именем для всех, без точки, не в ЛИЧНОМ');
+  await sh.click();
+  ok(await waitFor(async () => /архив насосной/.test(await pB.locator('#view-body').textContent())) && !/ПРОЧТЕНО/.test(await pB.locator('#view-body').textContent()) && await pB.evaluate(() => !window.sgPlayer.P.mine().storyRead.ds1), 'открывается как обычный: без «Прочтено»');
+  await pB.evaluate(() => { while (window.sgPlayer.P.stack.length) window.sgPlayer.P.closeTop(); });
+  // плакат с бумаги
+  ok(await pB.evaluate(() => { const P = window.sgPlayer.P, b = (id) => window.SG.byId(P.game.blocks, id); return window.SG.posterPub(P.game, b('ds3'), {}) && !window.SG.posterPub(P.game, b('ds4'), {}) && !window.SG.posterPub(P.game, b('ds1'), {}); }), '545: публикуется плакат, который ещё не открыт всем');
+  await pT.evaluate(() => window.sgPlayer.enter('PST1', 'scan'));
+  ok(await waitFor(() => pB.evaluate(() => (window.SGNet.state['reveal:aT:ds3'] || {}).id === 'ds3')), '545: отсканировал плакат — на терминал (ключ reveal:)');
+  await closeDlg(pT);
+  await pB.evaluate(() => window.sgPlayer.P.setTab('agit'));
+  ok(await waitFor(async () => (await pB.locator('#tab-agit .item[data-id=ds3] .dot.still').count()) === 1), '860: и у других в «Плакатах», новый — точка без мигания');
+  await pB.locator('#tab-agit .posters-all').click();
+  ok(await pB.locator('#posters.on #posters-run img').count() === 2 && await pB.evaluate(() => { const r = document.querySelector('#posters-run'); return r.scrollWidth >= r.clientWidth * 2 - 2; }) && await waitFor(() => pB.evaluate(() => { const i = document.querySelector('#posters-run img'), r = i.getBoundingClientRect(); return i.complete && i.naturalWidth > 0 && r.height > 50 && r.left >= 0 && r.right <= innerWidth + 1; })), '860: «Все плакаты» — первой; по одному на экран, листать вбок');
+  await pB.screenshot({ path: `${shots}/story-9-posters.png` });
+  await pB.locator('#posters-back').click();
+  for (const p of [pT, pB]) await p.evaluate(() => { const P = window.sgPlayer.P; P.game.story.docSecs = false; P.setTab('data'); P.renderModules(); P.renderData(); });
 }
 
 web.kill();

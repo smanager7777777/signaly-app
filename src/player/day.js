@@ -36,8 +36,13 @@
     var i = P.interOn();
     if (i) return SG.chapterFlow(P.game, i.n).inter.title || txt('pauseLine');
     var tr = P.tripNow && P.tripNow();   // П65 (882): строка экспедиции
-    return P.pauseOn() ? txt('pauseLine') : P.topLine && P.topLine() ? P.topLine() : P.restLine && P.restLine() ? P.restLine() : tr ? tr.line || tr.name : '';
+    return P.pauseOn() ? txt('pauseLine') : P.topLine && P.topLine() ? P.topLine() : P.restLine && P.restLine() ? P.restLine() : tr ? tr.line || tr.name : busyLine();
   };
+  /* П70 (06, 885, 886): терминал занят другим */
+  function busyLine() {
+    var a = P.acc(), n = SG.termBusy((Net.state || {}).termbusy, a && a.id, Net.now());
+    return n ? txt('termBusy') + (n === '?' ? '' : ': ' + n) : '';
+  }
   function sync() {
     if (!P.game || !P.state) return;
     var l = P.dayLine(), g = P.acc() ? P.greyOn() : false, box = $('dayline');

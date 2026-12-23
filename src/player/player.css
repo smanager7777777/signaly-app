@@ -119,6 +119,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #tab-menu .sec-grid .mi{position:relative;display:flex;align-items:center;justify-content:center;width:64px;height:64px;border:1px solid currentColor;background:#000}
 #tab-menu .sec-grid .mi svg{display:block;width:45px;height:45px;fill:currentColor;shape-rendering:crispEdges}
 #tab-menu .sec-grid .ml{font-size:12px;letter-spacing:.1em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tab-menu .sec-grid .sec[data-sec^=s]:not(.inv-item) .ml{white-space:normal;text-align:center;letter-spacing:.04em}
 #tab-menu .sec.broken{color:var(--warn)}
 #tab-menu .sec-grid .sec-dot{position:absolute;top:-5px;right:-5px;width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px 2px var(--accent)}
 #tab-menu .sec-list .sec-dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px 2px var(--accent)}
@@ -849,7 +850,13 @@ button.co-o{cursor:pointer}
 @keyframes newdot{50%{opacity:.35;transform:scale(.7)}}
 
 /* П32 (06, 171, 172, 185, 198, 552): сюжетный файл — точка «новое», запись, «Прочтено» под таймером, вспышка, отложенные уведомления */
-.item.story .dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--dot,var(--accent));box-shadow:0 0 6px 2px var(--dot,var(--accent));-webkit-animation:newdot 1.4s ease-in-out infinite;animation:newdot 1.4s ease-in-out infinite}
+.item .dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--accent)}
+#tab-menu .sec-dot.blink{-webkit-animation:newdot 2.4s ease-in-out infinite;animation:newdot 2.4s ease-in-out infinite}
+#posters{background:#000;z-index:29}
+#posters-run{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;-webkit-scroll-snap-type:x mandatory;scroll-snap-type:x mandatory}
+#posters-run>div{flex:none;width:100%;height:100%;display:flex;scroll-snap-align:center}
+#posters-run img{margin:auto;max-width:100%;max-height:100%}
+.item.story .dot,.item.folder .dot:not(.still){flex:none;width:11px;height:11px;border-radius:50%;background:var(--dot,var(--accent));box-shadow:0 0 6px 2px var(--dot,var(--accent));-webkit-animation:newdot 1.4s ease-in-out infinite;animation:newdot 1.4s ease-in-out infinite}
 .story-audio{margin:0 0 14px}
 /* П40 (Т47-36): кнопка записи на всю ширину → шкала; справа ▶ видео */
 .srec{display:flex;align-items:stretch;gap:6px}
@@ -951,11 +958,11 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 /* П66 (К12-в): Рекреация, психотест */
 #dlg.rest-win .dlg-box{background:#0c2a18;border-color:#9fe8b8;color:#c8f5d6}
 body.rest-on #dayline{background:#0c2a18;color:#9fe8b8}
-#psyw,#tabw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:85;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;overflow:auto}
-#psyw[hidden],#tabw[hidden]{display:none}
+#psyw,#tabw,#flw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:85;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;overflow:auto}
+#psyw[hidden],#tabw[hidden],#flw[hidden]{display:none}
 #psyw img{max-width:100%;max-height:46vh;object-fit:contain}
 #psyw img.flash{position:fixed;top:0;left:0;width:100%;height:100%;max-height:none;object-fit:cover}
-#psyw .btn,#tabw .btn{max-width:420px}
+#psyw .btn,#tabw .btn,#flw .btn{max-width:420px}
 /* П68 (К12-г): планшет — строка состояния, полоса, сбойный текст */
 .tabl-st{letter-spacing:.08em;color:var(--warn);margin-bottom:10px}
 .tabl-st.on{color:var(--accent)}
@@ -963,6 +970,10 @@ body.rest-on #dayline{background:#0c2a18;color:#9fe8b8}
 .tabl-bar i{display:block;height:100%;background:var(--accent)}
 .tabl-tx{letter-spacing:.03em;word-wrap:break-word;overflow-wrap:break-word}
 .tabl-tx.off{color:var(--dim)}
+/* П70: видео другого — в тонах экрана */
+#flw{z-index:28}
+#flw img{width:86%;max-width:420px;border:1px solid var(--text);-webkit-filter:grayscale(1) sepia(1) saturate(4) hue-rotate(285deg);filter:grayscale(1) sepia(1) saturate(4) hue-rotate(285deg)}
+#flw img[hidden]{display:none}
 #tabw .deb-line{max-width:420px}
 .psy-q{font-size:22px;line-height:1.3}
 .psy-a{position:relative;font-size:18px;line-height:1.35;border:1px solid var(--dim);padding:12px;margin:0;max-width:420px;width:100%;box-sizing:border-box}
