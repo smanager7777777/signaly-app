@@ -149,7 +149,7 @@ ok(!tw.includes('real:aC') && !tw.some((x) => /^trap/.test(x)) && tw.filter((x) 
 await pB.evaluate(() => { const w = document.querySelector('#spy-wave').wave, c = w.chans.find((x) => x.kind === 'real'); c.id = 'aA'; w.set(c.at); });
 {
   ok(await waitFor(async () => !!(await st(pA, 'spy:aA:aB')), 8000), 'поймал — сеанс');
-  await pB.locator('#spy-stop').click();
+  await pB.evaluate(() => document.querySelector('#spy-stop').click());   // сбой у взломщика качает кнопку — Playwright ждал её покоя
   ok(await waitFor(async () => (await pM.evaluate(() => window.__sl.join('|'))).includes('aB,aA,текст')), 'мастеру — строка на сеанс');
 }
 await setMin(pB, 5);   // первый час: у aB — взлом
