@@ -1,19 +1,22 @@
 /* СИГНАЛЫ — П49: «Новые голоса» — свои голосовые команды со звуком (просьба автора для показа движка; правил игры не касается).
    Пульт мастера («ГОЛОСА» → «НОВЫЕ ГОЛОСА»): «+ ДОБАВИТЬ КОМАНДУ» — аудиофайл с телефона, фраза активации и фраза отмены;
    нажатие на команду — изменить или «УДАЛИТЬ КОМАНДУ». Команда действует на всех телефонах игровой сети: список фраз —
-   общее состояние центра (vox = [{id, name, on, off, v, size, type}]), звук — сообщением voxfile {id, v, type, b64} всем
-   при добавлении; телефон, у которого звука нет (подключился позже, был без сети), просит его у мастера (voxneed) и
-   получает voxfile на свой адрес dev:<телефон>. Звуки и список хранятся на каждом телефоне (IndexedDB «sg-vox»).
+   общее состояние центра (vox = [{id, name, on, off, loop, show, v, size, type, sum}]). Звуки и список хранятся на каждом телефоне (IndexedDB «sg-vox»).
    Телефон, который услышал фразу активации, сразу играет звук и показывает сбой (на экране — обе фразы); фраза отмены
    останавливает звук и сбой; П52 (Т84-24 б): есть фраза отмены — звук по кругу, пока её не скажут (или «Стоп на всех»;
    прервали — включается снова, замок у центра продлевается). П51: фразы отмены нет — сбой всегда снимается сам после одного
    воспроизведения (и когда звука нет, он не запустился или его прервали). Фразы слушает тот же голос (Vosk в службе, P.voiceCode);
    у персонажа без функции «Голос» на время команд микрофон слушает и в фоне (П50, Т82-8 в). П50 (Т82-7, Т82-13 а): звук —
-   только у первого услышавшего (замок voxplay:<id>), пульт — «звук у N из M телефонов» (voxhave:<телефон>). Пульт: «СТОП НА ВСЕХ». */
+   только у первого услышавшего (замок voxplay:<id>), пульт — «звук у N из M телефонов» (voxhave:<телефон>). Пульт: «СТОП НА ВСЕХ».
+   П53 (06, 948; Т87-11 а, Т87-14 а): у команды loop — по кругу до фразы отмены или один раз (даже если фраза отмены есть), show —
+   показывать ли фразы на экране сбоя; звук — до 20 МБ. Звук идёт частями по CH байт живым потоком центра (в журнал и файл центра
+   не попадает): телефон, у которого звука нет, просит у мастера {k: 'vox-need', ids: [{id, v, miss}]}; мастер шлёт часть
+   {k: 'vox-part', id, v, n, i, b64} сразу всем, кому она нужна, и следующую — когда они ответили {k: 'vox-ack'} (не ответил три раза —
+   пропускается, попросит сам). Собрал все — сверка суммы (sum, CRC-32); части не идут 8 с — просит недостающие. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
-  var MAX = 5 * 1024 * 1024;   // звук до 5 МБ: сообщение центра — до 8 МБ вместе с base64
+  var MAX = 20 * 1024 * 1024, CH = 128 * 1024;   // предел звука и размер части
   var list = [], have = {}, urls = {}, ready = false;
 
   /* ---------- хранилище (на каждом телефоне) ---------- */
@@ -42,11 +45,6 @@
   function dput(k, v) { return op('readwrite', function (s) { s.put(v, k); }); }
   function ddel(k) { return op('readwrite', function (s) { s.delete(k); }); }
 
-  function b64ToBlob(b64, type) {
-    var bin = atob(b64), u = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return new Blob([u], { type: type || 'audio/mpeg' });
-  }
   function blobToB64(blob) {
     return new Promise(function (ok, fail) {
       var r = new FileReader();
@@ -77,7 +75,8 @@
   }
 
   function norm(x) {
-    return { id: String(x.id || ''), name: String(x.name || ''), on: String(x.on || '').trim(), off: String(x.off || '').trim(), v: +x.v || 0, size: +x.size || 0, type: String(x.type || '') };
+    return { id: String(x.id || ''), name: String(x.name || ''), on: String(x.on || '').trim(), off: String(x.off || '').trim(), v: +x.v || 0, size: +x.size || 0, type: String(x.type || ''), sum: +x.sum || 0,
+      loop: String(x.off || '').trim() ? x.loop == null || !!x.loop : false, show: x.show == null || !!x.show };
   }
   /* список из центра (или свой, пока сети нет) → звуки, которых нет, попросить у мастера */
   function setList(l, save) {
@@ -85,10 +84,120 @@
     Object.keys(have).forEach(function (id) { if (!list.some(function (x) { return x.id === id; })) drop(id); });
     if (save !== false) dput('list', list).catch(function () {});
     if (P.voiceSync) P.voiceSync();
-    if (!P.state || P.state.masterDev) return;
-    var miss = list.filter(function (x) { return have[x.id] !== x.v; }).map(function (x) { return { id: x.id, v: x.v }; });
-    if (miss.length && Net.url && Net.up) Net.msg(['role:master'], 'voxneed', { ids: miss, dev: P.state.dev, at: Net.now() });
+    ask();
   }
+  /* ---------- П53: звук частями ---------- */
+  function b64ToU8(b64) {
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  var crcT = null;
+  function crc(u, c) {   // CRC-32; c — сумма предыдущих частей
+    var i, k, x;
+    if (!crcT) { crcT = new Uint32Array(256); for (i = 0; i < 256; i++) { x = i; for (k = 0; k < 8; k++) x = x & 1 ? (x >>> 1) ^ 0xEDB88320 : x >>> 1; crcT[i] = x >>> 0; } }
+    c = ~(c || 0);
+    for (i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+  function live(to, body) { Net.send({ t: 'live', to: to, body: body }); }
+  /* приём: каких звуков (частей) нет — попросить у мастера; повтор — если части не идут 8 с */
+  var rx = {}, askAt = 0;
+  function ask(late) {
+    if (!P.state || P.state.masterDev || !Net.url || !Net.up) return;
+    Object.keys(rx).forEach(function (id) { if (!list.some(function (x) { return x.id === id && x.v === rx[id].v; })) delete rx[id]; });
+    var t = Date.now(), miss = list.filter(function (x) { return have[x.id] !== x.v && !(late && rx[x.id] && t - rx[x.id].at < 8000); }).map(function (x) {
+      var r = rx[x.id], o = { id: x.id, v: x.v };
+      if (r) { o.miss = []; for (var i = 0; i < r.n; i++) if (!r.p[i]) o.miss.push(i); }
+      return o;
+    });
+    if (!miss.length || (late && t - askAt < 8000)) return;
+    askAt = t;
+    live(['role:master'], { k: 'vox-need', ids: miss });
+  }
+  setInterval(function () { if (ready) ask(true); }, 3000);
+  function part(b, dev) {
+    var x = list.filter(function (c) { return c.id === b.id; })[0], n = +b.n || 0, i = +b.i;
+    if (!x || x.v !== +b.v || !(i >= 0 && i < n)) return;
+    if (dev) live(['dev:' + dev], { k: 'vox-ack', id: b.id, v: x.v, i: i });
+    if (have[x.id] === x.v) return;
+    var r = rx[x.id];
+    if (!r || r.v !== x.v || r.n !== n) r = rx[x.id] = { v: x.v, n: n, p: [], c: 0, at: 0 };
+    r.at = Date.now();
+    if (!r.p[i]) { r.p[i] = b64ToU8(b.b64 || ''); r.c++; }
+    if (r.c < n) return;
+    delete rx[x.id];
+    var sum = 0;
+    r.p.forEach(function (u) { sum = crc(u, sum); });
+    if (x.sum && sum !== x.sum) { askAt = 0; return; }   // испорчен — попросить заново
+    keep(x.id, x.v, new Blob(r.p, { type: x.type || 'audio/mpeg' })).catch(function () {});
+  }
+  /* отдача (мастер): want[<звук>] = {v, n, blob, need: {<телефон>: {<номер части>: 1}}, miss: {<телефон>: сколько раз не ответил}} */
+  var want = {}, sending = null, startT = 0;
+  function need(b, dev) {
+    if (!dev) return;
+    (b.ids || []).forEach(function (q) {
+      var x = list.filter(function (c) { return c.id === q.id; })[0];
+      if (!x || x.v !== +q.v || have[x.id] !== x.v) return;
+      dget('a:' + x.id).then(function (a) {
+        if (!a || !a.blob || a.v !== x.v) return;
+        var w = want[x.id], n = Math.max(1, Math.ceil(a.blob.size / CH)), o = {};
+        if (!w || w.v !== x.v) w = want[x.id] = { id: x.id, v: x.v, n: n, blob: a.blob, need: {}, miss: {} };
+        if (Array.isArray(q.miss) && q.miss.length) q.miss.forEach(function (i) { if (i >= 0 && i < n) o[i] = 1; });
+        else for (var i = 0; i < n; i++) o[i] = 1;
+        w.need[dev] = o; w.miss[dev] = 0;
+        clearTimeout(startT);
+        startT = setTimeout(pump, 300);   // телефоны просят почти вместе — часть уйдёт сразу всем
+        progress();
+      }).catch(function () {});
+    });
+  }
+  function pump() {
+    if (sending) return;
+    var id = Object.keys(want)[0], w = want[id];
+    if (!w) return;
+    var i = -1, devs = [];
+    Object.keys(w.need).forEach(function (d) {
+      var l = Object.keys(w.need[d]);
+      if (!l.length) { delete w.need[d]; return; }
+      var f = Math.min.apply(null, l.map(Number));
+      if (i < 0 || f < i) i = f;
+    });
+    if (i < 0 || !Net.url || !Net.up || !list.some(function (x) { return x.id === id && x.v === w.v; })) { delete want[id]; progress(); if (i < 0) pump(); return; }
+    devs = Object.keys(w.need).filter(function (d) { return w.need[d][i]; });
+    var me = sending = { id: id, v: w.v, i: i, wait: {}, timer: 0 };
+    devs.forEach(function (d) { me.wait[d] = 1; });
+    blobToB64(w.blob.slice(i * CH, (i + 1) * CH)).then(function (s) {
+      if (sending !== me) return;
+      live(devs.map(function (d) { return 'dev:' + d; }), { k: 'vox-part', id: id, v: w.v, n: w.n, i: i, b64: s });
+      me.timer = setTimeout(function () {   // кто-то не ответил: дальше без ожидания; три раза подряд — пропустить телефон
+        Object.keys(me.wait).forEach(function (d) { w.miss[d] = (w.miss[d] || 0) + 1; if (w.miss[d] >= 3) delete w.need[d]; });
+        next(me);
+      }, 4000);
+    }).catch(function () { delete want[id]; next(me); });
+  }
+  function next(me) {
+    if (sending !== me) return;
+    clearTimeout(me.timer);
+    sending = null;
+    progress();
+    setTimeout(pump, 0);
+  }
+  function ack(b, dev) {
+    var w = want[b.id];
+    if (!w || w.v !== +b.v || !dev) return;
+    if (w.need[dev]) delete w.need[dev][b.i];
+    w.miss[dev] = 0;
+    if (!sending || sending.id !== b.id || sending.i !== +b.i) return;
+    delete sending.wait[dev];
+    if (!Object.keys(sending.wait).length) next(sending);
+  }
+  Net.on('live', function (o) {
+    var b = o.body || {}, dev = o.from && o.from.dev, ms = P.state && P.state.masterDev;
+    if (b.k === 'vox-part' && !ms) part(b, dev);
+    else if (b.k === 'vox-need' && ms) need(b, dev);
+    else if (b.k === 'vox-ack' && ms) ack(b, dev);
+  });
   function load() {
     return dget('list').then(function (l) {
       list = (Array.isArray(l) ? l : []).map(norm);
@@ -126,23 +235,7 @@
     if (!v || !v.on || v.dev !== myDev()) stop(cur.id, true);
   });
   Net.on('msg', function (o) {
-    var b = o.body || {};
-    if (o.kind === 'voxfile') {
-      if (!b.id || !b.b64) return;
-      var x = list.filter(function (c) { return c.id === b.id; })[0] || ((Net.state || {}).vox || []).map(norm).filter(function (c) { return c.id === b.id; })[0];
-      if (!x || x.v !== +b.v || have[b.id] === x.v) return;
-      keep(b.id, x.v, b64ToBlob(b.b64, b.type)).catch(function () {});
-    } else if (o.kind === 'voxneed' && P.state && P.state.masterDev && Net.now() - (+b.at || 0) < 120000) {   // старые (повтор журнала) — нет
-      // мастер — источник звуков: отвечает только тому телефону, который просит
-      (b.ids || []).forEach(function (q) {
-        var x = list.filter(function (c) { return c.id === q.id; })[0];
-        if (!x || !b.dev) return;
-        dget('a:' + x.id).then(function (a) {
-          if (!a || !a.blob) return;
-          return blobToB64(a.blob).then(function (s) { Net.msg(['dev:' + b.dev], 'voxfile', { id: x.id, v: x.v, type: x.type, b64: s }); });
-        }).catch(function () {});
-      });
-    } else if (o.kind === 'voxstop') stop('');
+    if (o.kind === 'voxstop') stop('');
   });
 
   /* ---------- голос: фразы и срабатывание ---------- */
@@ -192,6 +285,7 @@
     lay.querySelector('.vox-n').textContent = x.name || '';
     lay.querySelector('.vox-on').textContent = 'Активация: «' + x.on + '»';
     lay.querySelector('.vox-off').textContent = x.off ? 'Отмена: «' + x.off + '»' : 'Прекратится само';
+    lay.querySelector('.vox-on').hidden = lay.querySelector('.vox-off').hidden = !x.show;   // П53 (06, 948 (2))
     lay.querySelector('.vox-miss').hidden = !!urls[x.id];
     lay.classList.add('on');
     document.body.classList.add('vox-on');
@@ -199,9 +293,9 @@
     if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 300]);
     cur = { id: x.id, audio: null, at: Date.now(), timer: 0 };
     var me = cur;
-    /* П51: фразы отмены нет — один раз сыграло и сбой снят; звука нет или он не играет — через sec секунд */
+    /* П51: не по кругу (П53) — один раз сыграло и сбой снят; звука нет или он не играет — через sec секунд */
     function selfStop(sec) {
-      if (x.off) return;
+      if (x.loop) return;
       clearTimeout(me.timer);
       me.timer = setTimeout(function () { if (cur === me) stop(''); }, sec * 1000);
     }
@@ -209,14 +303,14 @@
     if (urls[x.id]) {
       var a = new Audio(urls[x.id]);
       a.volume = 1;
-      a.loop = !!x.off;   // П52: по кругу до фразы отмены
+      a.loop = x.loop;   // П52, П53: по кругу до фразы отмены или один раз
       a.addEventListener('ended', function () { if (cur && cur.audio === a) stop(''); });
       cur.audio = a;
       a.addEventListener('playing', function () { selfStop((isFinite(a.duration) && a.duration > 0 ? a.duration - a.currentTime : 300) + 1); });
       a.addEventListener('durationchange', function () { if (!a.paused && isFinite(a.duration)) selfStop(a.duration - a.currentTime + 1); });
       a.addEventListener('pause', function () {
         if (cur !== me || a.ended) return;
-        if (!x.off) { selfStop(2); return; }   // прервали (другой звук, экран) — не висит
+        if (!x.loop) { selfStop(2); return; }   // прервали (другой звук, экран) — не висит
         setTimeout(function () { if (cur === me && a.paused) { var r = a.play(); if (r && r.catch) r.catch(function () {}); } }, 1500);
       });
       a.addEventListener('error', function () { selfStop(2); });
@@ -224,8 +318,8 @@
       var pr = a.play();
       if (pr && pr.catch) pr.catch(function () { /* нет разрешения на звук без нажатия — сбой остаётся */ });
     }
-    // П52: замок старше LOCK_MS не держит — пока звук идёт по кругу, продлевать свой
-    if (x.off) me.lock = setInterval(function () { var v = lockOf(x.id); if (cur === me && Net.url && Net.up && v && v.dev === myDev()) Net.set('voxplay:' + x.id, { on: true, dev: myDev(), at: Net.now() }); }, 60000);
+    // П52: замок старше LOCK_MS не держит — пока звук идёт (по кругу или длинный), продлевать свой
+    me.lock = setInterval(function () { var v = lockOf(x.id); if (cur === me && Net.url && Net.up && v && v.dev === myDev()) Net.set('voxplay:' + x.id, { on: true, dev: myDev(), at: Net.now() }); }, 60000);
     if (P.hook) P.hook('vox', x.id, 'on');
   }
   function stop(id, quiet) {
@@ -267,25 +361,36 @@
     var fn = U.h('p', { class: 'hint vox-fname', text: x.size ? 'Сейчас: звук ' + sizeText(x.size) + ' (выберите другой, чтобы заменить)' : 'Файл не выбран' });
     fi.addEventListener('change', function () {
       file = fi.files && fi.files[0] || null;
-      fn.textContent = file ? file.name + ' · ' + sizeText(file.size) + (file.size > MAX ? ' — СЛИШКОМ БОЛЬШОЙ (до 5 МБ)' : '') : 'Файл не выбран';
+      fn.textContent = file ? file.name + ' · ' + sizeText(file.size) + (file.size > MAX ? ' — СЛИШКОМ БОЛЬШОЙ (до 20 МБ)' : '') : 'Файл не выбран';
     });
     box.appendChild(U.h('label', { class: 'field' }, 'Аудиофайл на телефоне', fi));
     box.appendChild(fn);
     field('Фраза активации', 'on', 'что сказать, чтобы включить');
-    field('Фраза отмены (необязательно)', 'off', 'есть — звук по кругу, пока её не скажут; пусто — сыграет один раз');
+    field('Фраза отмены (необязательно)', 'off', 'что сказать, чтобы остановить');
+    /* П53 (06, 948; Т87-14 а): один раз или по кругу; показывать ли фразы. Не трогали галочку — по кругу, если есть фраза отмены */
+    var lc = U.h('input', { type: 'checkbox', class: 'vox-loop' }), sc = U.h('input', { type: 'checkbox', class: 'vox-show' }), own = !!x.off;
+    function loopSync() { var off = !!String(x.off || '').trim(); lc.disabled = !off; lc.checked = off && (own ? !!x.loop : true); }
+    if (isNew) x.show = true;
+    sc.checked = x.show;
+    lc.addEventListener('change', function () { own = true; x.loop = lc.checked; });
+    sc.addEventListener('change', function () { x.show = sc.checked; });
+    box.querySelector('input.vox-off').addEventListener('input', loopSync);
+    loopSync();
+    box.appendChild(U.h('label', { class: 'field chk' }, lc, 'Повторять по кругу, пока не скажут фразу отмены (иначе — один раз)'));
+    box.appendChild(U.h('label', { class: 'field chk' }, sc, 'Показывать фразы на экране во время сбоя'));
     box.appendChild(U.h('p', { class: 'hint', text: 'Фразы — обычными словами, по-русски. Команда уйдёт на все телефоны сети (и на те, что подключатся позже).' }));
     var btns = [{ label: 'СОХРАНИТЬ', keep: true, fn: function () {
       x.on = String(x.on || '').trim(); x.off = String(x.off || '').trim();
       var err = !SG.voiceNorm(x.on) ? 'Нужна фраза активации.' : x.off && SG.voiceNorm(x.off) === SG.voiceNorm(x.on) ? 'Фраза отмены должна отличаться от фразы активации.' :
-        isNew && !file ? 'Выберите аудиофайл.' : file && file.size > MAX ? 'Файл больше 5 МБ — выберите покороче или сожмите.' : '';
+        isNew && !file ? 'Выберите аудиофайл.' : file && file.size > MAX ? 'Файл больше 20 МБ — выберите покороче или сожмите.' : '';
       if (err) { P.sound('err'); fn.textContent = err; return; }
+      x.loop = !!x.off && lc.checked;
       P.closeTop();
       var go = Promise.resolve();
       if (file) {
         x.v = Date.now(); x.size = file.size; x.type = file.type || 'audio/mpeg';
-        go = keep(x.id, x.v, file).then(function () { return blobToB64(file); }).then(function (b64) {
-          if (Net.url) Net.msg(['all'], 'voxfile', { id: x.id, v: x.v, type: x.type, b64: b64 });
-        });
+        // звук телефоны попросят сами, как увидят команду в списке (П53: частями)
+        go = new Response(file).arrayBuffer().then(function (ab) { x.sum = crc(new Uint8Array(ab), 0); return keep(x.id, x.v, file); });
       }
       go.then(function () {
         var next = list.filter(function (c) { return c.id !== x.id; }).concat([x]);
@@ -311,13 +416,38 @@
     return ' · звук у ' + n + ' из ' + ph.length + ' телефонов';
   }
   P.voxSpread = spread;
+  /* П53 (Т87-11 а): полоса рассылки у команды — доля полученных частей у тех, кто ещё получает; без перерисовки вкладки */
+  function sentShare(id) {
+    var w = want[id], ds = w ? Object.keys(w.need) : [];
+    if (!ds.length) return -1;
+    return ds.reduce(function (s, d) { return s + 1 - Object.keys(w.need[d]).length / w.n; }, 0) / ds.length;
+  }
+  function subText(x) {
+    return '«' + x.on + '»' + (x.off ? ' / «' + x.off + '»' : '') + ' · ' + (x.loop ? 'по кругу' : 'один раз') + (x.show ? '' : ', фразы скрыты') + ' · ' + (have[x.id] === x.v ? sizeText(x.size) : 'звука нет') + spread(x);
+  }
+  var progT = 0;
+  function progress() {
+    if (progT) return;
+    progT = setTimeout(function () {
+      progT = 0;
+      Array.prototype.forEach.call(document.querySelectorAll('.vox-row[data-vox]'), function (r) {
+        var x = list.filter(function (c) { return c.id === r.getAttribute('data-vox'); })[0], p = x ? sentShare(x.id) : -1, b = r.querySelector('.vox-bar');
+        if (!x || !b) return;
+        r.querySelector('.vox-sub').textContent = subText(x);
+        b.hidden = p < 0;
+        b.firstChild.style.width = Math.round(Math.max(0, p) * 100) + '%';
+      });
+    }, 200);
+  }
+  Net.on('state', function (k) { if (/^voxhave:/.test(k)) progress(); });
   P.voxCard = function (U) {
     var rows = list.map(function (x) {
       return U.h('button', { class: 'vox-row', 'data-vox': x.id, on: { click: function () { edit(x, U); } } },
-        U.h('b', { text: x.name || x.on }), U.h('span', { class: 'vox-sub', text: '«' + x.on + '»' + (x.off ? ' / «' + x.off + '»' : '') + ' · ' + (have[x.id] === x.v ? sizeText(x.size) : 'звука нет') + spread(x) }));
+        U.h('b', { text: x.name || x.on }), U.h('span', { class: 'vox-sub', text: subText(x) }), U.h('i', { class: 'vox-bar', hidden: true }, U.h('b', {})));
     });
+    setTimeout(progress, 0);
     return U.card('НОВЫЕ ГОЛОСА',
-      U.h('p', { class: 'hint', text: 'Свои голосовые команды: телефон, который услышал фразу активации, играет звук и показывает сбой; фраза отмены — стоп (пока её не сказали, звук идёт по кругу). Команды и звуки уходят на все телефоны сети.' }),
+      U.h('p', { class: 'hint', text: 'Свои голосовые команды: телефон, который услышал фразу активации, играет звук и показывает сбой; фраза отмены — стоп. Звук — один раз или по кругу, как отмечено у команды. Команды и звуки (до 20 МБ) уходят на все телефоны сети сами.' }),
       rows.length ? U.h('div', { class: 'vox-list' }, rows) : U.h('p', { class: 'hint', text: 'Команд пока нет.' }),
       U.h('div', { class: 'row2' },
         U.btn('+ Добавить команду', function () { edit(null, U); }),

@@ -5,7 +5,35 @@
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet, $ = P.$;
   var plugin = Net.plugin;
+  var TAB_KEY = 'sg-ctab' + (window.SG_SLOT ? '-' + window.SG_SLOT : '');
   var tab = 'net', GAME_TABS = ['chapter', 'tasks', 'effects', 'voices', 'vars'];   // П52: бывшая «ИГРА»
+  /* П53 (Т86-13 б): открывается та вкладка, что была последней (помнит этот телефон); в первый раз — СЕТЬ */
+  try { var tb0 = localStorage.getItem(TAB_KEY); if (tb0 && GAME_TABS.concat(['net', 'phones', 'log']).indexOf(tb0) >= 0) tab = tb0; } catch (e) { /* память недоступна */ }
+  function setTab(t) {
+    tab = t;
+    delete dots[t];
+    try { localStorage.setItem(TAB_KEY, t); } catch (e) { /* до перезапуска */ }
+  }
+  /* П53 (Т86-15 б; Т87-У19): точка на вкладке — что-то ждёт: ЗАДАНИЯ — задание ждёт назначения, ПЕРЕПИСКА — сообщение мастеру;
+     открыли вкладку — пропала, снова — только от нового */
+  var dots = {}, dotSeen = {};
+  function seeing(t) { return tab === t && $('console').classList.contains('on'); }
+  function dotOn(t) { if (seeing(t) || dots[t]) return; dots[t] = 1; dotDraw(); }
+  function dotDraw() { Array.prototype.forEach.call(document.querySelectorAll('#console-tabs button'), function (b) { b.classList.toggle('dot', !!dots[b.getAttribute('data-ctab')]); }); }
+  function dotTasks() {
+    var g = P.game, s = Net.state || {}, ch = (s.chapter && s.chapter.n) || (P.state && P.state.chapter) || 1, now = {};
+    if (!g || !P.state || !P.state.masterDev || !(g.tasks || []).length) return;
+    g.tasks.map(SG.taskNorm).forEach(function (t) {
+      if (t.mode !== 'one' || !SG.taskIn(t, ch) || SG.isTaskClosed(s[SG.taskKey(t.id)]) || !SG.taskIsOpen(g, t, s, '') || SG.taskAssignees(g, t, s).length) return;
+      var k = t.id + ((s['taskasg:' + t.id] || {}).again ? '@again' : '');
+      now[k] = 1;
+      if (!dotSeen[k]) dotOn('tasks');
+    });
+    dotSeen = now;
+  }
+  var dotT = 0;
+  Net.on('state', function (k) { if (/^(task|chapter$)/.test(k)) { clearTimeout(dotT); dotT = setTimeout(dotTasks, 150); } });
+  Net.on('welcome', function () { clearTimeout(dotT); dotT = setTimeout(dotTasks, 150); });
   var log = [];          // вся переписка, которую видит мастерский телефон
   var center = null;     // состояние центра на этом телефоне (APK)
 
@@ -112,8 +140,11 @@
       var doneBy = t.mode === 'each' ? cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'done'; })
         : (s[SG.taskKey(t.id)] && s[SG.taskKey(t.id)].st === 'done' ? [s[SG.taskKey(t.id)].acc || asg || ''] : []);
       var allDone = t.mode === 'each' ? doneBy.length === cands.length && cands.length > 0 : doneBy.length > 0;
-      var v0 = s[SG.taskKey(t.id)], gone = v0 && v0.st === 'drop';   // П51: снято (все кандидаты завершили день) — без награды
-      var stTxt = gone ? 'СНЯТО' + (v0.by === 'none' ? ' — все кандидаты завершили день' : '') : allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
+      // П51: снято (все кандидаты завершили день) — без награды; П53: и с пульта, событием; «каждому» — сняты все, кто не выполнил
+      var dropped = t.mode !== 'each' ? [] : cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'drop'; });
+      var v0 = t.mode === 'each' ? (dropped.length ? s[SG.taskKey(t.id, dropped[0])] : null) : s[SG.taskKey(t.id)];
+      var gone = v0 && v0.st === 'drop' && (t.mode !== 'each' || dropped.length + doneBy.length === cands.length);
+      var stTxt = gone ? 'СНЯТО' + (v0.by === 'none' ? ' — все кандидаты завершили день' : v0.by === 'master' ? ' — с пульта' : v0.by === 'event' ? ' — событием' : '') + (doneBy.length ? '; выполнили: ' + doneBy.map(accName).join(', ') : '') : allDone ? 'ВЫПОЛНЕНО' + (doneBy[0] ? ' — ' + doneBy.map(accName).join(', ') : '') :
         !isOpen ? 'ЗАКРЫТО' : t.mode === 'one' ? (asg ? 'У: ' + asgs.map(accName).join(', ') + (s['taskasg:' + t.id] && s['taskasg:' + t.id].by === 'auto' ? ' (выбрала система)' : '') :
           'ЖДЁТ НАЗНАЧЕНИЯ' + ((s['taskasg:' + t.id] || {}).again ? ' · ОТКАЗАЛИСЬ ВСЕ' : '') + (reqs.indexOf(t.id) >= 0 ? reqLine(s['taskreq:' + t.id], wait) + callLine(g, s, t) : '')) :
         t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
@@ -155,6 +186,20 @@
             done('ВЫПОЛНЕНО');
           } }, { label: 'Отмена', cls: 'dim' }] });
       }, 'dim'));
+      // П53 (06, 946 (3); Т87-12 б): «Снять» — у любого незакрытого, без награды, через окно
+      if (!allDone) btns.push(btn('Снять', function () {
+        if (!need()) return;
+        P.dialog({ title: 'СНЯТЬ ЗАДАНИЕ?', text: '«' + t.title + '» пропадёт у игроков без награды; задания, которые его ждали, откроются. Отменить нельзя.', buttons: [
+          { label: 'Снять', fn: function () {
+            var N = Net.state || {};
+            (t.mode === 'each' ? cands : ['']).forEach(function (id) {
+              var k = SG.taskKey(t.id, id);
+              if (!SG.isTaskClosed(N[k])) Net.set(k, { st: 'drop', acc: id || asg || '', at: Net.now(), by: 'master' });   // пока окно было открыто, могли выполнить
+            });
+            callStop(g, t);
+            done('СНЯТО');
+          } }, { label: 'Отмена', cls: 'dim' }] });
+      }, 'dim ctask-drop'));
       return h('div', { class: 'ctask', 'data-task': t.id }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
         btns.length ? h('div', { class: 'tbtns' }, btns) : null);
     });
@@ -185,12 +230,15 @@
       // П51 (06, 930): что ещё держит «конец дня» — задания (считает пульт) и файлы (сообщает телефон: dayleft)
       var lf = s['dayleft:' + a.id], nt = SG.dayTasks(g, s, ch, a.id).length, nf = lf && lf.ch === ch ? +lf.f || 0 : null;
       var left = nt || nf ? 'осталось: ' + [nt ? 'заданий ' + nt : '', nf ? 'файлов ' + nf : ''].filter(Boolean).join(', ') : '';
+      // П53 (06, 947 (3); Т87-У14): «ОЖИДАЙТЕ» дольше rest мин — жёлтым; в авторежиме — нет
+      var rw = s['rest:' + a.id], rm = rw && rw.ch === ch && !au && !(de && de.ch === ch) ? Math.floor((Net.now() - rw.at) / 60000) : -1, rl = SG.infCfg(g).rest;
+      var late = rl > 0 && rw && rm >= 0 && Net.now() - rw.at >= rl * 60000;
       return h('tr', { 'data-acc': a.id }, h('td', { text: (a.num ? a.num + ' · ' : '') + (a.name || '?') }),
-        h('td', { class: 'cleft', text: left || (idle && idle.ch === ch ? 'свободен' : '') }),
+        h('td', { class: 'cleft' }, left || (idle && idle.ch === ch ? 'свободен' : ''), late ? h('div', { class: 'crest', text: 'ждёт ' + rm + ' мин' }) : null),
         // П52 (Т84-6 б, Т85-У24): «завершить за него» — с подтверждением, отменить нельзя
         h('td', {}, de && de.ch === ch ? 'конец дня' + (de.by === 'master' ? ' (мастер)' : '') : au ? null : btn('ЗАВЕРШИТЬ', function () {
           if (!need()) return;
-          P.dialog({ title: 'ЗАВЕРШИТЬ ДЕНЬ ЗА ПЕРСОНАЖА?', text: (a.name || '?') + (left ? ' — ' + left : '') + '. Новые общие задания ему больше не придут, невыполненное закроется в конце главы. Отменить нельзя.', buttons: [
+          P.dialog({ title: 'ЗАВЕРШИТЬ ДЕНЬ ЗА ПЕРСОНАЖА?', text: (a.name || '?') + (left ? ' — ' + left : '') + '. Его невыполненные задания закроются сразу, как в конце главы, и чужие, которые их ждали, откроются; новые общие ему не придут. Отменить нельзя.', buttons: [
             { label: 'Завершить', fn: function () { Net.set('dayend:' + a.id, { ch: ch, at: Net.now(), by: 'master' }); done('ДЕНЬ ЗАВЕРШЁН'); } }, { label: 'Отмена', cls: 'dim' }] });
         }, 'dim cday-end')),
         h('td', {}, btn(au ? 'АВТО: ВКЛ' : 'АВТО: ВЫКЛ', function () {
@@ -301,6 +349,8 @@
   Net.on('state', revLog);
   Net.on('welcome', function () { Object.keys(Net.state || {}).forEach(function (k) { revLog(k, Net.state[k]); }); });
   P.on('msg', function (o) {
+    // П53 (Т86-15 б): сообщение мастеру (чат с Руководителем, заметка) — точка у ПЕРЕПИСКИ
+    if (P.state && P.state.masterDev && (o.kind === 'report' || (o.kind === 'chat' && (o.to || []).indexOf('acc:@boss') >= 0)) && !(o.from && o.from.role === 'master')) dotOn('log');
     if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new') {
       log.push(o);
       if (log.length > 500) log.shift();
@@ -314,9 +364,10 @@
   Net.on('state', function (k) { if ((k === 'probe' || k === 'handsProbe' || /^spyk:/.test(k)) && $('console').classList.contains('on') && tab === 'phones' && !typing()) render(); });
   Net.on('state', function (k) {   // П47; П52: задания, влияние — вкладка ЗАДАНИЯ, день — ГЛАВА (только своя карточка: выбор главы не сбивать)
     if (!$('console').classList.contains('on') || typing()) return;
-    if (tab === 'tasks' && /^(task(open|asg)?:|thanks$)/.test(k)) render();
-    if (tab === 'chapter' && /^(task(open|asg)?:|idle:|auto:|dayend:|daydone:|dayleft:)/.test(k)) dayRefresh();
+    if (tab === 'tasks' && /^(task(open|asg|drop)?:|thanks$)/.test(k)) render();
+    if (tab === 'chapter' && /^(task(open|asg)?:|idle:|auto:|dayend:|daydone:|dayleft:|rest:)/.test(k)) dayRefresh();
   });
+  setInterval(function () { if ($('console').classList.contains('on') && tab === 'chapter' && !typing() && Object.keys(Net.state || {}).some(function (k) { return /^rest:/.test(k); })) dayRefresh(); }, 15000);   // П53: минуты ожидания
   function dayRefresh() { var b = $('cday-box'); if (b && P.game) { b.innerHTML = ''; b.appendChild(dayCard(P.game)); } }
   // П16: проба голоса — что услышал каждый телефон (центр шлёт только мастеру)
   var heardLog = [];
@@ -334,7 +385,8 @@
   function dot() { var d = $('console-net'); d.classList.toggle('up', Net.up); d.textContent = Net.up ? '● СВЯЗЬ' : Net.url ? '○ НЕТ СВЯЗИ' : '○ НЕТ СЕТИ'; }
 
   /* П52 (дополнение к Т84; Т85-26 б…28 б): «ИГРА» разделена по вкладкам; уведомление — в ПЕРЕПИСКЕ (всё, что мастер пишет игрокам) */
-  var TABS = [['net', 'СЕТЬ'], ['phones', 'ТЕЛЕФОНЫ'], ['chapter', 'ГЛАВА'], ['tasks', 'ЗАДАНИЯ'], ['effects', 'ЭФФЕКТЫ'], ['voices', 'ГОЛОСА'], ['vars', 'ПЕРЕМЕННЫЕ'], ['log', 'ПЕРЕПИСКА']];
+  /* П53 (Т86-14 б): частое — вперёд */
+  var TABS = [['chapter', 'ГЛАВА'], ['tasks', 'ЗАДАНИЯ'], ['log', 'ПЕРЕПИСКА'], ['effects', 'ЭФФЕКТЫ'], ['phones', 'ТЕЛЕФОНЫ'], ['voices', 'ГОЛОСА'], ['vars', 'ПЕРЕМЕННЫЕ'], ['net', 'СЕТЬ']];
   var tabAt = '', tabsX = 0;
   $('console-tabs').addEventListener('scroll', function () { tabsX = $('console-tabs').scrollLeft; });
   function render() {
@@ -342,8 +394,10 @@
     var tabs = $('console-tabs');
     tabs.innerHTML = '';
     TABS.forEach(function (t) {
-      tabs.appendChild(h('button', { class: tab === t[0] ? 'on' : '', 'data-ctab': t[0], text: t[1], on: { click: function () { tab = t[0]; render(); } } }));
+      tabs.appendChild(h('button', { class: tab === t[0] ? 'on' : '', 'data-ctab': t[0], text: t[1], on: { click: function () { setTab(t[0]); render(); } } }));
     });
+    if (dots[tab]) delete dots[tab];
+    dotDraw();
     // П52 (Т85-27 б): строка вкладок листается; открытая — на виду
     tabs.scrollLeft = tabsX;
     var on = tabs.querySelector('.on');
@@ -427,7 +481,7 @@
     var termOn = terms.some(function (p) { return p.online; });
     box.appendChild(card('В СЕТИ · ' + netCount(peers),
       st.masterDev ? h('div', { class: 'row2' }, h('span', { class: 'term-line', text: 'Терминал: ' + (termOn ? '● в сети' : terms.length ? '○ нет связи' : '○ не подключался') }),
-        btn('Записать в терминал', function () { tab = 'vars'; if (folds['АВТОМАТИКА И ТЕРМИНАЛ']) foldSet('АВТОМАТИКА И ТЕРМИНАЛ', false); render(); setTimeout(function () { var x = document.querySelector('#console .term-name'); if (x) { x.scrollIntoView(); x.focus(); } }, 50); }, 'dim')) : null,
+        btn('Записать в терминал', function () { setTab('vars'); if (folds['АВТОМАТИКА И ТЕРМИНАЛ']) foldSet('АВТОМАТИКА И ТЕРМИНАЛ', false); render(); setTimeout(function () { var x = document.querySelector('#console .term-name'); if (x) { x.scrollIntoView(); x.focus(); } }, 50); }, 'dim')) : null,
       st.masterDev ? (peers.length ? h('div', { class: 'peers' }, peers.map(function (p) {
         var ago = p.online ? '' : ' · ' + Math.round((Net.now() - p.last) / 60000) + ' мин назад';
         return h('div', { class: 'peer' + (p.online ? ' on' : '') }, h('span', { text: (p.online ? '● ' : '○ ') + (p.dev === st.dev ? 'ЭТОТ ТЕЛЕФОН · ' : '') + (p.role === 'terminal' ? 'ТЕРМИНАЛ' : p.role === 'master' ? 'МАСТЕР' + (p.acc ? ' · ' + accName(p.acc) : '') : accName(p.acc)) }),

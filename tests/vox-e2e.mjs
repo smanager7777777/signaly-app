@@ -1,14 +1,16 @@
 // СИГНАЛЫ — П49: «Новые голоса» (свои голосовые команды со звуком) — настоящий центр (Java) + пульт мастера и «телефоны» в Chromium.
 // Проверяет: пульт «ГОЛОСА» → «НОВЫЕ ГОЛОСА» → «+ Добавить команду» (аудиофайл, фраза активации и отмены; проверка фраз);
-// команда и звук уходят на все телефоны (vox у центра, voxfile всем), позже подключившийся получает их, телефон без звука
-// просит у мастера (voxneed) и получает на свой адрес; услышал фразу — звук и сбой с обеими фразами; фраза отмены —
+// команда и звук уходят на все телефоны (vox у центра, звук — частями), позже подключившийся получает их, телефон без звука
+// просит у мастера и получает на свой адрес; услышал фразу — звук и сбой с обеими фразами; фраза отмены —
 // стоп; звук кончился — сбой снят; без функции «Голос» слушает только «Новые голоса» (фразы кодов — нет); «Стоп на всех»;
 // «Удалить команду» — пропадает у всех. Распознавания в браузере нет — фраза подаётся P.voiceHeard (как проба голоса).
+// П53 (06, 948): звук — частями живым потоком (в файл центра не попадает), полоса на пульте, сумма, недостающие части — ещё раз;
+// «один раз» при фразе отмены, фразы скрыты; предел 20 МБ.
 // П51: фразы отмены нет — сбой снимается сам после одного воспроизведения (и когда звука на телефоне нет).
 // node tests/vox-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, python3)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, existsSync, writeFileSync, statSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildJava, startCenter } from './net-test.mjs';
@@ -35,6 +37,9 @@ function wav(sec) {
 }
 const SND = tmp + '/tone.wav';
 writeFileSync(SND, wav(2));
+const BIG = tmp + '/big.wav', HUGE = tmp + '/huge.wav';
+writeFileSync(BIG, wav(200));   // ~3 МБ — 25 частей
+writeFileSync(HUGE, Buffer.alloc(21 * 1024 * 1024));
 
 const pack = await makePack(JSON.parse(JSON.stringify(g)));
 buildJava();
@@ -46,12 +51,12 @@ const NET = 'SGNET:ws://127.0.0.1:' + PORT;
 const web = spawn('python3', ['-m', 'http.server', '8781', '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist/www'), stdio: 'ignore' });
 await sleep(700);
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-const errors = [];
+const errors = [];   // «SG-TEST» — нарочно потерянные части
 async function phone(name) {
   const ctx = await browser.newContext({ viewport: { width: 400, height: 800 }, deviceScaleFactor: 1, hasTouch: true });
   const p = await ctx.newPage();
-  p.on('pageerror', (e) => errors.push(name + ': ' + e.message));
-  p.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_CONNECTION|navigator.vibrate/.test(m.text())) errors.push(name + ' console: ' + m.text()); });
+  p.on('pageerror', (e) => { if (!/SG-TEST/.test(e.message)) errors.push(name + ': ' + e.message); });
+  p.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_CONNECTION|navigator.vibrate|SG-TEST/.test(m.text())) errors.push(name + ' console: ' + m.text()); });
   await p.goto('http://127.0.0.1:8781/');
   await p.locator('#scr-boot.on').waitFor();
   await p.setInputFiles('#file', { name: 'test.sgpack', mimeType: 'application/zip', buffer: pack });
@@ -93,6 +98,10 @@ await pM.locator('#dlg.on input.vox-off').fill('выключи сирену');
 await pM.locator('#dlg.on .btn', { hasText: 'СОХРАНИТЬ' }).click();
 ok(await waitFor(async () => /аудиофайл/.test(await pM.locator('#dlg.on .vox-fname').textContent())), 'без аудиофайла — не сохраняется');
 await pM.locator('#dlg.on input.vox-name').fill('сирена');
+ok(await pM.locator('#dlg.on input.vox-loop').isChecked() && await pM.locator('#dlg.on input.vox-show').isChecked(), 'П53: по умолчанию — по кругу (есть фраза отмены), фразы видны');
+await pM.locator('#dlg.on input.vox-file').setInputFiles(HUGE);
+await pM.locator('#dlg.on .btn', { hasText: 'СОХРАНИТЬ' }).click();
+ok(await waitFor(async () => /20 МБ/.test(await pM.locator('#dlg.on .vox-fname').textContent())), 'П53: больше 20 МБ — не сохраняется');
 await pM.locator('#dlg.on input.vox-file').setInputFiles(SND);
 await pM.screenshot({ path: `${shots}/vox-1-form.png` });
 await pM.locator('#dlg.on .btn', { hasText: 'СОХРАНИТЬ' }).click();
@@ -104,7 +113,7 @@ await pM.screenshot({ path: `${shots}/vox-2-console.png` });
 
 // 2. звук дошёл до телефонов в сети
 ok(await waitFor(async () => (await pB.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === cmd.v && (await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === cmd.v),
-  'B и D: звук команды получен (voxfile всем)');
+  'B и D: звук команды получен (частями)');
 
 // 3. фраза активации — звук и сбой с обеими фразами; отмена — стоп
 ok(await heard(pB, 'включи сирену'), 'B: фраза активации распознана');
@@ -143,7 +152,7 @@ ok(await waitFor(async () => (await pE.evaluate(() => window.sgPlayer.P.voxList(
 await pD.evaluate((id) => window.sgPlayer.P.voxDrop(id), cmd.id);
 ok((await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === 0, 'D: звук убран (проверка)');
 await pD.evaluate(() => window.sgPlayer.P.voxResync());
-ok(await waitFor(async () => (await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === cmd.v, 8000), 'D: попросил звук у мастера (voxneed) — получен снова');
+ok(await waitFor(async () => (await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === cmd.v, 8000), 'D: попросил звук у мастера — получен снова');
 
 // П50 (Т82-7): играет только у первого услышавшего; отмена, услышанная другим, снимает у всех; Т82-13 а — «звук у N из M»
 await heard(pB, 'включи сирену');
@@ -170,6 +179,30 @@ await pD.evaluate((id) => window.sgPlayer.P.voxDrop(id), cmd.id);
 await heard(pD, 'включи сирену');
 ok(await waitFor(async () => /СБОЙ/.test(await lay(pD))), 'П51: D — сбой без звука');
 ok(await waitFor(async () => (await lay(pD)) === '', 8000), 'П51: D — звука нет, сбой всё равно снят сам');
+
+// 8б. П53 (06, 948): один раз, даже если есть фраза отмены; фразы скрыты; большой звук — частями
+await waitFor(async () => (await pD.evaluate((id) => window.sgPlayer.P.voxHave(id), cmd.id)) === cmd.v, 12000);
+await pM.evaluate((c) => window.sgPlayer.net.set('vox', [Object.assign({}, c, { loop: false, show: false })]), cmd);
+ok(await waitFor(async () => (await pB.evaluate(() => (window.sgPlayer.P.voxList()[0] || {}).loop)) === false), 'П53: команда «один раз», фразы скрыты');
+await heard(pB, 'включи сирену');
+ok(await waitFor(async () => /СБОЙ/.test(await lay(pB))) && !(await pB.locator('#vox-lay .vox-on').isVisible()) && !(await pB.locator('#vox-lay .vox-off').isVisible()), 'П53: B — сбой без фраз на экране');
+ok(await waitFor(async () => (await lay(pB)) === '', 8000), 'П53: фраза отмены есть, но звук сыграл один раз — снято само');
+// у D «теряется» каждая третья часть (первый раз) — попросит недостающие; полоса на пульте
+await pD.evaluate(() => { const a0 = window.atob; let n = 0; window.__lost = 0; window.atob = function (s) { if (s.length > 100000 && ++n % 3 === 0 && window.__lost < 5) { window.__lost++; throw new Error('SG-TEST потеряна часть'); } return a0(s); }; });
+await vcard.locator('.vox-row').click();
+await pM.locator('#dlg.on input.vox-file').setInputFiles(BIG);
+await pM.evaluate(() => { window.__bar = 0; window.__barT = setInterval(() => { const b = document.querySelector('.vox-row .vox-bar'); if (b && !b.hidden && parseInt(b.firstChild.style.width, 10) > 0) window.__bar++; }, 20); });
+await pM.locator('#dlg.on .btn', { hasText: 'СОХРАНИТЬ' }).click();
+ok(await waitFor(async () => { const v = (await cst(pM, 'vox') || [])[0]; return v && v.v !== cmd.v && v.size > 3000000 && v.sum > 0; }), 'П53: новый звук ~3 МБ — в списке, с суммой');
+const big = (await cst(pM, 'vox'))[0];
+for (const [p, n] of [[pB, 'B'], [pE, 'E'], [pD, 'D (терял части)']])
+  ok(await waitFor(async () => (await p.evaluate((id) => window.sgPlayer.P.voxHave(id), big.id)) === big.v, 40000), 'П53: ' + n + ' — звук собран');
+ok((await pD.evaluate(() => window.__lost)) === 5, 'П53: у D части правда терялись');
+ok((await pM.evaluate(() => { clearInterval(window.__barT); return window.__bar; })) > 0, 'П53: пульт — полоса рассылки шла');
+ok(await waitFor(async () => /звук у 3 из 3 телефонов/.test(await pM.locator('.vox-row').textContent()) && !(await pM.locator('.vox-row .vox-bar').isVisible())), 'П53: пульт сам обновил «звук у 3 из 3», полосы нет');
+ok(await pD.evaluate((id) => new Promise((ok) => { const r = indexedDB.open('sg-vox'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('a:' + id); q.onsuccess = () => ok(q.result.blob.size); }; }), big.id) === big.size, 'П53: размер у D — как у файла');
+await sleep(2500);
+ok(statSync(centerFile).size < 400000, 'П53: в файл центра звук не попал: ' + Math.round(statSync(centerFile).size / 1024) + ' КБ');
 
 // 9. удалить команду — пропадает у всех
 await vcard.locator('.vox-row').click();

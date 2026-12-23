@@ -378,6 +378,7 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .ctabs::-webkit-scrollbar{display:none}
 .ctabs button{flex:1 0 auto;white-space:nowrap;padding:12px 10px;font-size:13px;letter-spacing:.1em;color:var(--dim);border-bottom:2px solid transparent}
 .ctabs button.on{color:var(--accent);border-bottom-color:var(--text)}
+.ctabs button.dot::after{content:'';display:inline-block;width:7px;height:7px;margin-left:6px;border-radius:50%;background:#ffd23a;vertical-align:middle}
 #console-body{flex:1;overflow-y:auto;padding:12px}
 #console-net{margin-left:auto;font-size:12px}
 .ccard{border:1px solid var(--dim);background:var(--panel);padding:12px;margin-bottom:12px}
@@ -406,6 +407,7 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .cday{width:100%;border-collapse:collapse;font-size:13px}
 .cday td{padding:3px 6px;border-bottom:1px solid var(--dim)}
 .cday .btn{padding:4px 8px;font-size:12px}
+.crest{color:#ffd23a}
 .ccard .hint.warn{color:var(--warn)}
 .peers{display:flex;flex-direction:column;gap:4px}
 .peer{display:flex;justify-content:space-between;gap:8px;color:var(--dim);font-size:13px}
@@ -897,3 +899,6 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 .vox-list{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .vox-row{display:block;width:100%;text-align:left;padding:8px;border:1px solid var(--dim)}
 .vox-row .vox-sub{display:block;opacity:.8;font-size:12px}
+.vox-row .vox-bar{display:block;height:4px;margin-top:6px;border:1px solid var(--dim)}
+.vox-row .vox-bar[hidden]{display:none}
+.vox-row .vox-bar b{display:block;height:100%;width:0;background:var(--accent)}

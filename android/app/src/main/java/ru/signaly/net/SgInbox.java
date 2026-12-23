@@ -9,12 +9,18 @@ import java.util.List;
  *  поменяться местами, и страница, увидев номер N+1 раньше N, выбрасывала N как «старое».
  *  Так терялось state от своего же встряхивания (правило «на телефоне»: set ушёл центру, ответ пришёл
  *  в тот же миг, что и t:'phone'): пульт на этом телефоне показывал старое значение (замечание П19-1).
+ *  П53: части звуков «Новых голосов» и снимки — большие; чтобы буфер не занимал всю память, хранится не больше BIG_MAX
+ *  знаков больших сообщений (от BIG): самые старые большие заменяются пометкой {"t":"cut"} (номера не сдвигаются; страница
+ *  её пропускает, недостающую часть звука попросит снова).
  *  Теперь выдача номера и передача странице — под одним замком, порядок всегда тот же, что и номера. */
 public class SgInbox {
   public interface Sink { void onText(long idx, String text); }
 
   final List<String> buf = new ArrayList<>();
   long base = 0;
+  static final int BIG = 60000, BIG_MAX = 12000000;
+  static final String CUT = "{\"t\":\"cut\"}";
+  long big = 0;   // знаков в больших сообщениях буфера
   final int max;
   public volatile Sink sink;
 
@@ -24,7 +30,12 @@ public class SgInbox {
   public long add(String text) {
     synchronized (buf) {
       buf.add(text);
-      while (buf.size() > max) { buf.remove(0); base++; }
+      if (text.length() >= BIG) big += text.length();
+      while (buf.size() > max) { String old = buf.remove(0); if (old.length() >= BIG) big -= old.length(); base++; }
+      for (int k = 0; big > BIG_MAX && k < buf.size() - 1; k++) {
+        String old = buf.get(k);
+        if (old.length() >= BIG) { big -= old.length(); buf.set(k, CUT); }
+      }
       long idx = base + buf.size() - 1;
       Sink s = sink;
       if (s != null) {

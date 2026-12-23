@@ -76,6 +76,19 @@ public class InboxCheck {
     ok(page.dropped == 0, "ни одно сообщение не выброшено");
     Object v = ((java.util.Map<?, ?>) c.snapshotCopy().get("state")).get("var:shakes");
     ok(v instanceof Number && ((Number) v).intValue() == n, "центр насчитал " + n + " встряхиваний: " + v);
+    // П53: большие сообщения (части звуков) не копятся в буфере без предела; номера не сдвигаются, новые — целы
+    SgInbox bi = new SgInbox(600);
+    char[] cs = new char[180000];
+    java.util.Arrays.fill(cs, 'x');
+    String bigText = new String(cs);
+    for (int i = 0; i < 160; i++) { bi.add(bigText); bi.add("{\"t\":\"state\",\"n\":" + i + "}"); }
+    long[] nx = { 0 };
+    List<String> all = bi.drain(0, nx);
+    long sum = 0;
+    int small = 0;
+    for (String t : all) { sum += t.length(); if (t.startsWith("{\"t\":\"state\"")) small++; }
+    ok(all.size() == 320 && nx[0] == 320 && small == 160, "П53: буфер — номера и малые сообщения целы: " + all.size());
+    ok(sum < 12200000 && all.get(318).length() == 180000 && all.get(0).length() < 20, "П53: старые большие заменены пометкой, всего " + sum + " знаков");
     sender.shutdown();
     link.stop();
     c.stop();

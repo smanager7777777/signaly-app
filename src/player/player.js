@@ -1090,6 +1090,7 @@
     var was = finishing;
     var mgWas = !!(P.mgRunning && P.mgRunning());
     finishing = { app: null };
+    if (ap && r.code && P.taskMate && (o.kind === 'open' || o.kind === 'already')) P.taskMate(ap, r.code.code);   // П53: напарник задания
     try { if (o.kind === 'open' || o.kind === 'already') doActions(o.actions, r.noNet); }
     finally { var hid = finishing.app; finishing = was; }
     // терминалу Twine: «на телефоне ввели код» (условие «пришло с телефона», сессия П9)
