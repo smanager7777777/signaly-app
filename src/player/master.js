@@ -459,7 +459,7 @@
     // П53 (Т86-15 б): сообщение мастеру (чат с Руководителем, заметка) — точка у ПЕРЕПИСКИ
     if (P.state && P.state.masterDev && o.kind === 'extra') { dotOn('log'); extraIn(o); }   // П54
     if (P.state && P.state.masterDev && (o.kind === 'report' || (o.kind === 'chat' && (o.to || []).indexOf('acc:@boss') >= 0)) && !(o.from && o.from.role === 'master')) dotOn('log');
-    if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new' || o.kind === 'extra' || o.kind === 'item') {
+    if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new' || o.kind === 'extra' || o.kind === 'item' || o.kind === 'dose' || o.kind === 'issue') {
       log.push(o);
       if (log.length > 500) log.shift();
       if (tab === 'log' && $('console').classList.contains('on')) render();
@@ -1038,6 +1038,7 @@
       var d = new Date((o.at || Date.now()) - Net.offset);
       var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
         o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'reveal' ? '[раскрыт файл] «' + (b.title || b.id || '') + '»' + (b.auto ? ' — сразу после прочтения' : '') : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
+        o.kind === 'dose' || o.kind === 'issue' ? '[' + (o.kind === 'issue' || b.cab ? 'выдано из шкафчика' : 'передано') + '] ' + ((SG.byId(P.game.res || [], b.res) || {}).name || '?') + (b.who ? ' → ' + b.who : '') + (b.stolen ? ' (краденое)' : '') :
         o.kind === 'item' ? '[предмет] «' + ((SG.byId(P.game.apps, b.app) || {}).name || '?') + '» — ' + ({ give: 'передан' + (b.pay ? ' в обмен' : ''), offer: 'предложен обмен', yes: 'согласен', no: 'отказ' }[b.op] || '') :
         o.kind === 'extra' ? '[ВНЕ ИГРЫ] ' + (b.text || '') :
         o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :

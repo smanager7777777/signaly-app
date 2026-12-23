@@ -445,7 +445,7 @@
   /* ---------- вкладки ---------- */
   var TABS = [
     ['general', 'Общее'], ['chapters', 'Главы и стили'], ['accounts', 'Аккаунты'], ['header', 'Шапка и меню'], ['blocks', 'Блоки данных'],
-    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
+    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
   ];
   function renderNav() {
     var nav = $('nav');
@@ -468,7 +468,7 @@
     var p = $('panel');
     var keepScroll = p.scrollTop;
     p.innerHTML = '';
-    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
+    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
       check: pCheck, qr: pQr, sstv: pSstv, preview: pPreview }[ui.tab];
     add(p, f());
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      doseHint: 'Вещество: подсказка под камерой', doseTake: 'Вещество: свой бейдж — вопрос', dosePut: 'Вещество: в ящик — вопрос', doseFit: 'Вещество: на что наводить (после «только для»)', doseDeny: 'Вещество больше не действует', cabList: 'Шкафчик: лист выдачи', cabNone: 'Шкафчик: ещё никому не выдано', cabLeft: 'Шкафчик: остаток (тому, кто выдаёт)', cabGive: 'Шкафчик: выдать',
       roomUnknown: 'Отсек неизвестен (серое окно)', roomLocked: 'Отсек заблокирован', roomOpen: 'Уведомление: открыт отсек (дальше — название)', cabinShut: 'Чужая каюта: «использовать»', cabinAsk: 'Чужая каюта: «особое» — вопрос', sheetBad: 'Красный лист: пометка до его главы',
       notFit: 'Прибор на чужом QR (перед списком подходящих)', giveAsk: 'Предмет: вопрос перед передачей', itemGot: 'Предмет: получен от другого', itemOffer: 'Предмет: предложен обмен', itemNo: 'Предмет: обмен отклонён',
       dayDone: 'Конец дня: все завершили'
@@ -1438,6 +1439,39 @@
     }
     draw();
     return box;
+  }
+  /* ---------- П58 (К9; 06, 184, 360, 402, 862): вещества, медшкафчик, ящики ---------- */
+  function pRes() {
+    var g = P.game;
+    ['res', 'boxes'].forEach(function (k) { if (!Array.isArray(g[k])) g[k] = []; });
+    var cab = g.cabinet = SG.normCabinet(g.cabinet);
+    function vars(personal) { return [['', '— не выбрана —']].concat((g.shared || []).filter(function (v) { return !!v.personal === personal; }).map(function (v) { return [v.name, v.label || v.name]; })); }
+    return [h('h1', { text: 'Вещества' }),
+      h('p', { class: 'lead', text: 'Доза — предмет в ИНВ с числом. Сколько у персонажа, хранит личная переменная («Общее» → «Общие переменные», начальное — у каждого своё); находки и награды прибавляют её действием «Переменная». Свой бейдж — принять, чужой — отдать, ящик — убрать.' }),
+      twoCol({ key: 'res', items: g.res, label: function (r) { return r.name; }, small: function (r) { return r.var || 'нет переменной'; },
+        add: function () { var r = SG.normRes({ name: 'Новое вещество' }); g.res.push(r); return r; },
+        form: function (r, drawList) {
+          SG.normRes(r);
+          return [moveDel(g.res, r, null), h('div', { class: 'card' },
+            h('div', { class: 'grid2' }, fld('Название', r, 'name', { after: drawList }), fld('Сколько у персонажа (личная переменная)', r, 'var', { options: vars(true), after: drawList })),
+            fld('Описание («?»)', r, 'desc', { area: true, rows: 2 }), fld('Голосовая команда (без имени)', r, 'voice'),
+            fld('Принял — текст', r, 'takeText'), h('div', { class: 'f' }, h('label', { text: 'Принял — действия (его телефон)' }), actionsEditor(r.takeActions, true)),
+            h('div', { class: 'grid2' }, fld('Не действует, начиная с главы (0 — нет)', r, 'denyCh', { type: 'number', after: function () { r.denyCh = Math.max(0, parseInt(r.denyCh, 10) || 0); } }),
+              r.denyCh ? fld('Через сколько минут сказать', r, 'denyMin', { type: 'number', after: function () { r.denyMin = Math.max(0, +r.denyMin || 0); } }) : h('div')),
+            r.denyCh ? fld('Что сказать', r, 'denyText', { placeholder: g.texts.doseDeny }) : null)];
+        } }),
+      h('div', { class: 'card cab-card' }, h('h3', { text: 'Медшкафчик' }), check('Есть', cab, 'on', render),
+        cab.on ? h('div', {}, h('div', { class: 'grid2' }, fld('Название', cab, 'name'), fld('QR', cab, 'code', { button: randBtn(cab, 'code', 6) })),
+          h('div', { class: 'grid3' }, fld('Вещество', cab, 'res', { options: [['', '— не выбрано —']].concat(g.res.map(function (r) { return [r.id, r.name]; })) }), fld('Сколько внутри (общая переменная)', cab, 'var', { options: vars(false) }),
+            fld('Кто выдаёт', cab, 'medic', { options: [['', '— никто —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })) })),
+          fld('«Осмотреть» — описание', cab, 'text', { area: true, rows: 2, hint: '«Использовать» — лист выдачи (тому, кто выдаёт, — и остаток); «особое» — выдать, а у остальных — проникнуть.' }),
+          fld('Проникновение — мини-игра (успех — одна доза)', cab, 'stealGame', { options: [['', 'без игры — сразу']].concat((g.games || []).map(function (x) { return [x.id, x.name]; })) }),
+          h('div', { class: 'f' }, h('label', { text: 'Проникновение — действия' }), actionsEditor(cab.breakActions, true))) : null),
+      h('div', { class: 'card box-card' }, h('h3', { text: 'Ящики — спрятать и взять' }), g.boxes.map(function (b, i) {
+        SG.normBox(b);
+        return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', b, 'name'), fld('QR', b, 'code', { button: randBtn(b, 'code', 6) }), fld('«Осмотреть»', b, 'text')),
+          h('button', { class: 'small danger', text: 'Удалить', on: { click: function () { g.boxes.splice(i, 1); changed(); render(); } } }));
+      }), h('button', { text: '+ Ящик', on: { click: function () { g.boxes.push(SG.normBox({ code: randomCode(6) })); changed(); render(); } } }))];
   }
   /* ---------- П57 (К5; 06, 347, 411, 621, 864, 874): отсеки ---------- */
   function pRooms() {

@@ -971,6 +971,7 @@
     if (r.kind === 'hackdef') { if (P.hackDefend) P.hackDefend(true); return true; }   // П25 (06, 148): защита от взлома кодом
     if (r.kind === 'net') { P.joinNet(r.url); return true; }
     if (r.kind === 'gift') { gift(r.block); return true; }
+    if (state.account && P.storeScan && P.storeScan(raw, app)) return true;   // П58: медшкафчик, ящики — dose.js
     // П57 (К5): отсек по статусу, чужая каюта, ловушка — rooms.js
     if (r.kind === 'room' || r.kind === 'cabin') return P.roomScan(r, ap);
     if (state.account && P.trapScan && P.trapScan(r, app, ap, raw)) return true;
@@ -1845,6 +1846,7 @@
     (P.appList ? P.appList(shownApps) : []).filter(function (a) { return !menuHidden('apps') || shownApps.indexOf(a.id) >= 0; }).forEach(function (a) {
       rest.push({ key: 'app-' + a.id, label: a.name, icon: 'apps', color: a.color || '', cnt: P.appLeftText ? P.appLeftText(a) : '', act: function () { P.openApp(a); } });
     });
+    (P.resItems ? P.resItems() : []).forEach(function (x) { rest.push(x); });   // П58: вещества
     SG.tabletBlocks(game, flatState()).forEach(function (b) {
       rest.push({ key: 'tab-' + b.id, label: 'ПЛАНШЕТ', icon: 'tab', act: function () { openTablet(b); } });
     });

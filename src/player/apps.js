@@ -152,14 +152,15 @@
   P.toolPhrases = function () {
     if (!P.game || !P.acc()) return [];
     var out = SG.BASE_TOOLS.map(function (t) { return { id: t.id, name: t.name, text: SG.toolPhrase(P.game, P.acc(), SG.baseInfo(P.game, t.id).voice) }; })
-      .concat(list().map(function (a) { return { id: 'app-' + a.id, name: a.name, text: SG.toolPhrase(P.game, P.acc(), a.voice) }; }));
+      .concat(list().map(function (a) { return { id: 'app-' + a.id, name: a.name, text: SG.toolPhrase(P.game, P.acc(), a.voice) }; }))
+      .concat((P.game.res || []).filter(function (r) { return P.doseCount(r.id) > 0; }).map(function (r) { return { id: 'res-' + r.id, name: r.name, text: SG.toolPhrase(P.game, P.acc(), r.voice) }; }));
     return out.filter(function (x) { return x.text; });
   };
   P.toolVoice = function (key) {
     var x = P.toolPhrases().filter(function (y) { return y.id === key; })[0];
     if (!x) return false;
     if ($('scanlay').classList.contains('on')) closeLay();
-    setTimeout(function () { if (/^app-/.test(key)) { var a = own(key.slice(4)); if (a) openApp(a, true); } else P.useTool(key, true); }, 60);
+    setTimeout(function () { if (/^app-/.test(key)) { var a = own(key.slice(4)); if (a) openApp(a, true); } else if (/^res-/.test(key)) P.resOpen(key.slice(4)); else P.useTool(key, true); }, 60);
     return true;
   };
   /* П25 (06, 149): «держи ровно» — после QR измерение идёт a.steady с, пока телефон неподвижен; дрогнул — сначала. */

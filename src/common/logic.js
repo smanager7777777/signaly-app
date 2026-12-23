@@ -84,6 +84,16 @@
     cabinShut: 'ЗАПЕРТО',
     cabinAsk: 'ПРОНИКНУТЬ?',
     sheetBad: 'ДАННЫЕ ПОВРЕЖДЕНЫ',
+    // П58 (К9; 06, 184, 360, 862): вещества, медшкафчик, ящики
+    doseHint: 'Бейдж — свой или другого, ящик',
+    doseTake: 'ПРИНЯТЬ?',
+    dosePut: 'УБРАТЬ?',
+    doseFit: 'бейдж, ящик',
+    doseDeny: 'НЕ ДЕЙСТВУЕТ',
+    cabList: 'ЛИСТ ВЫДАЧИ',
+    cabNone: 'Пока никому.',
+    cabLeft: 'Осталось:',
+    cabGive: 'ВЫДАТЬ?',
     notFit: 'НЕ ПОДХОДИТ. ТОЛЬКО ДЛЯ:',
     lookNone: 'НИЧЕГО ОСОБЕННОГО',   // П56 (К4-г; 06, 175, 864): основной предмет на QR без ответа или ещё не открытом
     askYes: 'ПОДТВЕРДИТЬ',   // П56 (06, 176): запрос персонажу
@@ -347,6 +357,9 @@
     g.codes = Array.isArray(g.codes) ? g.codes : [];
     g.codes.forEach(normCode);
     g.rooms = (Array.isArray(g.rooms) ? g.rooms : []).map(normRoom);   // П57 (К5)
+    g.res = (Array.isArray(g.res) ? g.res : []).map(normRes);   // П58 (К9)
+    g.boxes = (Array.isArray(g.boxes) ? g.boxes : []).map(normBox);
+    g.cabinet = normCabinet(g.cabinet);
     g.apps = Array.isArray(g.apps) ? g.apps : [];
     g.apps.forEach(function (a) {
       a.id = a.id || uid('p');
@@ -540,6 +553,29 @@
   }
   var TASK_OPEN = [['', 'с начала главы (и после заданий из списка)'], ['event', 'по событию'],
     ['manual', 'действием «Задание → открыть» (код, правило, пульт)']];
+  /* ---------- П58 (К9, часть 1; 06, 184, 360, 402, 862): вещества ----------
+     game.res: {id, name, var — личная переменная «сколько у персонажа», desc, voice, takeText, takeActions, denyCh (0 — нет), denyMin,
+     denyText}; game.cabinet: {on, name, code, res, var — общая переменная «сколько в шкафчике», medic, text, breakActions, stealGame};
+     game.boxes: {id, name, code, text} — ящики: спрятать и взять. */
+  function normRes(r) {
+    r = r && typeof r === 'object' ? r : {};
+    r.id = r.id || uid('rs'); r.name = String(r.name || 'Вещество'); r.var = String(r.var || '');
+    ['desc', 'voice', 'takeText', 'denyText'].forEach(function (k) { r[k] = String(r[k] || ''); });
+    r.takeActions = Array.isArray(r.takeActions) ? r.takeActions : [];
+    r.denyCh = Math.max(0, parseInt(r.denyCh, 10) || 0);
+    r.denyMin = r.denyMin == null || r.denyMin === '' ? 2 : Math.max(0, +r.denyMin || 0);
+    return r;
+  }
+  function normBox(b) { b = b && typeof b === 'object' ? b : {}; b.id = b.id || uid('bx'); b.name = String(b.name || 'Ящик'); b.code = String(b.code || ''); b.text = String(b.text || ''); return b; }
+  function normCabinet(c) {
+    c = c && typeof c === 'object' ? c : {};
+    c.on = !!c.on; c.name = String(c.name || 'Шкафчик');
+    ['code', 'res', 'var', 'medic', 'text', 'stealGame'].forEach(function (k) { c[k] = String(c[k] || ''); });
+    c.breakActions = Array.isArray(c.breakActions) ? c.breakActions : [];
+    return c;
+  }
+  function cabinetOf(game, code) { var c = game.cabinet; return c && c.on && c.code && norm(c.code) === norm(code) ? c : null; }
+  function boxOf(game, code) { var k = norm(code); return k ? (game.boxes || []).filter(function (b) { return b.code && norm(b.code) === k; })[0] || null : null; }
   /* ---------- П57 (К5; 06, 347, 411, 423, 621, 864, 874): отсеки ----------
      game.rooms: {id, name, code — QR отсека (физический и на терминале), status — с начала игры, byCh {глава: статус} — не раньше
      этой главы, unknownText, lockedText, text — что видно, если у отсека нет своих кодов, owner — чья каюта, breakActions — «да» на
@@ -1438,6 +1474,7 @@
     use: ['000101000', '010101000', '010101010', '010101010', '011111110', '011111110', '001111110', '001111100', '000111100'],
     spec: ['001111100', '011000110', '000000110', '000001100', '000011000', '000110000', '000000000', '000110000', '000110000'],
     cfg: ['000010000', '010111010', '001111100', '111000111', '011010110', '111000111', '001111100', '010111010', '000010000'],
+    res: ['000111000', '001000100', '001000100', '001000100', '001111100', '001111100', '001111100', '001111100', '000111000'],   // П58: доза
     tab: ['011111110', '010000010', '010101010', '010000010', '010111010', '010000010', '010111010', '010000010', '011111110']
   };
   /* П44 (К3-г (4); Т44-2 в — П-115, Т56-4 → П-120, 06, 198): разделы ДОК «Новости», «Агитация», «Видео» — блоки данных
@@ -2671,6 +2708,8 @@
       out.push({ key: 'k' + c.id, kind: 'code', code: c.code, label: c.note || '', group: app ? 'Прибор «' + app.name + '»' : 'Коды', obj: c, chapter: c.chapter,
         codeKey: 'code', comment: 'comment', where: 'where', app: c.app || '' });
     });
+    if (game.cabinet && game.cabinet.on && game.cabinet.code) out.push({ key: 'cab', kind: 'cabinet', code: game.cabinet.code, label: game.cabinet.name, group: 'Отсеки', obj: game.cabinet, codeKey: 'code', comment: 'comment', where: 'where' });   // П58
+    (game.boxes || []).forEach(function (b) { if (b.code) out.push({ key: 'x' + b.id, kind: 'box', code: b.code, label: b.name, group: 'Отсеки', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });
     (game.rooms || []).forEach(function (r) {   // П57
       if (r.code) out.push({ key: 'r' + r.id, kind: 'room', code: r.code, label: r.name, group: 'Отсеки', obj: r, codeKey: 'code', comment: 'comment', where: 'where' });
     });
@@ -2911,6 +2950,19 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П58 (К9): вещества, шкафчик, ящики
+    (game.res || []).forEach(function (r) {
+      var v = sharedVar(game, r.var), nm = 'Вещество «' + (r.name || '?') + '»';
+      if (!v || !v.personal) err(nm + ': «сколько у персонажа» — нужна личная переменная' + (r.var ? ' («' + r.var + '» — не личная)' : '') + '.');
+    });
+    if (game.cabinet && game.cabinet.on) {
+      var cb = game.cabinet, cv = sharedVar(game, cb.var);
+      if (!cb.code) warn('Шкафчик: нет QR.');
+      if (!byId(game.res || [], cb.res)) err('Шкафчик: не выбрано вещество.');
+      if (!cv || cv.personal) err('Шкафчик: «сколько внутри» — нужна общая (не личная) переменная.');
+      if (accIds(game).indexOf(cb.medic) < 0) err('Шкафчик: не выбран медик — выдать никто не сможет.');
+    }
+    (game.boxes || []).forEach(function (b) { if (!b.code) warn('Ящик «' + (b.name || '?') + '»: нет QR.'); });
     // П57 (К5): отсеки
     var rq = {};
     (game.rooms || []).forEach(function (r) {
@@ -3375,7 +3427,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

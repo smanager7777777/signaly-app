@@ -63,6 +63,7 @@ export const g = {
     { name: 'charge', label: 'Заряд', value: 0 }, { name: 'shakes', label: 'Встряхиваний', value: 0 },
     // П20: личная «у каждого своя» — у тестировщика своё начальное (1) и свой максимум (5), у остальных — 0 и 3
     { name: 'hacks', label: 'Взломы', value: 0, personal: true, byAcc: { aT: 1 }, maxBy: { aT: 5 } },
+    { name: 'tonic', label: 'Тоник', value: 0, personal: true, byAcc: { aA: 1, aB: 2 } }, { name: 'cabTonic', label: 'Тоник в шкафчике', value: 2 },   // П58
     // П30: развилки — «нашёл схему» (условие исхода) и куда записан выбор
     { name: 'found', label: 'Нашёл схему', value: 0, personal: true }, { name: 'bypass', label: 'Обходной канал', value: '', personal: true }],
   // П15: предел энергии 0…10 (центр не даёт выйти), «упёрлась в предел» — правило r3; П20: взломы 0…3 (у тестировщика 0…5)
@@ -79,6 +80,10 @@ export const g = {
     { var: 'shakes', label: 'ВСТРЯХ.', show: 'num' }],
     size: 'compact', maxItems: 4,
     info: [{ title: 'Реактор', text: 'Энергия {{power}} из 10.' }], chapters: [{ chapter: 2, sub: '{prof} · ГЛАВА 2', infoTitle: 'СВОДКА ГЛАВЫ 2' }] },
+  // П58 (К9): вещество, шкафчик (выдаёт Медик), ящик
+  res: [{ id: 'rsT', name: 'Тоник', var: 'tonic', desc: 'Бодрит.', voice: 'тоник', takeText: 'Стало бодрее.', takeActions: [{ type: 'event', name: 'took' }], denyCh: 3, denyText: 'Не помогло.' }],
+  cabinet: { on: true, name: 'Шкафчик', code: 'QR-CABINET', res: 'rsT', var: 'cabTonic', medic: B, text: 'Закрыт. Обратитесь к Медику.' },
+  boxes: [{ id: 'bx1', name: 'Ящик у шлюза', code: 'QR-BOX', text: 'Обычный ящик.' }],
   // П57 (К5): отсеки — «Насосная» заблокирована (Инженер чинит дверь ключом — открывается), «Склад» неизвестен до главы 2, каюта Медика
   rooms: [
     { id: 'rmP', name: 'Насосная', code: 'QR-PUMP', status: 'locked', text: 'Гудит насос.' },
