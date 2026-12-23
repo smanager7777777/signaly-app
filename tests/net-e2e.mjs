@@ -328,6 +328,7 @@ await openItem(pB, 'Градусник');
 await pB.locator('#scanlay.on').waitFor();
 ok((await pB.locator('#scanlay-title').textContent()) === 'ТЕРМОМЕТР ТМ-3' && await pB.locator('#scanlay input').count() === 0, 'прибор: только камера, без ручного ввода');
 const scanB = (c) => pB.evaluate((x) => window.sgPlayer.P.scanCb()(x), c);
+await pB.locator('#scanlay-btns .sl-pw').click();   // П55: камера — кнопкой «ВКЛ»
 await scanB('BADGE-A');
 ok((await title(pB)) === 'ТЕРМОМЕТР ТМ-3' && (await text(pB)) === '36,6 °C', 'градусник на бейдже: 36,6 °C');
 await pB.screenshot({ path: `${shots}/net-5-thermo.png` });
@@ -349,6 +350,7 @@ await enter(pA, '7001');
 ok(await waitFor(async () => (await title(pA)) === 'ДОСТУПЕН ПРИБОР'), 'Инженеру код открыл детектор лжи');
 await closeDlg(pA);
 await openItem(pA, 'Детектор лжи');
+await pA.locator('#scanlay-btns .sl-pw').click();
 const lie = new Set();
 for (let i = 0; i < 8; i++) { await pA.evaluate(() => window.sgPlayer.P.scanCb()('BADGE-A')); lie.add(await text(pA)); await closeDlg(pA); }
 ok(lie.has('ПРАВДА') && lie.has('ЛОЖЬ'), 'детектор лжи: случайно правда или ложь (' + [...lie].join(', ') + ')');

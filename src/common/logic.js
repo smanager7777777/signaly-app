@@ -76,6 +76,12 @@
     // П53 (06, 947): повторное назначение выбрала система; день завершён мастером за персонажа (тексты автора — в пакете)
     taskOrderSys: 'НАЗНАЧЕНО АВТОМАТИЧЕСКИ',
     dayForced: 'ВАШ ДЕНЬ ЗАВЕРШЁН',
+    // П55 (К4-б, К4-в; 06, 177, 184): окно предмета, чужой QR, передача и обмен сканом бейджа
+    notFit: 'НЕ ПОДХОДИТ. ТОЛЬКО ДЛЯ:',
+    giveAsk: 'ОТДАТЬ?',
+    itemGot: 'ПОЛУЧЕН ПРЕДМЕТ',
+    itemOffer: 'ПРЕДЛАГАЮТ ОБМЕН',
+    itemNo: 'ОБМЕН ОТКЛОНЁН',
     // П54 (К7; 06, 859, 887; Т72-14 а, 45 а, 47 а): плашка на паузе, связь потеряна дольше 2 мин, сводка пропущенного,
     // интерлюдия (темы, кнопка), выбор цвета в начале главы, чат с мастером вне игры (тексты автора — в пакете)
     pauseLine: 'ДЕНЬ ОКОНЧЕН',
@@ -260,6 +266,7 @@
       a.badge = String(a.badge == null ? '' : a.badge).trim() || badgeOf(a.id);
       // П54 (06, 206, 244): имя с главы N — {номер главы: имя} (действует до следующей указанной главы)
       a.names = a.names && typeof a.names === 'object' && !Array.isArray(a.names) ? a.names : {};
+      a.call = String(a.call || '').trim();   // П55: как персонажа зовут в голосовых командах предметов
       a.items = Array.isArray(a.items) ? a.items : [];
       a.comment = a.comment || '';
       a.where = a.where || '';
@@ -339,6 +346,7 @@
       a.start = a.start !== false;
       a.uses = +a.uses || 0;
       a.showUses = !!a.showUses;
+      normItem(a);
       a.hidden = !!a.hidden;   // П17 (Т8-5 А): скрытый прибор — открывается только кодом, после выхода не виден
       a.emptyText = a.emptyText || '';
       a.unknown = a.unknown || '';
@@ -520,6 +528,31 @@
   }
   var TASK_OPEN = [['', 'с начала главы (и после заданий из списка)'], ['event', 'по событию'],
     ['manual', 'действием «Задание → открыть» (код, правило, пульт)']];
+  /* П55 (К4-б, К4-в; 06, 177, 184, 415 (3), 864; Т82-2 а): предмет ИНВ (прибор, apps[]): desc — описание по «?»; voice — голосовая
+     команда без имени (говорят «<имя персонажа> <команда>»: accounts[].call, пусто — имя); gone — израсходован (uses) — пропадает
+     из ИНВ; key — ключевой: передать нельзя; give — можно передать: скан бейджа получателя → «Отдать?»; price {var, n} — просит
+     взамен n личной переменной (дозы) получателя: у него есть — обмен, нет — даром. Название QR для игрока — codes[].qrName:
+     чужой QR у прибора — «только для: …». Три основных — game.tools {look, use, spec: {desc, voice}}. */
+  function normItem(a) {
+    a.desc = String(a.desc || ''); a.voice = String(a.voice || '').trim();
+    a.gone = !!a.gone; a.key = !!a.key; a.give = !!a.give && !a.key;
+    var p = a.price && typeof a.price === 'object' ? a.price : {};
+    a.price = { var: String(p.var || ''), n: Math.max(1, Math.round(+p.n) || 1) };
+    return a;
+  }
+  function baseInfo(game, id) { var x = ((game && game.tools) || {})[id] || {}; return { desc: String(x.desc || ''), voice: String(x.voice || '').trim() }; }
+  /* названия QR, на которые у прибора есть ответ для этого персонажа в этой главе */
+  function fitFor(game, app, state) {
+    var out = [];
+    (game.codes || []).forEach(function (c) {
+      var q = String(c.qrName || '').trim();
+      if (c.app !== app || !q || out.indexOf(q) >= 0 || (state.chapter || 1) < (c.chapter || 1)) return;
+      if (pickVariant(c, state) || allowed(c.who, state.account)) out.push(q);
+    });
+    return out;
+  }
+  /* голосовая команда предмета: «<имя> <команда>» */
+  function toolPhrase(game, acc, voice) { voice = String(voice || '').trim(); return voice && acc ? voiceNorm((acc.call || acc.name0 || acc.name || '') + ' ' + voice) : ''; }
   /* ---------- П54 (К7; 06, 199, 206, 244, 351, 859, 868, 887, 933, 938): ход главы ----------
      Глава: limit — минут до конца дня (0 — без предела): центр сам пишет daylimit:<глава> = {at} и daydone:<глава> = true (мастер
      — «Перемотать к пределу»); невыполненное закрывается, как в конце главы (кроме того, что открылось после). pause — день
@@ -1973,8 +2006,8 @@
         }
       }
     }
-    // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора
-    var apps = baseTool(app) ? [app, ''] : [app];
+    // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора; П55 (06, 864): не настроен — как «осмотреть»
+    var apps = baseTool(app) ? [app, 'look', ''] : app ? [app, 'look'] : [app];
     for (var k = 0; k < game.codes.length * apps.length; k++) {
       var code = game.codes[k % game.codes.length], ap = apps[Math.floor(k / game.codes.length)];
       if ((code.app || '') !== ap || !code.code || norm(code.code) !== c) continue;
@@ -2074,9 +2107,13 @@
   }
 
   /* Приборы, доступные аккаунту: с начала (и с главы) или открытые кодом (opened). */
-  function appsFor(game, accId, chapter, opened) {
+  /* inv — П55: {gone: {id: 1} — отдал, got: {id: 1} — получил от другого (виден, что бы ни было в «кому» и «с главы»)} */
+  function appsFor(game, accId, chapter, opened, inv) {
     opened = opened || [];
+    inv = inv || {};
     return game.apps.filter(function (a) {
+      if ((inv.gone || {})[a.id]) return false;
+      if ((inv.got || {})[a.id]) return !(a.till > 0 && (chapter || 1) > a.till);
       if (!allowed(a.who, accId)) return false;
       if (a.till > 0 && (chapter || 1) > a.till) return false;   // П54 (199): «ненужный» прибор — до конца главы till
       if (opened.indexOf(a.id) >= 0) return true;
@@ -2780,6 +2817,22 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П55 (К4-б, К4-в): предметы — цена, голосовые команды
+    (game.apps || []).forEach(function (a) {
+      var pv = a.price && a.price.var ? sharedVar(game, a.price.var) : null;
+      if (a.give && a.price && a.price.var && (!pv || !pv.personal)) err('Предмет «' + (a.name || '?') + '»: цена — «' + a.price.var + '» не личная переменная.');
+      if (a.gone && !(a.uses > 0)) warn('Предмет «' + (a.name || '?') + '»: «пропадает, когда израсходован», а число раз не задано — не пропадёт.');
+      if (a.voice && !voiceNorm(a.voice)) warn('Предмет «' + (a.name || '?') + '»: голосовую команду «' + a.voice + '» нельзя сказать (нет слов).');
+    });
+    (game.accounts || []).forEach(function (ac) {
+      var seen = {};
+      BASE_TOOLS.map(function (t) { return { name: t.name, voice: baseInfo(game, t.id).voice }; }).concat((game.apps || []).filter(function (a) { return allowed(a.who || [], ac.id); })).forEach(function (x) {
+        var p = toolPhrase(game, ac, x.voice);
+        if (!p) return;
+        if (seen[p]) warn('Персонаж «' + (ac.name || '?') + '»: у предметов «' + seen[p] + '» и «' + x.name + '» одна голосовая команда.');
+        seen[p] = x.name;
+      });
+    });
     dayProblems(game, err, warn);
     return out;
   }
@@ -3213,7 +3266,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, toolPhrase: toolPhrase, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

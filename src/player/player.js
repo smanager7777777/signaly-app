@@ -59,7 +59,7 @@
     var id = state.account;
     if (!state.byAccount[id]) state.byAccount[id] = { unlocked: [], seen: [] };
     var m = state.byAccount[id];
-    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed', 'invAt'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
+    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed', 'invAt', 'invGone', 'invGot'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
     ['apps', 'chat', 'notes', 'photos', 'received', 'pins'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
     packNotes(m);
     return m;
@@ -994,7 +994,7 @@
     if (r.kind === 'wrong') {
       if (navigator.vibrate) navigator.vibrate(200);
       P.sound('err');
-      if (ap) dialog({ title: ap.title || ap.name, warn: true, cls: 'instr', text: ap.unknown || T.unknown });
+      if (ap) dialog({ title: ap.title || ap.name, warn: true, cls: 'instr', text: ap.unknown || (SG.fitFor(game, app, flatState()).length ? T.notFit + ' ' + SG.fitFor(game, app, flatState()).join(', ') : T.unknown) });   // П55 (06, 177)
       else dialog({ title: T.wrongCode, warn: true, text: source === 'scan' ? 'Код: ' + raw : '' });
       return false;
     }
@@ -1056,6 +1056,7 @@
   /* Фраза голосом (П-58). netDone — сообщения центру уже отправила служба Android (экран мог быть погашен). */
   function voiceCode(id, netDone) {
     if (/^mg:/.test(String(id))) return P.mgVoice ? P.mgVoice(id) : false;
+    if (/^tool:/.test(String(id))) return P.toolVoice ? P.toolVoice(String(id).slice(5)) : false;   // П55: предмет голосом
     if (/^vox:/.test(String(id))) return P.voxHeard ? P.voxHeard(id) : false;   // П49: «Новые голоса»
     if (id === 'hackdef') { if (P.hackDefend) P.hackDefend(false); return true; }   // П25: защита от взлома фразой   // П25: мини-игра «два выбора голосом»
     if (/^spy:/.test(String(id)) && P.spyCode && game) { var sa = SG.byId(game.accounts, String(id).slice(4)); if (sa) P.spyCode({ kind: 'spy', target: sa, voice: true }); return !!sa; }
@@ -1541,12 +1542,31 @@
   }
 
   /* Сканер поверх (экран входа: QR «СЕТЬ», код входа, мастер; приборы — только камера). */
-  function scanOverlay(title, hint, cb, cls) {
+  /* item — окно предмета (П55; 06, 177): {desc, voice, cam, give()} — камера сама не включается (кнопка «ВКЛ»; cam — вызван
+     голосом, сразу с камерой), «?» — описание и голосовая команда, give — кнопка «ОТДАТЬ» */
+  function scanOverlay(title, hint, cb, cls, item) {
+    var bar = $('scanlay-btns'), on = false;
+    bar.innerHTML = '';
+    bar.hidden = !item;
+    function add(cl, text, fn) { var b = document.createElement('button'); b.className = 'btn ' + cl; b.textContent = text; b.addEventListener('click', fn); bar.appendChild(b); return b; }
+    function cam(v) {
+      on = v;
+      pw.textContent = v ? 'ВЫКЛ' : 'ВКЛ';
+      pw.classList.toggle('on', v);
+      $('scanlay').classList.toggle('cam-off', !v);
+      if (v) startCam($('scanlay-video'), $('scanlay-msg'), cb, 'lay'); else { stopCam('lay'); $('scanlay-msg').textContent = 'КАМЕРА ВЫКЛЮЧЕНА'; }
+    }
+    var pw = item ? add('sl-pw', 'ВКЛ', function () { P.sound('key'); cam(!on); }) : null;
+    if (item && (item.desc || item.voice)) add('sl-help dim', '?', function () {
+      P.sound('key');
+      dialog({ title: title, cls: 'instr-help', text: [item.desc, item.voice ? '🎙 «' + item.voice + '»' : ''].filter(Boolean).join('\n\n') });
+    });
+    if (item && item.give) add('sl-give dim', 'ОТДАТЬ', function () { P.sound('key'); item.give(); if (!on) cam(true); });
     $('scanlay-title').textContent = title;
     $('scanlay-hint').textContent = hint || '';
     $('scanlay').className = 'overlay' + (cls ? ' ' + cls : '');
     pushLayer('scanlay', function () { stopCam('lay'); });
-    startCam($('scanlay-video'), $('scanlay-msg'), cb, 'lay');
+    if (item) cam(!!item.cam); else startCam($('scanlay-video'), $('scanlay-msg'), cb, 'lay');
   }
   $('scanlay-back').addEventListener('click', function () { closeTop(); });
   $('login-scan').addEventListener('click', function () {
@@ -1817,11 +1837,12 @@
   }
   function groupItem(g) { var x = groups().filter(function (y) { return y[0] === g; })[0]; return x && x[3] || null; }
   /* Основной предмет (177): сканер QR с названием сверху; ответ — по коду с этим предметом, иначе по общему коду. */
-  function useTool(t) {
+  function useTool(t, voice) {
     P.sound('key');
-    scanOverlay(t.name, 'Наведите камеру на QR-код', function (code) { hook('scan', code); enter(code, 'scan', t.id); }, 'instr');
+    var f = SG.baseInfo(game, t.id);
+    scanOverlay(t.name, 'Наведите камеру на QR-код', function (code) { hook('scan', code); enter(code, 'scan', t.id); }, 'instr', { desc: f.desc, voice: SG.toolPhrase(game, acc(), f.voice), cam: !!voice });
   }
-  P.useTool = function (id) { var t = SG.baseTool(id); if (t) useTool(t); };
+  P.useTool = function (id, voice) { var t = SG.baseTool(id); if (t) useTool(t, voice); };
   /* Планшет (836): искажённый сюжетный файл — только текст, со сбоями, пока не расшифрован (К12 — ремонт). */
   function openTablet(b) {
     P.sound('key');
@@ -1906,7 +1927,7 @@
     var wrap = document.createElement('div');
     wrap.className = classic ? 'sec-list' : 'sec-grid';
     box.classList.toggle('inv-cfg', g === 'inv' && cfgMode);
-    if (g === 'inv') { invMenu(wrap, classic); box.appendChild(wrap); return; }
+    if (g === 'inv') { invMenu(wrap, classic); box.appendChild(wrap); invScroll(box, wrap); return; }
     visSecs(g).forEach(function (b) {
       var t = b.dataset.tab, el = document.createElement('button');
       var rows = SG.menuIcon(game, t), dot = secNew(t) ? '<span class="sec-dot"></span>' : '';
@@ -1923,6 +1944,21 @@
       wrap.appendChild(el);
     });
     box.appendChild(wrap);
+  }
+  /* П55 (06, 177): предметов больше, чем помещается, — кнопками вверх / вниз по одному ряду */
+  function invScroll(box, wrap) {
+    var a = wrap.firstChild;
+    if (!a || box.scrollHeight <= box.clientHeight + 4) return;
+    var bar = document.createElement('div');
+    bar.className = 'inv-scroll';
+    [['▲', -1], ['▼', 1]].forEach(function (x) {
+      var b = document.createElement('button');
+      b.className = 'btn';
+      b.textContent = x[0];
+      b.addEventListener('click', function () { P.sound('key'); box.scrollTop += x[1] * (a.offsetHeight + 8); });
+      bar.appendChild(b);
+    });
+    box.appendChild(bar);
   }
   function invMenu(wrap, classic) {
     var p = pins();

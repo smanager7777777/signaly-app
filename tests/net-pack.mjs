@@ -87,6 +87,10 @@ export const g = {
     // П17 (Т8-5 А): скрытый прибор тестировщика — кодом SPY (или голосом «шпион на связи»), сразу на экране
     { id: 'pS', name: 'Сканер шпиона', title: 'СКАНЕР ШПИОНА', who: ['aT'], start: false, hidden: true },
     // П49 (Т81-8 в): прибор-сканер, который выдаёт задание «при получении»; отвечает на бейдж Инженера
+    // П55 (К4-б, К4-в): предметы — окно («?», голосом), чужой QR, одноразовый, передача и обмен
+    { id: 'pKl', name: 'Гаечный ключ', who: [A], start: false, desc: 'Закручивает и откручивает.', voice: 'гаечный ключ', give: true },
+    { id: 'pFuse', name: 'Предохранитель', who: [A], start: false, uses: 1, gone: true, desc: 'Одноразовый.' },
+    { id: 'pRec', name: 'Старая запись', who: [B], start: false, give: true, price: { var: 'hacks', n: 1 } },
     { id: 'pNap', name: 'Сканер напарника', title: 'СКАНЕР НАПАРНИКА', who: ['aT'], start: false, hidden: true }],
   codes: [
     // П32: сюжетные файлы тестировщика
@@ -155,6 +159,12 @@ export const g = {
     { id: 'kSpk1', code: '7301', answer: 'Перехват: добавлен звук.', who: ['aT'], actions: [{ type: 'spykind', on: true, sound: true }] },
     { id: 'kSpk2', code: '7302', answer: 'Перехват: добавлено видео.', who: ['aT'], actions: [{ type: 'spykind', on: true, video: true, text: 'ОТКРЫТ ВИДЕОКАНАЛ. Камера цели — со следующего подключения.' }] },
     { id: 'kSpk0', code: '7300', answer: 'Перехват: снова только текст.', who: ['aT'], actions: [{ type: 'spykind', on: false, sound: true, video: true }] },
+    // П55: ITEMS — предметы Инженеру (ключ, предохранитель) и Медику (запись); QR-PIPE, QR-PANEL — «труба», «электрощиток»; QR-VASE — только «осмотреть»
+    { id: 'kItA', code: 'ITEMS', who: [A], actions: [{ type: 'app', app: 'pKl', to: 'self' }, { type: 'app', app: 'pFuse', to: 'self' }], deniedAsWrong: true },
+    { id: 'kItB', code: 'ITEMREC', who: [B], actions: [{ type: 'app', app: 'pRec', to: 'self' }], deniedAsWrong: true },
+    { id: 'kPipe', app: 'pKl', code: 'QR-PIPE', qrName: 'труба', answer: 'Закручено.' },
+    { id: 'kFuseQ', app: 'pFuse', code: 'QR-PANEL', qrName: 'электрощиток', answer: 'Предохранитель на месте.' },
+    { id: 'kVase', app: 'look', code: 'QR-VASE', answer: 'Обычная ваза.' },
     { id: 'kSpy', code: 'SPY', voice: 'шпион на связи', who: ['aT'], actions: [{ type: 'app', app: 'pS', to: 'self' }] },
     // П19: скрытый прибор кодом со своим ответом — сначала окно, после OK — прибор
     { id: 'kSpyN', code: 'SPYN', answer: 'Сканер настроен на частоту шпиона.', who: ['aT'], actions: [{ type: 'app', app: 'pS', to: 'self' }] },

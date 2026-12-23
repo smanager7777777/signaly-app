@@ -1134,6 +1134,8 @@ await app.screenshot({ path: `${shots}/app-7-scan.png` });
 await app.locator('#dlg .btn').click();
 // П46 (06, 177): тот же общий код — и «осмотреть» в ИНВ (ответ — как у сканера)
 await app.evaluate(() => window.sgPlayer.P.useTool('look'));
+ok(await app.locator('#scanlay-msg', { hasText: 'КАМЕРА ВЫКЛЮЧЕНА' }).count() === 1, 'П55: камера предмета сама не включается');
+await app.locator('#scanlay-btns .sl-pw').click();
 await app.locator('#dlg.on .dlg-title', { hasText: 'НЕТ ДОСТУПА' }).waitFor({ timeout: 15000 });
 ok(await app.locator('#scanlay.on #scanlay-title', { hasText: 'ОСМОТРЕТЬ' }).count() === 1, 'П46: «осмотреть» на общем QR — тот же ответ «НЕТ ДОСТУПА»');
 await app.evaluate(() => { window.sgPlayer.P.closeTop(); window.sgPlayer.P.closeTop(); });

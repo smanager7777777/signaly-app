@@ -1,5 +1,7 @@
 // СИГНАЛЫ — проверка механик, часть «датчики, события, кнопки» (П36: mech-e2e разделён на 5 файлов по механикам — Т48-9 а).
 // Датчики («держи ровно», «в руках»), свои звуки и видео в событии, кнопки у кода и точка «новое» (06: 149, 152, 169–170).
+// П55 (К4-б, К4-в; 06, 177, 184, 415 (3), 864; Т82-2 а): окно предмета — «ВКЛ», «?», голосом; чужой QR — «только для: …», ответ
+// «как осмотреть»; одноразовый пропадает; передача сканом бейджа; обмен на личную переменную и даром.
 // Настоящий центр (Java) + «телефоны» в Chromium; общая подготовка — tests/mech-common.mjs.
 // node tests/mech-codes.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, ffmpeg, python3)
 import { mechSetup, goTab, hasTab } from './mech-common.mjs';
@@ -130,5 +132,72 @@ await cpress(pT, 'ОБХОДНОЙ КАНАЛ');
 ok(await waitFor(async () => /Выгружать нечего/.test(await text(pT))), 'снова — «Выгружать нечего.»');
 await closeDlg(pT);
 
+
+console.log('Предметы: окно, чужой QR, одноразовые, передача и обмен (П55, К4-б, К4-в)');
+const inv = (p) => p.evaluate(() => window.sgPlayer.P.invItems());
+const seen = (p, c) => p.evaluate((x) => window.sgPlayer.P.appScanned(x), c);
+const openIt = (p, id) => p.evaluate((x) => { const P = window.sgPlayer.P; P.openApp(P.appList([x]).find((a) => a.id === x)); }, id);
+const back = async (p) => { await closeDlg(p); if (await p.locator('#scanlay.on').count()) await p.evaluate(() => document.getElementById('scanlay-back').click()); await sleep(150); };
+const press = (p, re) => p.evaluate((s) => { const b = [...document.querySelectorAll('#dlg.on .dlg-btns .btn')].find((x) => new RegExp(s).test(x.textContent)); if (b) b.click(); return !!b; }, re);
+const hacks = (p) => p.evaluate(() => +window.SG.varValue(window.sgPlayer.P.game, window.sgPlayer.P.state.vars, 'hacks', window.sgPlayer.P.state.account));
+await back(pA); await back(pB);
+await enter(pA, 'ITEMS'); await closeDlg(pA); await enter(pB, 'ITEMREC'); await closeDlg(pB);
+ok((await inv(pA)).includes('app-pKl') && (await inv(pA)).includes('app-pFuse') && (await inv(pB)).includes('app-pRec'), 'предметы — в ИНВ');
+await openIt(pA, 'pKl');
+ok(await pA.evaluate(() => document.getElementById('scanlay').classList.contains('cam-off') && document.querySelectorAll('#scanlay-btns .btn').length === 3), 'окно предмета: камера выключена; «ВКЛ», «?», «ОТДАТЬ»');
+await pA.evaluate(() => document.querySelector('#scanlay-btns .sl-help').click());
+ok(/Закручивает и откручивает\..*«инженер тест гаечный ключ»/s.test(await text(pA)), '«?» — описание и голосовая команда: ' + (await text(pA)));
+await closeDlg(pA);
+await pA.screenshot({ path: `${shots}/mech-30-item.png` });
+await seen(pA, 'QR-PIPE');
+ok((await text(pA)) === 'Закручено.', 'свой QR — ответ предмета');
+await closeDlg(pA);
+await seen(pA, 'НЕТ-ТАКОГО');
+ok(/ТОЛЬКО ДЛЯ: труба/.test(await text(pA)), 'чужой QR — «только для: труба»');
+await closeDlg(pA);
+await seen(pA, 'QR-VASE');
+ok((await text(pA)) === 'Обычная ваза.', 'не настроенный QR — ответ «как осмотреть» (864)');
+await back(pA);
+ok(await pA.evaluate(() => window.sgPlayer.P.toolVoice('app-pKl')) && await waitFor(async () => pA.evaluate(() => document.getElementById('scanlay').classList.contains('on') && !document.getElementById('scanlay').classList.contains('cam-off'))), 'голосом — сразу с включённой камерой');
+await back(pA);
+await openIt(pA, 'pFuse');
+await seen(pA, 'QR-VASE'); await closeDlg(pA);
+ok((await inv(pA)).includes('app-pFuse'), 'одноразовый: чужой QR его не тратит');
+await seen(pA, 'QR-PANEL');
+ok((await text(pA)) === 'Предохранитель на месте.' && !(await inv(pA)).includes('app-pFuse'), 'одноразовый: сработал — пропал из ИНВ');
+await back(pA);
+// передача: бейдж Медика → «Отдать?» → предмет у Медика, хотя в «кому» его нет
+const badgeB = await pA.evaluate(() => { const a = window.SG.byId(window.sgPlayer.P.game.accounts, 'aB'); return a.badge || window.SG.badgeOf('aB'); });
+await openIt(pA, 'pKl');
+await pA.evaluate(() => document.querySelector('#scanlay-btns .sl-give').click());
+await seen(pA, 'QR-PIPE');
+ok(/НУЖЕН БЕЙДЖ/.test(await pA.locator('#scanlay-hint').textContent()) && !(await dlgOn(pA)), '«ОТДАТЬ»: не бейдж — подсказка');
+await seen(pA, badgeB);
+ok((await title(pA)) === 'ОТДАТЬ?' && /Гаечный ключ/.test(await text(pA)), 'бейдж получателя — «Отдать?»');
+await press(pA, '^ОТДАТЬ$');
+ok(await waitFor(async () => (await inv(pB)).includes('app-pKl') && !(await inv(pA)).includes('app-pKl')), 'предмет у Медика, у Инженера его нет');
+ok(await waitFor(async () => (await title(pB)) === 'ПОЛУЧЕН ПРЕДМЕТ'), 'Медику — окно');
+await back(pB);
+// обмен: Медик предлагает запись Инженеру за 1; у Инженера есть 1 — обмен
+await enter(pA, 'ITEMS'); await closeDlg(pA);
+ok(!(await inv(pA)).includes('app-pKl'), 'отданное кодом повторно не появляется');
+await pA.evaluate(() => window.sgPlayer.P.doActions([{ type: 'term', name: 'hacks', value: 1, accs: ['aA'] }, { type: 'term', name: 'hacks', value: 0, accs: ['aB'] }]));
+ok(await waitFor(async () => (await hacks(pA)) === 1 && (await hacks(pB)) === 0), 'у Инженера 1, у Медика 0');
+const offer = async (from, to, badge) => { await openIt(from, 'pRec'); await seen(from, badge); await press(from, 'ПРЕДЛОЖИТЬ'); return waitFor(async () => (await title(to)) === 'ПРЕДЛАГАЮТ ОБМЕН'); };
+ok(await offer(pB, pA, 'ID-ENGIN'), 'Инженеру — предложение обмена');
+await pA.screenshot({ path: `${shots}/mech-31-offer.png` });
+await press(pA, 'ОТКАЗАТЬСЯ');
+ok(await waitFor(async () => (await title(pB)) === 'ОБМЕН ОТКЛОНЁН') && (await inv(pB)).includes('app-pRec'), 'отказ — предмет остался');
+await back(pB);
+await offer(pB, pA, 'ID-ENGIN');
+await press(pA, 'ОБМЕНЯТЬ');
+ok(await waitFor(async () => (await inv(pA)).includes('app-pRec') && !(await inv(pB)).includes('app-pRec') && (await hacks(pA)) === 0 && (await hacks(pB)) === 1), 'обмен: предмет у Инженера, единица — у Медика');
+await back(pA); await back(pB);
+await pB.evaluate(() => window.sgPlayer.P.doActions([{ type: 'term', name: 'hacks', value: 0, accs: ['aB'] }]));
+await waitFor(async () => (await hacks(pB)) === 0);
+await offer(pA, pB, badgeB);
+ok(/у вас нет/.test(await text(pB)) && await press(pB, 'ВЗЯТЬ ДАРОМ'), 'нечем платить — можно взять даром');
+ok(await waitFor(async () => (await inv(pB)).includes('app-pRec')) && (await hacks(pA)) === 0, 'отдано даром');
+await back(pA); await back(pB);
 
 await M.finish('датчики, события, кнопки');

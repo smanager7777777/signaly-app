@@ -30,6 +30,7 @@
   function cfg() {
     var c = SG.voiceConfig(P.game, P.flatState());
     if (P.modState('voice') !== 'on' && !(P.mgActive && P.mgActive())) { c.phrases = []; c.digits = false; }   // П49: голос включён только ради «Новых голосов»
+    else if (P.toolPhrases) c.phrases = c.phrases.concat(P.toolPhrases().map(function (x) { return { id: 'tool:' + x.id, text: x.text, max: 0, every: 0, net: [], mine: true }; }));   // П55 (06, 177): предметы голосом
     if (P.voxPhrases) c.phrases = c.phrases.concat(P.voxPhrases());   // П49: «Новые голоса»
     // П25 (06, 147): мини-игра «два выбора голосом» — два варианта этапа в грамматике; цифры на время игры не нужны
     if (P.mgActive && P.mgActive()) { c.phrases = P.mgPhrases().concat(c.phrases); c.digits = false; c.preload = true; }

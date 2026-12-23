@@ -487,6 +487,7 @@
       taskOrderSys: 'Окно задания после отказа всех, если выбрала система',
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
+      notFit: 'Прибор на чужом QR (перед списком подходящих)', giveAsk: 'Предмет: вопрос перед передачей', itemGot: 'Предмет: получен от другого', itemOffer: 'Предмет: предложен обмен', itemNo: 'Предмет: обмен отклонён',
       dayDone: 'Конец дня: все завершили'
     };
     return [h('h1', { text: 'Общее' }),
@@ -801,6 +802,7 @@
             h('div', { class: 'card' }, h('h3', { text: 'Персонаж' }),
               h('div', { class: 'grid2' }, fld('Имя (в шапке приложения)', a, 'name', { after: drawList }), fld('Профессия', a, 'profession', { after: drawList })),
               namesEd(a),
+              fld('Как зовут в голосовых командах предметов', a, 'call', { placeholder: a.name, hint: 'Команда предмета начинается с этого слова. Пусто — имя персонажа.' }),
               fld('Номер на терминале', a, 'num', { hint: 'Номер сотрудника в таблице кодов терминала Twine («Коды» → «Сотрудники»). По нему терминал шлёт этому персонажу уведомления, сбои и открывает блоки; «тому, кто ввёл код» — тоже по нему. Пусто — терминал персонажа не различает.' }),
               fld('Код входа', a, 'login', { button: randBtn(a, 'login', 6), hint: 'Его вводит мастер в начале игры. Можно напечатать как QR (вкладка «QR-коды»).' }),
               // П49 (06, 180, 310; Т81-12 а, Т81-13 а): личный QR бейджа — не вход; сканер показывает карточку сотрудника, прибор — свой код
@@ -1223,6 +1225,7 @@
               h('div', { class: 'grid2' },
                 fld('Где срабатывает', c, 'app', { options: appOptions(), after: function () { drawList(); render(); }, hint: c.app ? 'Только камерой этого прибора, без ручного ввода.' : '' }),
                 fld('Действует с главы', c, 'chapter', { options: chapterOptions(), number: true, hint: 'Раньше приложение ответит «код пока не активен».' })),
+              c.app ? fld('Название QR (видит игрок)', c, 'qrName', { placeholder: 'например: электрощиток', hint: 'Чужой QR у этого прибора — «только для: …» и список названий. Пусто — в список не попадёт.' }) : null,
               // П49 (Т81-8 в; 06, 924): ответ прибора на бейдж персонажа («Дебаты» — прибор-сканер): код = код бейджа
               c.app ? (function () {
                 var bs = h('select', {}, [h('option', { value: '', text: '— код бейджа персонажа —' })].concat(g.accounts.map(function (a) { return h('option', { value: a.id, text: (a.name || '?') + ' · ' + (a.badge || SG.badgeOf(a.id)) }); })));
@@ -1399,11 +1402,38 @@
     return wrap;
   }
 
+  /* П55 (К4-б, К4-в; 06, 177, 184; Т82-2 а): окно предмета и передача */
+  function itemCard(a) {
+    var g = P.game, box = h('div', { class: 'card item-win-card' });
+    SG.normItem(a);
+    function draw() {
+      box.innerHTML = '';
+      var pv = (g.shared || []).filter(function (v) { return v.personal; }).map(function (v) { return [v.name, v.label || v.name]; });
+      [h('h3', { text: 'Предмет в ИНВ' }),
+        fld('Описание (кнопка «?»): зачем он', a, 'desc', { area: true, rows: 2 }),
+        fld('Голосовая команда (без имени)', a, 'voice', { placeholder: 'например: гаечный ключ', hint: 'Говорят с именем персонажа впереди: «Инженер гаечный ключ». Предмет откроется сразу с камерой. Нужна функция «Голос».' }),
+        check('Ключевой: передать нельзя', a, 'key', draw),
+        a.key ? null : check('Можно передать другому (скан его бейджа → «Отдать?»)', a, 'give', draw),
+        a.give && !a.key ? h('div', { class: 'grid2' }, fld('Взамен просит', a.price, 'var', { options: [['', 'ничего — просто отдаёт']].concat(pv), after: draw, hint: 'Личная переменная получателя (например, дозы). Есть — обмен, нет — может взять даром.' }),
+          a.price.var ? fld('Сколько', a.price, 'n', { type: 'number', after: function () { a.price.n = Math.max(1, Math.round(+a.price.n) || 1); } }) : h('div')) : null
+      ].forEach(function (x) { if (x) box.appendChild(x); });
+    }
+    draw();
+    return box;
+  }
+  function baseToolsCard(g) {
+    g.tools = g.tools && typeof g.tools === 'object' ? g.tools : {};
+    return h('div', { class: 'card' }, h('h3', { text: 'Три основных предмета' }), SG.BASE_TOOLS.map(function (t) {
+      var o = g.tools[t.id] = SG.baseInfo(g, t.id);
+      return h('div', { class: 'grid2' }, fld(t.name + ' — описание («?»)', o, 'desc'), fld('Голосовая команда (без имени)', o, 'voice', { placeholder: t.name.toLowerCase() }));
+    }));
+  }
   /* ---------- приборы (градусник, пульсоксиметр, детектор лжи…) ---------- */
   function pApps() {
     var g = P.game;
     return [h('h1', { text: 'Приборы' }),
       h('p', { class: 'lead', text: 'Прибор — отдельное «приложение» внутри приложения игрока: только камера, без ручного ввода. Один и тот же QR (например, бейдж на груди персонажа) в разных приборах даёт разное: камерой «Сканер» — имя, градусником — температуру, детектором лжи — случайно правду или ложь. У каждого персонажа свой набор приборов.' }),
+      baseToolsCard(g),
       twoCol({
         key: 'apps', items: g.apps,
         label: function (a) { return a.name; }, small: function (a) { return g.codes.filter(function (c) { return c.app === a.id; }).length + ' код.'; },
@@ -1439,10 +1469,11 @@
                   var c = newCode(''); c.note = 'открыть «' + a.name + '»'; c.who = a.who.slice(); c.deniedAsWrong = true; c.chapter = a.chapter;
                   c.actions.push({ type: 'app', app: a.id, to: 'self' }); ui.sel.codes = c.id; ui.tab = 'codes'; changed(); render();
                 } } }), h('div', { class: 'hint', text: 'Другим персонажам такой код покажет «код не распознан».' })) : null),
+            itemCard(a),
             h('div', { class: 'card' }, h('h3', { text: 'Сколько раз можно измерить' }),
               h('div', { class: 'grid2' },
-                fld('Измерений на персонажа', a, 'uses', { type: 'number', after: function () { a.uses = Math.max(0, parseInt(a.uses, 10) || 0); }, hint: '0 — без ограничения; 1 — одноразовый градусник.' }),
-                h('div', { class: 'f' }, h('label', { text: ' ' }), check('Показывать, сколько осталось', a, 'showUses'))),
+                fld('Измерений на персонажа', a, 'uses', { type: 'number', after: function () { a.uses = Math.max(0, parseInt(a.uses, 10) || 0); }, hint: '0 — без ограничения; 1 — одноразовый градусник. Не считаются: чужой QR, карточка бейджа.' }),
+                h('div', { class: 'f' }, h('label', { text: ' ' }), check('Показывать, сколько осталось', a, 'showUses'), check('Израсходован — пропадает из ИНВ (например, предохранитель)', a, 'gone'))),
               fld('Когда прибор исчерпан', a, 'emptyText', { placeholder: g.texts.used }),
               h('div', { class: 'grid2' }, fld('«Держи ровно»: измерение, с', a, 'steady', { type: 'number', after: function () { a.steady = Math.max(0, +a.steady || 0); }, hint: 'После QR полоса заполняется, пока телефон неподвижен; дрогнул — сначала. 0 — сразу.' }),
                 fld('Строгость', a, 'steadyLevel', { options: [[1, 'мягко'], [2, 'обычно'], [3, 'строго']], after: function () { a.steadyLevel = +a.steadyLevel; } }))),
