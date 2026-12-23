@@ -173,6 +173,16 @@ public class SgNetPlugin extends Plugin {
     call.resolve();
   }
 
+  /** П71 (06, 867): запрет снимков и записи экрана (и картинки приложения в списке недавних). */
+  @PluginMethod public void secure(PluginCall call) {
+    final boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+    getActivity().runOnUiThread(() -> {
+      if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+      else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    });
+    call.resolve();
+  }
+
   /** П16: действие «Вспышка» — фонарик мигает count раз. */
   @PluginMethod public void flash(PluginCall call) {
     final int n = call.getInt("count", 3);

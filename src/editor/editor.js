@@ -474,6 +474,21 @@
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
   }
 
+  /* П71 (345, 867): ознакомительные пакеты и запреты */
+  function introEd(g) {
+    var p = g.protect || (g.protect = { copy: true, shots: true });
+    return h('div', { class: 'card intro-card' }, h('h3', { text: 'До игры и после' }), check('Запретить выделение и копирование текста', p, 'copy'), check('Запретить снимки и запись экрана (кроме телефонов мастера и тестировщика)', p, 'shots'),
+      h('div', { class: 'hint', text: 'Ознакомительный пакет — отдельный файл для каждого персонажа: его файлы главы «до игры», общий раздел «' + SG.docSecNames(g)[0] + '» и правила; остальное серое, сети и входа нет. Полный пакет откроют поверх — вход паролем, который вводит мастер. После игры — пульт мастера, «ПОСЛЕ ИГРЫ» (или действие «Блокировка приложений»).' }),
+      g.accounts.map(function (a) {
+        var n = SG.introPack(g, a.id).blocks.length;
+        return h('div', { class: 'inline intro-row' }, h('button', { class: 'small', text: 'Сохранить ознакомительный: ' + (a.name || '?'), on: { click: function () { saveIntro(g, a); } } }), h('span', { class: 'hint', text: n ? 'файлов: ' + n : 'файлов «до игры» нет' }));
+      }));
+  }
+  function saveIntro(g, a) {
+    var name = ((g.title || 'signaly') + '-' + (a.name || a.id) + '-до-игры.sgpack').replace(/[\\/:*?"<>|]+/g, '_');
+    SG.writePack(SG.introPack(g, a.id), P.files, true).then(function (blob) { return putFile(blob, name); }).then(function () { status('ознакомительный пакет сохранён: ' + name); })
+      .catch(function (e) { if (!e || e.name !== 'AbortError') alert('Не удалось сохранить: ' + (e && e.message)); });
+  }
   /* П70 (860, 901): разделы ДОК — те же, что на терминале */
   function docSecsEd(g) {
     var s = g.story || (g.story = {}), own;
@@ -499,7 +514,7 @@
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
       restPick: 'Рекреация: выберите музыку', restStart: 'Рекреация: началась ({n} — минут)', restEarly: 'Рекреация: рано', restEnough: 'Рекреация: больше нельзя', restLine: 'Рекреация: строка вверху', restBusy: 'Рекреация: исполнитель отдыхает', psyName: 'Тесты: предмет', psyWait: 'Тесты: ожидание', psyHints: 'Тесты: подсказки', psyAsked: 'Тесты: спросил', psyStop: 'Тесты: не говори',
-      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', docMine: 'ДОК: раздел своих файлов', postersAll: 'ДОК: просмотр всех плакатов', termBusy: 'Строка: терминал занят (дальше — номер)', flowerBusy: 'Предмет на бейдж другого: сейчас нельзя', cascNo: 'Каскад: чинит другой', cascWhole: 'Каскад: система цела', cascLook: 'Каскад: осмотр сломанной системы', cascEnd: 'Каскад: кончился во время ремонта',
+      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', docIntro: 'Ознакомительная: раздел файлов', introTitle: 'Ознакомительная: закрытая вкладка, заголовок', introShut: 'Ознакомительная: закрытая вкладка', lockTitle: 'После игры: заголовок', lockText: 'После игры: текст', docMine: 'ДОК: раздел своих файлов', postersAll: 'ДОК: просмотр всех плакатов', termBusy: 'Строка: терминал занят (дальше — номер)', flowerBusy: 'Предмет на бейдж другого: сейчас нельзя', cascNo: 'Каскад: чинит другой', cascWhole: 'Каскад: система цела', cascLook: 'Каскад: осмотр сломанной системы', cascEnd: 'Каскад: кончился во время ремонта',
       tabSilent: '«Допрос»: не вышло',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
@@ -526,6 +541,7 @@
         soundSetEd(g),
         fld('Код настроек игрока', g, 'settingsCode', { hint: 'Игрок вводит его на вкладке «Код» и может выключить звуки у себя. Отдельного значка нет, чтобы не отвлекать.' })),
       docSecsEd(g),
+      introEd(g),
       h('div', { class: 'card' }, h('h3', { text: 'Связь (чаты)' }),
         h('div', { class: 'grid2' },
           fld('Имя мастера в чатах', g.chat, 'master', { hint: 'Так подписаны сообщения, которые мастер пишет с пульта («ПЕРЕПИСКА»). Там же можно выбрать другое имя: «Система» или любой персонаж.' }),
@@ -1187,6 +1203,7 @@
         case 'duel': return [h('div', { class: 'hint', text: 'Начать потасовку. Кто участвует — ниже (никто не отмечен — все, кроме авторежима).' }), toEd(a)];
         case 'temp': return [selF('Что сделать', a, 'op', [['open', 'открыть'], ['stop', 'больше никому не открывать']], function () { render(); }), a.op === 'stop' ? null : toEd(a)];
         case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
+        case 'lock': return [selF('Что сделать', { get on() { return a.on === false ? '0' : '1'; }, set on(v) { a.on = v !== '0'; } }, 'on', [['1', 'заблокировать на всех телефонах'], ['0', 'снять']])];
         case 'dep': return [selF('Зависимость', a, 'dep', [['', 'все у персонажа']].concat((g.deps || []).map(function (x) { return [x.id, x.name]; }))), selF('Что сделать', a, 'op', [['calm', 'снять (как доза)'], ['start', 'начать сейчас'], ['hold', 'приостановить'], ['go', 'продолжить'], ['off', 'выключить совсем']]), toEd(a)];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Прибор появится, только если персонаж отмечен у прибора в «Кому доступен».' })];
@@ -3210,17 +3227,7 @@
     var old = P.game.version;
     P.game.version = (parseInt(old, 10) || 0) + 1;
     var name = fileName();
-    SG.writePack(P.game, P.files, false).then(function (blob) {
-      if (window.showSaveFilePicker) {
-        return window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Пакет игры СИГНАЛЫ', accept: { 'application/zip': ['.sgpack'] } }] })
-          .then(function (hd) { return hd.createWritable(); })
-          .then(function (w) { return w.write(blob).then(function () { return w.close(); }); });
-      }
-      var a = h('a', { href: URL.createObjectURL(blob), download: name });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }).then(function () {
+    SG.writePack(P.game, P.files, false).then(function (blob) { return putFile(blob, name); }).then(function () {
       dirty = false;
       changed();
       status('пакет сохранён: ' + name);
@@ -3230,6 +3237,17 @@
       if (e && e.name === 'AbortError') return;
       alert('Не удалось сохранить: ' + e.message);
     });
+  }
+  function putFile(blob, name) {
+    if (window.showSaveFilePicker) {
+      return window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Пакет игры СИГНАЛЫ', accept: { 'application/zip': ['.sgpack'] } }] })
+        .then(function (hd) { return hd.createWritable(); })
+        .then(function (w) { return w.write(blob).then(function () { return w.close(); }); });
+    }
+    var a = h('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
   function openPack(file) {
     SG.readPack(file).then(function (p) {

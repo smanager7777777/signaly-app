@@ -629,6 +629,15 @@ await field('Вторая строка').fill('');
 await ed.locator('#a-save').click();
 await ed.waitForFunction(() => window.__saved);
 const saved = await ed.evaluate(() => ({ name: window.__saved.name, b64: btoa(Array.from(window.__saved.data, (c) => String.fromCharCode(c)).join('')) }));
+// П71 (345): ознакомительный пакет персонажа — отдельным файлом
+await ed.evaluate(() => { window.__saved = null; });
+await nav('Общее');
+await ed.locator('.intro-card button').first().click();
+await ed.waitForFunction(() => window.__saved);
+{
+  const i1 = await ed.evaluate(async () => { const g = JSON.parse(await (await JSZip.loadAsync(window.__saved.data)).file('game.json').async('string')); return { name: window.__saved.name, intro: !!(g.intro && g.intro.acc), n: g.accounts.length, codes: g.codes.length, login: g.accounts[0].login }; });
+  ok(/до-игры\.sgpack$/.test(i1.name) && i1.intro && i1.n === 1 && !i1.codes && !i1.login, 'П71: ознакомительный пакет — один персонаж, без кодов и пароля: ' + i1.name);
+}
 const packPath = `${tmp}/${saved.name}`;
 writeFileSync(packPath, Buffer.from(saved.b64, 'base64'));
 ok(saved.name === 'ТЕСТ-v2.sgpack', 'пакет сохранён с версией: ' + saved.name);
