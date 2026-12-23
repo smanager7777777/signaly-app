@@ -445,7 +445,7 @@
   /* ---------- вкладки ---------- */
   var TABS = [
     ['general', 'Общее'], ['chapters', 'Главы и стили'], ['accounts', 'Аккаунты'], ['header', 'Шапка и меню'], ['blocks', 'Блоки данных'],
-    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
+    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
   ];
   function renderNav() {
     var nav = $('nav');
@@ -468,7 +468,7 @@
     var p = $('panel');
     var keepScroll = p.scrollTop;
     p.innerHTML = '';
-    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
+    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
       check: pCheck, qr: pQr, sstv: pSstv, preview: pPreview }[ui.tab];
     add(p, f());
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      roomUnknown: 'Отсек неизвестен (серое окно)', roomLocked: 'Отсек заблокирован', roomOpen: 'Уведомление: открыт отсек (дальше — название)', cabinShut: 'Чужая каюта: «использовать»', cabinAsk: 'Чужая каюта: «особое» — вопрос', sheetBad: 'Красный лист: пометка до его главы',
       notFit: 'Прибор на чужом QR (перед списком подходящих)', giveAsk: 'Предмет: вопрос перед передачей', itemGot: 'Предмет: получен от другого', itemOffer: 'Предмет: предложен обмен', itemNo: 'Предмет: обмен отклонён',
       dayDone: 'Конец дня: все завершили'
     };
@@ -803,6 +804,7 @@
             h('div', { class: 'card' }, h('h3', { text: 'Персонаж' }),
               h('div', { class: 'grid2' }, fld('Имя (в шапке приложения)', a, 'name', { after: drawList }), fld('Профессия', a, 'profession', { after: drawList })),
               namesEd(a),
+              (g.rooms || []).some(function (r) { return r.owner; }) ? fld('Как проникает в чужую каюту', a, 'breakText', { area: true, rows: 2, hint: '«Особое» на чужой каюте: этот текст и «да / нет».' }) : null,
               fld('Как зовут в голосовых командах предметов', a, 'call', { placeholder: a.name, hint: 'Команда предмета начинается с этого слова. Пусто — имя персонажа.' }),
               fld('Номер на терминале', a, 'num', { hint: 'Номер сотрудника в таблице кодов терминала Twine («Коды» → «Сотрудники»). По нему терминал шлёт этому персонажу уведомления, сбои и открывает блоки; «тому, кто ввёл код» — тоже по нему. Пусто — терминал персонажа не различает.' }),
               fld('Код входа', a, 'login', { button: randBtn(a, 'login', 6), hint: 'Его вводит мастер в начале игры. Можно напечатать как QR (вкладка «QR-коды»).' }),
@@ -1125,6 +1127,8 @@
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Обычно код ремонта вводят на телефоне со сбоем («тому, кто ввёл код»). «Выбранным» и «всем» — снять сбой на других телефонах через сеть (например, фраза голосом на ключевом телефоне).' })];
         case 'module': return [selF('Функция', a, 'module', SG.MODULES_ON.map(function (m) { return [m.id, m.name]; })),
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
+        case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
+          h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Прибор появится, только если персонаж отмечен у прибора в «Кому доступен».' })];
         case 'ask': return [txt('Заголовок', a, 'title', 'ЗАПРОС ДОСТУПА'), txt('Текст', a, 'text'), txt('Кнопка «да»', a, 'yes', g.texts.askYes), txt('Кнопка «нет»', a, 'no', g.texts.askNo),
@@ -1196,6 +1200,7 @@
         if (a.type === 'module') { a.module = SG.MODULES[0].id; a.on = 'on'; }
         if (a.type === 'app' && g.apps[0]) a.app = g.apps[0].id;
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
+        if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
         if (a.type === 'chapter') a.n = 2;
         if (a.type === 'countdown') { a.seconds = 600; a.on = true; }
         if (a.type === 'task') { a.op = 'done'; if (g.tasks && g.tasks[0]) a.task = g.tasks[0].id; }
@@ -1231,6 +1236,14 @@
                 fld('Действует с главы', c, 'chapter', { options: chapterOptions(), number: true, hint: 'Раньше приложение ответит «код пока не активен».' })),
               c.app ? fld('Название QR (видит игрок)', c, 'qrName', { placeholder: 'например: электрощиток', hint: 'Чужой QR у этого прибора — «только для: …» и список названий. Пусто — в список не попадёт.' }) : null,
               c.app ? fld('Ответ, пока не открыт (раньше главы)', c, 'earlyText', { hint: 'Например: «Сломанный синтезатор пищи, явно требует ремонта». Пусто — у трёх основных «ничего особенного».' }) : null,
+              // П57 (К5): отсек, ловушка, красный лист
+              (g.rooms || []).length ? h('div', { class: 'grid2' },
+                fld('Отсек', c, 'room', { options: [['', '— нет']].concat(g.rooms.map(function (r) { return [r.id, r.name]; })), after: function () { drawList(); render(); } }),
+                c.room ? fld('Действует, когда отсек', c, 'roomSt', { options: [['', 'открыт (и лучше)'], ['better', 'улучшен'], ['truth', 'правда'], ['locked', 'ещё заблокирован (например, ремонт двери)'], ['unknown', 'ещё неизвестен']], hint: 'Из подходящих отвечает код с самым высоким статусом.' }) : h('div')) : null,
+              c.app && c.app !== 'look' ? check('Ловушка: сработает у того, кто не «осмотрел» этот QR раньше в этой главе', c, 'trap', function () { render(); }) : null,
+              c.trap ? h('div', { class: 'item-ed' }, fld('Ловушка — текст', c, 'trapText'), check('Срабатывает от любого прибора (иначе — только «использовать»)', c, 'trapAny'),
+                h('div', { class: 'f' }, h('label', { text: 'Для кого (ничего — для всех)' }), whoEditor(c.trapWho = c.trapWho || [], '')), h('div', { class: 'f' }, h('label', { text: 'Ловушка — действия' }), actionsEditor(c.trapActions = c.trapActions || [], true))) : null,
+              fld('Красный лист: «данные повреждены» до главы (0 — не лист)', c, 'sheet', { type: 'number', after: function () { c.sheet = Math.max(0, parseInt(c.sheet, 10) || 0); }, hint: 'До этой главы к ответу добавится пометка. Терминал узнаёт о каждом скане. Правда — в «Особом ответе» с этой главы.' }),
               // П49 (Т81-8 в; 06, 924): ответ прибора на бейдж персонажа («Дебаты» — прибор-сканер): код = код бейджа
               c.app ? (function () {
                 var bs = h('select', {}, [h('option', { value: '', text: '— код бейджа персонажа —' })].concat(g.accounts.map(function (a) { return h('option', { value: a.id, text: (a.name || '?') + ' · ' + (a.badge || SG.badgeOf(a.id)) }); })));
@@ -1425,6 +1438,44 @@
     }
     draw();
     return box;
+  }
+  /* ---------- П57 (К5; 06, 347, 411, 621, 864, 874): отсеки ---------- */
+  function pRooms() {
+    var g = P.game;
+    if (!Array.isArray(g.rooms)) g.rooms = [];
+    return [h('h1', { text: 'Отсеки' }),
+      h('p', { class: 'lead', text: 'Отсек корабля: его QR (на листе в квартире и на экране терминала — один и тот же) и точки интереса в нём — обычные коды с отметкой «отсек». Пока отсек неизвестен или заблокирован, его коды не отвечают; открывает его действие «Отсек» (у кода, задания, правила), глава или пульт.' }),
+      twoCol({ key: 'rooms', items: g.rooms, label: function (r) { return r.name; },
+        small: function (r) { return SG.ROOM_ST.filter(function (x) { return x[0] === r.status; })[0][1] + ' · кодов ' + g.codes.filter(function (c) { return c.room === r.id; }).length; },
+        add: function () { var r = SG.normRoom({ name: 'Новый отсек', status: 'locked', code: randomCode(6) }); g.rooms.push(r); return r; },
+        form: function (r, drawList) {
+          SG.normRoom(r);
+          var codes = g.codes.filter(function (c) { return c.room === r.id; });
+          function add(code, note) { return function () { var c = newCode('look'); c.code = code || randomCode(6); c.room = r.id; c.note = note; ui.sel.codes = c.id; ui.tab = 'codes'; changed(); render(); }; }
+          return [moveDel(g.rooms, r, null),
+            h('div', { class: 'card' }, h('h3', { text: 'Отсек' }),
+              h('div', { class: 'grid2' }, fld('Название', r, 'name', { after: drawList }), fld('QR отсека', r, 'code', { button: randBtn(r, 'code', 6), hint: 'Печать — вкладка «QR-коды». Пусто — только на терминале.' })),
+              fld('С начала игры', r, 'status', { options: SG.ROOM_ST, after: drawList }),
+              h('div', { class: 'grid3' }, g.chapters.slice(1).map(function (c, i) {
+                var sl = h('select', {}, [['', 'как был']].concat(SG.ROOM_ST).map(function (x) { return h('option', { value: x[0], text: x[1], selected: (r.byCh[i + 2] || '') === x[0] }); }));
+                sl.addEventListener('input', function () { if (sl.value) r.byCh[i + 2] = sl.value; else delete r.byCh[i + 2]; changed(); });
+                return h('div', { class: 'f' }, h('label', { text: 'С начала главы «' + c.name + '»' }), sl);
+              })),
+              h('div', { class: 'grid2' }, fld('Скан, пока неизвестен', r, 'unknownText', { placeholder: g.texts.roomUnknown, hint: 'Серое окно без названия и звука.' }), fld('Скан, пока заблокирован', r, 'lockedText', { placeholder: g.texts.roomLocked })),
+              fld('Описание (открыт, а своего ответа у QR нет)', r, 'text', { area: true, rows: 2 }),
+              fld('Заметка для мастера', r, 'note')),
+            h('div', { class: 'card' }, h('h3', { text: 'Каюта' }),
+              fld('Чья', r, 'owner', { options: [['', '— не каюта']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), after: function () { render(); }, hint: 'Чужим: «использовать» — «заперто», «особое» — свой способ проникнуть («Аккаунты» → персонаж) и «да / нет».' }),
+              r.owner ? h('div', { class: 'f' }, h('label', { text: 'Если «да» — действия (телефон проникшего)' }), actionsEditor(r.breakActions, true)) : null),
+            h('div', { class: 'card' }, h('h3', { text: 'Коды отсека (' + codes.length + ')' }),
+              codes.length ? h('table', { class: 'mini' }, h('tbody', {}, codes.map(function (c) {
+                var t = SG.toolOf(g, c.app);
+                return h('tr', {}, h('td', { text: SG.norm(c.code) === SG.norm(r.code) ? 'сам отсек' : c.qrName || c.note || c.code }), h('td', { text: t ? t.name : 'КОД' }),
+                  h('td', { text: (SG.ROOM_ST.filter(function (x) { return x[0] === (c.roomSt || 'open'); })[0] || [])[1] }), h('td', { class: 'sm', text: String(c.answer || '').slice(0, 50) }),
+                  h('td', {}, h('button', { class: 'small', text: '→', on: { click: function () { ui.sel.codes = c.id; ui.tab = 'codes'; render(); } } })));
+              }))) : null,
+              h('div', { class: 'inline' }, h('button', { text: '+ Ответ самого отсека', disabled: !r.code, on: { click: add(r.code, r.name) } }), h('button', { text: '+ Точка интереса', on: { click: add('', r.name + ': точка') } })))];
+        } })];
   }
   /* П56 (К4-г; 06, 175): «все сканеры» и «все QR» — что какой прибор показывает на одном и том же QR */
   function qrTableCard(g) {

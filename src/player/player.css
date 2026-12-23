@@ -321,6 +321,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #scanlay.cam-off video{visibility:hidden}
 .inv-scroll{position:-webkit-sticky;position:sticky;bottom:0;display:flex;padding:8px 0;background:var(--bg)}
 .inv-scroll .btn{flex:1;margin:0 4px}
+.modal.room-unknown .dlg-box{border-color:#777;box-shadow:none;background:#1a1a1a}
+.modal.room-unknown .dlg-text,.modal.room-unknown .btn{color:#aaa;border-color:#777}
+.modal.room-locked .dlg-title::before{content:'🔒 '}
 .scan-torch{position:absolute;right:8px;top:8px;width:44px;height:44px;z-index:3;font-size:22px;line-height:42px;padding:0;border:1px solid var(--text);background:var(--panel);color:var(--text)}
 .scan-torch.on{background:var(--text);color:var(--bg)}
 #scanlay.instr .scanbox{border:2px solid var(--instr)}

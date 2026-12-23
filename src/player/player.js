@@ -78,7 +78,7 @@
   }
   function flatState() {
     var m = state.account ? mine() : { unlocked: [], received: [] };
-    return { account: state.account, chapter: state.chapter, unlocked: m.unlocked, received: m.received, vars: state.vars || {} };
+    return { account: state.account, chapter: state.chapter, unlocked: m.unlocked, received: m.received, vars: state.vars || {}, rooms: (game && (game.rooms || []).length) ? SG.roomMap(game, Object.assign({}, state.roomSt, { chapter: { n: state.chapter, at: state.chapterAt || 0 } }), state.chapter) : {} };
   }
   function fresh() { return { account: null, chapter: 1, byAccount: {}, dev: SG.uid('d'), masterDev: false, net: null }; }
   /* «Сбросить прогресс этого телефона»: стираются аккаунт, глава и данные. Остаются номер телефона,
@@ -971,6 +971,9 @@
     if (r.kind === 'hackdef') { if (P.hackDefend) P.hackDefend(true); return true; }   // П25 (06, 148): защита от взлома кодом
     if (r.kind === 'net') { P.joinNet(r.url); return true; }
     if (r.kind === 'gift') { gift(r.block); return true; }
+    // П57 (К5): отсек по статусу, чужая каюта, ловушка — rooms.js
+    if (r.kind === 'room' || r.kind === 'cabin') return P.roomScan(r, ap);
+    if (state.account && P.trapScan && P.trapScan(r, app, ap, raw)) return true;
     if (r.kind === 'badge') {   // П49 (Т81-12 а): чужой (или свой) бейдж без своего кода у прибора — карточка сотрудника
       var ba = r.account;
       P.sound('key');
@@ -1098,6 +1101,7 @@
     var was = finishing;
     var mgWas = !!(P.mgRunning && P.mgRunning());
     finishing = { app: null };
+    if (r.code && r.code.sheet && P.sheetScan && (o.kind === 'open' || o.kind === 'already')) P.sheetScan(r.code, o);   // П57: красный лист
     if (ap && r.code && P.taskMate && (o.kind === 'open' || o.kind === 'already')) P.taskMate(ap, r.code.code);   // П53: напарник задания
     try { if (o.kind === 'open' || o.kind === 'already') doActions(o.actions, r.noNet); }
     finally { var hid = finishing.app; finishing = was; }
@@ -1178,7 +1182,7 @@
   /* ---------- действия: местные и через центр ---------- */
   function doActions(actions, noNet, skip) {
     if (!actions || !actions.length) return;
-    var x = SG.expandActions(game, actions, { self: state.account, now: Net.now(), vars: state.vars || {} });
+    var x = SG.expandActions(game, actions, { self: state.account, now: Net.now(), vars: state.vars || {}, chapter: state.chapter, rooms: flatState().rooms });
     x.local.forEach(function (l) { if (skip && skip.indexOf(l.kind) >= 0) return; onMsg({ kind: l.kind, body: l.body, to: ['acc:' + state.account], from: { acc: state.account }, local: true }); });
     x.net.forEach(function (m) {
       var o = Object.assign({}, m);
@@ -1188,7 +1192,7 @@
       if (m.t === 'msg' && !Net.url && toMe(m.to)) onMsg({ kind: m.kind, body: m.body, to: m.to, from: { acc: state.account }, local: true });
       if (!Net.url || noNet) return;   // noNet — уже отправила служба (голос, П-58)
       if (delay) Net.send({ t: 'timer', id: 'p' + SG.uid('t'), delay: delay, emit: [o] });
-      else if (o.t === 'msg') Net.msg(o.to, o.kind, o.body);
+      else if (o.t === 'msg') { if (o.id) Net.send(o); else Net.msg(o.to, o.kind, o.body); }   // свой id — центр не повторит (П57)
       else Net.send(o);
     });
   }
@@ -1293,6 +1297,11 @@
       }, 50);
       return;
     }
+    if (/^room:/.test(key)) {   // П57: статусы отсеков — и без сети
+      state.roomSt = state.roomSt || {};
+      if (value == null) delete state.roomSt[key]; else state.roomSt[key] = value;
+      saveSoon();
+    }
     if (key === 'chapter' && value && value.n) {
       // побеждает более позднее решение: центр или местный код главы
       if ((value.at || 0) <= (state.chapterAt || 0)) return;
@@ -1331,7 +1340,7 @@
   Net.on('welcome', function (w) {
     state.net = state.net || {};
     state.net.epoch = w.epoch;
-    state.vars = {};
+    state.vars = {}; state.roomSt = {};
     Object.keys(w.state || {}).forEach(function (k) { onState(k, w.state[k]); });
     if (state.masterDev && game) {
       var ver = rulesVer();

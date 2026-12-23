@@ -77,6 +77,13 @@
     taskOrderSys: 'НАЗНАЧЕНО АВТОМАТИЧЕСКИ',
     dayForced: 'ВАШ ДЕНЬ ЗАВЕРШЁН',
     // П55 (К4-б, К4-в; 06, 177, 184): окно предмета, чужой QR, передача и обмен сканом бейджа
+    // П57 (К5; 06, 411, 621, 864, 874): отсеки и QR в них (тексты автора — в пакете)
+    roomUnknown: 'НИЧЕГО НЕ ИЗВЕСТНО',
+    roomLocked: 'ЗАБЛОКИРОВАНО',
+    roomOpen: 'ОТКРЫТ ОТСЕК',
+    cabinShut: 'ЗАПЕРТО',
+    cabinAsk: 'ПРОНИКНУТЬ?',
+    sheetBad: 'ДАННЫЕ ПОВРЕЖДЕНЫ',
     notFit: 'НЕ ПОДХОДИТ. ТОЛЬКО ДЛЯ:',
     lookNone: 'НИЧЕГО ОСОБЕННОГО',   // П56 (К4-г; 06, 175, 864): основной предмет на QR без ответа или ещё не открытом
     askYes: 'ПОДТВЕРДИТЬ',   // П56 (06, 176): запрос персонажу
@@ -269,6 +276,7 @@
       a.badge = String(a.badge == null ? '' : a.badge).trim() || badgeOf(a.id);
       // П54 (06, 206, 244): имя с главы N — {номер главы: имя} (действует до следующей указанной главы)
       a.names = a.names && typeof a.names === 'object' && !Array.isArray(a.names) ? a.names : {};
+      a.breakText = String(a.breakText || '');   // П57 (621): как проникает в чужую каюту
       a.call = String(a.call || '').trim();   // П55: как персонажа зовут в голосовых командах предметов
       a.items = Array.isArray(a.items) ? a.items : [];
       a.comment = a.comment || '';
@@ -338,6 +346,7 @@
     g.story.remindEveryText = typeof g.story.remindEveryText === 'string' ? g.story.remindEveryText : '';   // П35 (Т50-2 в)
     g.codes = Array.isArray(g.codes) ? g.codes : [];
     g.codes.forEach(normCode);
+    g.rooms = (Array.isArray(g.rooms) ? g.rooms : []).map(normRoom);   // П57 (К5)
     g.apps = Array.isArray(g.apps) ? g.apps : [];
     g.apps.forEach(function (a) {
       a.id = a.id || uid('p');
@@ -531,6 +540,44 @@
   }
   var TASK_OPEN = [['', 'с начала главы (и после заданий из списка)'], ['event', 'по событию'],
     ['manual', 'действием «Задание → открыть» (код, правило, пульт)']];
+  /* ---------- П57 (К5; 06, 347, 411, 423, 621, 864, 874): отсеки ----------
+     game.rooms: {id, name, code — QR отсека (физический и на терминале), status — с начала игры, byCh {глава: статус} — не раньше
+     этой главы, unknownText, lockedText, text — что видно, если у отсека нет своих кодов, owner — чья каюта, breakActions — «да» на
+     «Проникнуть?»}. Статус у центра: room:<id> = {st, at, ch}; действие «Отсек». Коды с room — QR отсека и точек интереса в нём:
+     roomSt — при каком статусе действует ('' — открыт и лучше; из подходящих берётся с самым высоким; locked, unknown — пока
+     закрыт: например, ремонт двери). sheet: N — красный лист: до главы N к ответу — «данные повреждены»; скан пишет центру
+     sheet:<id кода> = {at, ch, st: 'bad' | 'true'}. trap — ловушка: использовали, не осмотрев этот QR в этой главе, — trapText и
+     trapActions вместо ответа (один раз); trapAny — и любым прибором; trapWho — для кого. */
+  var ROOM_ST = [['unknown', 'неизвестен'], ['locked', 'заблокирован'], ['open', 'открыт'], ['better', 'улучшен'], ['truth', 'правда']];
+  function roomRank(st) { for (var i = 0; i < ROOM_ST.length; i++) if (ROOM_ST[i][0] === st) return i; return 2; }
+  function normRoom(r) {
+    r = r && typeof r === 'object' ? r : {};
+    r.id = r.id || uid('rm');
+    r.name = String(r.name || 'Отсек'); r.code = String(r.code || '');
+    r.status = ROOM_ST.some(function (x) { return x[0] === r.status; }) ? r.status : 'open';
+    r.byCh = r.byCh && typeof r.byCh === 'object' && !Array.isArray(r.byCh) ? r.byCh : {};
+    ['unknownText', 'lockedText', 'text', 'owner', 'note'].forEach(function (k) { r[k] = String(r[k] || ''); });
+    r.breakActions = Array.isArray(r.breakActions) ? r.breakActions : [];
+    return r;
+  }
+  /* статус отсека: у центра (room:<id>) или из пакета; byCh — если его глава позже, чем решение центра */
+  function roomStatus(room, st, chapter) {
+    var v = (st || {})['room:' + room.id], cur = (v && v.st) || room.status || 'open', at = v ? +v.ch || (st.chapter && +v.at >= +st.chapter.at ? +st.chapter.n : 1) : 0, best = 0, by = room.byCh || {};
+    Object.keys(by).forEach(function (k) { if (by[k] && +k > at && +k > best && +k <= (chapter || 1)) best = +k; });
+    return best ? by[best] : cur;
+  }
+  function roomMap(game, st, chapter) { var o = {}; (game.rooms || []).forEach(function (r) { o[r.id] = roomStatus(r, st, chapter); }); return o; }
+  function roomOfCode(game, code) {
+    var c = norm(code);
+    return (game.rooms || []).filter(function (r) { return r.code && norm(r.code) === c; })[0] ||
+      byId(game.rooms || [], ((game.codes || []).filter(function (k) { return k.room && k.code && norm(k.code) === c; })[0] || {}).room) || null;
+  }
+  /* действует ли код отсека при статусе cur; -1 — нет, иначе — насколько подходит (выше — важнее) */
+  function roomFit(code, cur) {
+    if (!code.room) return 0;
+    var want = roomRank(code.roomSt || 'open'), now = roomRank(cur);
+    return now < 2 ? (code.roomSt && want === now ? 0 : -1) : want >= 2 && want <= now ? want : -1;
+  }
   /* П55 (К4-б, К4-в; 06, 177, 184, 415 (3), 864; Т82-2 а): предмет ИНВ (прибор, apps[]): desc — описание по «?»; voice — голосовая
      команда без имени (говорят «<имя персонажа> <команда>»: accounts[].call, пусто — имя); gone — израсходован (uses) — пропадает
      из ИНВ; key — ключевой: передать нельзя; give — можно передать: скан бейджа получателя → «Отдать?»; price {var, n} — просит
@@ -2029,9 +2076,21 @@
     }
     // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора; П55 (06, 864): не настроен — как «осмотреть»
     var apps = baseTool(app) ? [app, '', 'look'] : app ? [app, 'look'] : [app];
+    // П57 (К5; 06, 411, 874): QR отсека или точки в нём — по статусу
+    var room = (game.rooms || []).length ? roomOfCode(game, raw) : null, rst = room ? (state.rooms || {})[room.id] || roomStatus(room, null, state.chapter) : '', fit = {};
+    if (room) {
+      apps.forEach(function (ap) {
+        var top = -1;
+        game.codes.forEach(function (k) { if (k.room === room.id && (k.app || '') === ap && norm(k.code) === c) top = Math.max(top, roomFit(k, rst)); });
+        fit[ap] = top;
+      });
+      if (room.owner && norm(room.code) === c && room.owner !== state.account && (app === 'use' || app === 'spec') && roomRank(rst) >= 2) return { kind: 'cabin', room: room, how: app };
+      if (roomRank(rst) < 2 && apps.every(function (ap) { return fit[ap] < 0; })) return { kind: 'room', room: room, st: rst };
+    }
     for (var k = 0; k < game.codes.length * apps.length; k++) {
       var code = game.codes[k % game.codes.length], ap = apps[Math.floor(k / game.codes.length)];
       if ((code.app || '') !== ap || !code.code || norm(code.code) !== c) continue;
+      if (room && code.room === room.id && roomFit(code, rst) !== fit[ap]) continue;
       if ((state.chapter || 1) < code.chapter) return { kind: 'early', code: code };
       var v = pickVariant(code, state);
       var ok = !!v || allowed(code.who, state.account);
@@ -2039,6 +2098,7 @@
       if (ok && !whenOk(game, code, state.vars, state.account)) return code.whenMode === 'wrong' ? { kind: 'wrong' } : { kind: 'code', code: code, ok: false, cond: false, variant: v };
       return { kind: 'code', code: code, ok: ok, variant: v };
     }
+    if (room && norm(room.code) === c && (!app || baseTool(app))) return { kind: 'room', room: room, st: rst };   // открыт, а ответа нет: описание отсека
     // П49 (Т81-12 а, 13 а): бейдж персонажа — без своего кода у прибора показывается карточка сотрудника (не вход)
     var ba = badgeAcc(game, raw);
     if (ba) return { kind: 'badge', account: ba };
@@ -2145,7 +2205,7 @@
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
     open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
-    ask: 'Запрос «подтвердить / отклонить»', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
+    ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
     torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
   };
@@ -2211,6 +2271,14 @@
       } else if (a.type === 'glitch') route(a, 'glitch', { id: a.glitch });
       else if (a.type === 'fix') { if ((a.to == null || a.to === 'self') && ctx.self) out.local.push({ kind: 'fix', body: { id: a.glitch || '' } }); else route(a, 'fix', { id: a.glitch || '' }); }
       else if (a.type === 'module') route(a, 'module', { id: a.module, on: a.on || 'on' });
+      else if (a.type === 'room') {
+        // П57 (К5; 874): статус отсека — всем; открылся — уведомление всем один раз (id сообщения не повторяется у центра)
+        var rm = byId(game.rooms || [], a.room), rs = a.st || 'open';
+        if (rm) {
+          out.net.push({ t: 'set', key: 'room:' + rm.id, value: { st: rs, at: now, ch: ctx.chapter || 0 }, local: true });
+          if (roomRank(rs) >= 2 && !a.quiet && !(ctx.rooms && roomRank(ctx.rooms[rm.id]) >= 2)) out.net.push({ t: 'msg', id: 'room:' + rm.id + ':' + rs, to: ['all'], kind: 'notify', body: { title: (game.texts || {}).roomOpen || DEFAULT_TEXTS.roomOpen, text: rm.name } });
+        }
+      }
       else if (a.type === 'app') route(a, 'app', { id: a.app });
       // П56 (К4-г; 06, 176): запрос персонажу — ответ уходит событием (терминалу и правилам)
       else if (a.type === 'ask') route(a, 'ask', { id: a.id || String(a.title || '') + '|' + String(a.text || ''), title: a.title || '', text: a.text || '', yes: a.yes || '', no: a.no || '', evYes: a.evYes || '', evNo: a.evNo || '' });
@@ -2603,6 +2671,9 @@
       out.push({ key: 'k' + c.id, kind: 'code', code: c.code, label: c.note || '', group: app ? 'Прибор «' + app.name + '»' : 'Коды', obj: c, chapter: c.chapter,
         codeKey: 'code', comment: 'comment', where: 'where', app: c.app || '' });
     });
+    (game.rooms || []).forEach(function (r) {   // П57
+      if (r.code) out.push({ key: 'r' + r.id, kind: 'room', code: r.code, label: r.name, group: 'Отсеки', obj: r, codeKey: 'code', comment: 'comment', where: 'where' });
+    });
     // П25: шпионаж текстом — коды прослушки, проверка линии, прервать
     if (game.spy && spyInGame(game)) {
       game.accounts.forEach(function (a) {
@@ -2661,7 +2732,7 @@
       if (c.app && !app) err('Код «' + label + '»: прибор удалён');
       if (!norm(c.code) && !voiceNorm(c.voice)) err('Пустой код в списке кодов' + (c.note ? ' («' + c.note + '»)' : ''));
       if (c.voice && c.app) warn('Код «' + label + '»: фраза голосом у прибора не срабатывает');
-      claim(c.code, 'код «' + label + '»' + (app ? ' (прибор «' + app.name + '»)' : ''), c.app);
+      claim(c.code, 'код «' + label + '»' + (app ? ' (прибор «' + app.name + '»)' : ''), (c.app || '') + (c.room && c.roomSt ? '|' + c.roomSt : ''));
       (c.buttons || []).forEach(function (b, bi) {
         var bl = 'Код «' + label + '», кнопка ' + (b.label ? '«' + b.label + '»' : bi + 1);
         if (!b.label) warn(bl + ': без подписи');
@@ -2840,6 +2911,21 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П57 (К5): отсеки
+    var rq = {};
+    (game.rooms || []).forEach(function (r) {
+      var nm = 'Отсек «' + (r.name || '?') + '»', c = norm(r.code);
+      if (!c) warn(nm + ': нет QR — открыть и осмотреть его можно только на терминале.');
+      else if (rq[c]) err(nm + ': тот же QR, что у отсека «' + rq[c] + '».');
+      else { rq[c] = r.name; if (game.codes.some(function (k) { return norm(k.code) === c && k.room !== r.id; })) warn(nm + ': его QR есть и у кода без этого отсека — код сработает при любом статусе.'); }
+      if (r.owner && accIds(game).indexOf(r.owner) < 0) err(nm + ': хозяин — удалённый персонаж.');
+      var opens = JSON.stringify([game.codes, game.rules, game.tasks, game.games, game.notices]).indexOf('"room":"' + r.id + '","st"') >= 0 || JSON.stringify([game.codes, game.rules, game.tasks, game.games]).indexOf('"type":"room"') >= 0;
+      if (roomRank(r.status) < 2 && !Object.keys(r.byCh || {}).length && !opens) warn(nm + ': закрыт с начала, а открыть его нечем (действие «Отсек», статус по главе) — только с пульта или терминала.');
+    });
+    game.codes.forEach(function (k) {
+      if (k.room && !byId(game.rooms || [], k.room)) err('Код «' + (k.code || '?') + '»: отсек удалён.');
+      if (k.trap && !(k.trapActions || []).length && !k.trapText) warn('Код «' + (k.code || '?') + '»: ловушка без текста и действий.');
+    });
     // П55 (К4-б, К4-в): предметы — цена, голосовые команды
     (game.apps || []).forEach(function (a) {
       var pv = a.price && a.price.var ? sharedVar(game, a.price.var) : null;
@@ -3289,7 +3375,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

@@ -62,7 +62,7 @@ export const RULES = [
   [/^src\/player\/spy\.js$/, ['mech-spy', 'mech-hack', 'mech-games']],
   [/^src\/player\/hack\.js$/, ['mech-hack', 'mech-spy']],
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
-  [/^src\/player\/btns\.js$/, ['mech-codes']],
+  [/^src\/player\/(btns|rooms)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
   [/^src\/player\/master\.js$/, ['net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
   [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»
   [/^src\/player\/(net|phone|chat|radio)\.js$/, ['e2e', 'net-e2e']],   // П43: radio.js — «РАДИО» в СВЗ

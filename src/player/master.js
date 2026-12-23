@@ -472,7 +472,7 @@
   Net.on('state', function (k) { if ((k === 'probe' || k === 'handsProbe' || /^spyk:/.test(k)) && $('console').classList.contains('on') && tab === 'phones' && !typing()) render(); });
   Net.on('state', function (k) {   // П47; П52: задания, влияние — вкладка ЗАДАНИЯ, день — ГЛАВА (только своя карточка: выбор главы не сбивать)
     if (!$('console').classList.contains('on') || typing()) return;
-    if (tab === 'tasks' && /^(task(open|asg|drop)?:|thanks$)/.test(k)) render();
+    if (tab === 'tasks' && /^(task(open|asg|drop)?:|room:|thanks$)/.test(k)) render();
     if (tab === 'chapter' && /^(task(open|asg)?:|idle:|auto:|dayend:|daydone:|dayleft:|rest:|inter$|interdone:|interready:|chgo:|chapter$)/.test(k)) dayRefresh();
   });
   setInterval(function () { if ($('console').classList.contains('on') && tab === 'chapter' && !typing() && Object.keys(Net.state || {}).some(function (k) { return /^rest:/.test(k); })) dayRefresh(); }, 15000);   // П53: минуты ожидания
@@ -833,6 +833,7 @@
     // П47 (К6-а): задания главы — состояние, открыть, назначить, выполнено
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
     if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
+    if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
     // П25 (06, 147): мини-игры — запустить выбранным
     if (P.gamesCard) { var gc = P.gamesCard(card, h, btn, need, sel); if (gc) box.appendChild(gc); }
     if (!box.children.length) box.appendChild(h('p', { class: 'hint', text: 'В пакете нет заданий и мини-игр.' }));

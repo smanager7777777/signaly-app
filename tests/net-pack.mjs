@@ -79,6 +79,11 @@ export const g = {
     { var: 'shakes', label: 'ВСТРЯХ.', show: 'num' }],
     size: 'compact', maxItems: 4,
     info: [{ title: 'Реактор', text: 'Энергия {{power}} из 10.' }], chapters: [{ chapter: 2, sub: '{prof} · ГЛАВА 2', infoTitle: 'СВОДКА ГЛАВЫ 2' }] },
+  // П57 (К5): отсеки — «Насосная» заблокирована (Инженер чинит дверь ключом — открывается), «Склад» неизвестен до главы 2, каюта Медика
+  rooms: [
+    { id: 'rmP', name: 'Насосная', code: 'QR-PUMP', status: 'locked', text: 'Гудит насос.' },
+    { id: 'rmS', name: 'Склад', code: 'QR-STORE', status: 'unknown', byCh: { 2: 'open' } },
+    { id: 'rmB', name: 'Каюта Медика', code: 'QR-CAB', status: 'open', owner: B, breakActions: [{ type: 'event', name: 'break_b' }] }],
   apps: [
     { id: 'pT', name: 'Градусник', title: 'ТЕРМОМЕТР ТМ-3', who: [B], start: true, uses: 2, showUses: true },
     { id: 'pL', name: 'Детектор лжи', who: [A], start: false },
@@ -165,6 +170,12 @@ export const g = {
     { id: 'kPipe', app: 'pKl', code: 'QR-PIPE', qrName: 'труба', answer: 'Закручено.' },
     { id: 'kFuseQ', app: 'pFuse', code: 'QR-PANEL', qrName: 'электрощиток', answer: 'Предохранитель на месте.' },
     { id: 'kLater', app: 'use', code: 'QR-LATER', chapter: 2, earlyText: 'Сломано, нужен ремонт.', answer: 'Работает.' },   // П56: ответ, пока не открыт
+    // П57: дверь Насосной (ключ, пока заблокирована), точка «вентиль» — по отсеку, персонажу и статусу; ловушка; красный лист до главы 2
+    { id: 'kDoorP', app: 'pKl', code: 'QR-PUMP', room: 'rmP', roomSt: 'locked', answer: 'Дверь поддалась.', actions: [{ type: 'room', room: 'rmP', st: 'open' }] },
+    { id: 'kValve', app: 'look', code: 'QR-VALVE', room: 'rmP', qrName: 'вентиль', answer: 'Вентиль закрыт.', variants: [{ who: [B], chapter: 1, answer: 'На вентиле бурые пятна.', opens: [] }] },
+    { id: 'kValve2', app: 'look', code: 'QR-VALVE', room: 'rmP', roomSt: 'better', answer: 'Вентиль блестит.' },
+    { id: 'kTrap', app: 'use', code: 'QR-PANEL2', answer: 'Работает.', trap: true, trapText: 'Искры! Сначала стоило осмотреть.', trapActions: [{ type: 'event', name: 'trap_a' }] },
+    { id: 'kSheet', app: 'look', code: 'QR-SHEET', answer: 'Сломанный вентилятор.', sheet: 2, variants: [{ who: [], chapter: 2, answer: 'Это не вентилятор.', opens: [] }] },
     { id: 'kVase', app: 'look', code: 'QR-VASE', answer: 'Обычная ваза.' },
     { id: 'kSpy', code: 'SPY', voice: 'шпион на связи', who: ['aT'], actions: [{ type: 'app', app: 'pS', to: 'self' }] },
     // П19: скрытый прибор кодом со своим ответом — сначала окно, после OK — прибор

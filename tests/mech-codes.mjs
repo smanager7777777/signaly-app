@@ -221,4 +221,64 @@ await pA.evaluate(() => { const P = window.sgPlayer.P; P.mine().pins = ['use', '
 ok(await pA.evaluate(() => { const P = window.sgPlayer.P; if (P.menuSync) P.menuSync(); return [...document.querySelectorAll('#menu button[data-top^=pin-]')].map((b) => b.dataset.top).join(); }) === 'pin-use,pin-look', 'закреплённые вкладки — по порядку отметки');
 ok(await pA.evaluate(() => { const SG = window.SG, G = window.sgPlayer.P.game, a = SG.byId(G.apps, 'pKl'), t = SG.qrTable(G); return SG.toolTag(G, a) === 'СК-1-1-гаечный_ключ' && t.find((x) => x.code === 'QR-PIPE').tag === 'К-1-труба' && t.find((x) => x.code === 'BADGE-A').items.length >= 2; }), 'имена СК-… и К-…, «все QR»');
 
+console.log('Отсеки: статусы, точки, каюта, ловушка, красный лист (П57, К5)');
+const scan = async (p, c, tool) => { await closeDlg(p); await p.evaluate(([c, t]) => window.sgPlayer.enter(c, 'scan', t), [c, tool]); };
+const cls = (p) => p.evaluate(() => document.getElementById('dlg').className);
+await scan(pB, 'QR-STORE', 'look');
+ok((await title(pB)) === '' && (await text(pB)) === 'НИЧЕГО НЕ ИЗВЕСТНО' && /room-unknown/.test(await cls(pB)), 'неизвестный отсек — серое окно без названия');
+await scan(pB, 'QR-PUMP', 'look');
+ok((await title(pB)) === 'Насосная' && (await text(pB)) === 'ЗАБЛОКИРОВАНО' && /room-locked/.test(await cls(pB)), 'заблокированный — название и замок');
+await pB.screenshot({ path: `${shots}/mech-32-locked.png` });
+await scan(pB, 'QR-VALVE', 'look');
+ok((await title(pB)) === 'Насосная' && /room-locked/.test(await cls(pB)), 'точка в закрытом отсеке — тоже «заблокировано»');
+await closeDlg(pA); await closeDlg(pB); await closeDlg(pT);
+await scan(pA, 'QR-PUMP', 'pKl');
+ok((await text(pA)) === 'Дверь поддалась.', 'код для заблокированного отсека (ремонт двери) — отвечает');
+ok(await waitFor(async () => /ОТКРЫТ ОТСЕК/.test(await title(pB)) && /Насосная/.test(await text(pB))), 'отсек открылся — уведомление всем');
+ok(await waitFor(async () => ((await M.st(pB, 'room:rmP')) || {}).st === 'open'), 'центр: room:rmP');
+await scan(pA, 'QR-VALVE', 'look');
+ok((await text(pA)) === 'Вентиль закрыт.', 'точка — общий ответ');
+await scan(pB, 'QR-VALVE', 'look');
+ok((await text(pB)) === 'На вентиле бурые пятна.', 'та же точка — свой ответ персонажу');
+await scan(pB, 'QR-PUMP', 'look');
+ok((await title(pB)) === 'Насосная' && (await text(pB)) === 'Гудит насос.', 'открыт, а своего ответа нет — описание отсека');
+await closeDlg(pB);
+await pM.evaluate(() => { document.querySelector('#console-tabs [data-ctab=tasks]').click(); const s = document.querySelector('.croom select[data-room=rmP]'); s.value = 'better'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+ok(await waitFor(async () => ((await M.st(pB, 'room:rmP')) || {}).st === 'better'), 'пульт: «улучшен»');
+await sleep(400);
+ok(!/ОТКРЫТ ОТСЕК/.test(await title(pB)), 'был открыт — второго уведомления нет');
+await scan(pB, 'QR-VALVE', 'look');
+ok((await text(pB)) === 'Вентиль блестит.', 'улучшен — ответ с более высоким статусом');
+// каюта Медика
+await scan(pA, 'QR-CAB', 'use');
+ok((await text(pA)) === 'ЗАПЕРТО', 'чужая каюта: «использовать» — заперто');
+await pA.evaluate(() => { window.sgPlayer.P.acc().breakText = 'Замок хлипкий.'; window.__e2 = 0; });
+await pM.evaluate(() => { window.__ev = []; });
+await scan(pA, 'QR-CAB', 'spec');
+ok((await title(pA)) === 'ПРОНИКНУТЬ?' && (await text(pA)) === 'Замок хлипкий.', '«особое» — свой способ и «да / нет»');
+await press(pA, '^ДА$');
+ok(await waitFor(async () => /break_b/.test(await pM.evaluate(() => window.__ev.join())) && /cabin:rmB/.test(await pM.evaluate(() => window.__ev.join()))), '«да» — действия отсека и событие');
+await scan(pB, 'QR-CAB', 'use');
+ok((await title(pB)) !== 'ПРОНИКНУТЬ?' && (await text(pB)) !== 'ЗАПЕРТО', 'своя каюта — открыта');
+// ловушка
+await scan(pA, 'QR-PANEL2', 'use');
+ok(/Искры/.test(await text(pA)) && await waitFor(async () => /trap_a/.test(await pM.evaluate(() => window.__ev.join()))), 'ловушка: «использовать», не осмотрев, — текст и действия');
+await scan(pA, 'QR-PANEL2', 'use');
+ok((await text(pA)) === 'Работает.', 'второй раз — обычный ответ');
+await scan(pB, 'QR-PANEL2', 'look'); await scan(pB, 'QR-PANEL2', 'use');
+ok((await text(pB)) === 'Работает.', 'сначала осмотрел — ловушки нет');
+// красный лист
+await scan(pB, 'QR-SHEET', 'look');
+ok(/Сломанный вентилятор\.\s*ДАННЫЕ ПОВРЕЖДЕНЫ/.test(await text(pB)) && await waitFor(async () => ((await M.st(pB, 'sheet:kSheet')) || {}).st === 'bad'), 'красный лист, глава 1 — описание и «данные повреждены»');
+await closeDlg(pA); await closeDlg(pB);
+await pM.evaluate(() => window.sgPlayer.net.set('chapter', { n: 2, at: window.sgPlayer.net.now(), force: true }));
+ok(await waitFor(async () => pB.evaluate(() => window.sgPlayer.P.state.chapter === 2)), 'глава 2');
+await sleep(900);
+await scan(pB, 'QR-SHEET', 'look');
+ok((await text(pB)) === 'Это не вентилятор.' && await waitFor(async () => ((await M.st(pB, 'sheet:kSheet')) || {}).st === 'true'), 'красный лист, глава 2 — правда');
+await scan(pB, 'QR-STORE', 'look');
+ok((await title(pB)) === 'Склад', 'отсек открылся с главы 2');
+ok(await pB.evaluate(() => { const SG = window.SG, r = { id: 'x', status: 'locked', byCh: { 3: 'truth' } }, c = { n: 2, at: 100 };
+  return [SG.roomStatus(r, {}, 1), SG.roomStatus(r, {}, 3), SG.roomStatus(r, { 'room:x': { st: 'open', at: 150 }, chapter: c }, 2), SG.roomStatus(r, { 'room:x': { st: 'open', at: 150, ch: 2 } }, 3), SG.roomStatus(r, { 'room:x': { st: 'better', ch: 3 } }, 3)].join(); }) === 'locked,truth,open,truth,better', 'статус: пакет, глава, центр');
+
 await M.finish('датчики, события, кнопки');
