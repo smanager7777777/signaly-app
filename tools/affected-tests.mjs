@@ -128,7 +128,7 @@ export function worktreeTree() {
     return execFileSync('git', ['write-tree'], { cwd: root, env, encoding: 'utf8' }).trim();
   } finally { rmSync(dirname(idx), { recursive: true, force: true }); }
 }
-const stampFile = () => join(root, git('rev-parse', '--git-dir'), 'sg-tests.json');
+const stampFile = () => resolve(root, git('rev-parse', '--git-dir'), 'sg-tests.json');   // resolve: в git worktree путь полный
 export function passedFor(tree) {
   try { const j = JSON.parse(readFileSync(stampFile(), 'utf8')); return j.tree === tree ? j.passed : []; } catch (e) { return []; }
 }
