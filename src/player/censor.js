@@ -5,7 +5,7 @@
    неудач — ввод текстом), secs (срок), cancel (можно закрыть), cls, onOk, onFail, onTry}. Длинный текст засчитывается по частям.
    Фильтр: game.censor (SG.normCensor). Сработал — звук, красный экран: ответ крупно, над ним — что сработало; снять — произнести ответ.
    Молчит: пауза, интерлюдия, авторежим, своё «произнесите» и особое задание, censor:all / censor:<персонаж> = {off} или {until},
-   P.censorHold(мс) — горячая линия (879). */
+   P.censorHold(мс) — горячая линия (879); речь с телефонов (P.speechOn) — её слышат все микрофоны рядом. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
@@ -124,7 +124,7 @@
   P.censorOn = function () {
     var c = P.game && P.game.censor;
     return !!(c && c.on && P.acc() && !P.preview && (P.state.chapter || 1) >= c.fromCh && !P.censorOff() && !(P.greyOn && P.greyOn()) && !(P.autoMe && P.autoMe()) &&
-      !(P.restOn && P.restOn()) && Date.now() > holdTo && !cur && !(P.perfOn && P.perfOn()));
+      !(P.restOn && P.restOn()) && !(P.speechOn && P.speechOn()) && Date.now() > holdTo && !cur && !(P.perfOn && P.perfOn()));
   };
   function fire(hit, answer) {
     P.sound('censor');

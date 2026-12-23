@@ -801,6 +801,9 @@
         label: function (a) { return a.name; }, small: function (a) { return a.profession; },
         add: function () {
           var a = { id: SG.uid('a'), name: 'Новый персонаж', profession: '', num: '', login: randomCode(6), items: [], modules: ['chat', 'notes', 'voice'], modState: {}, modChapter: {}, colors: {}, comment: '', where: '', voiceMode: 'always' };   // П26 (06, 154): голос в фоне по умолчанию
+          // Сверка-1: бейджей по умолчанию мало (~10 тысяч) — у нового персонажа не должен совпасть с уже занятым кодом
+          var used = SG.allCodes(g).map(function (c) { return SG.norm(c.code); });
+          for (var i = 0; i < 200 && used.indexOf(SG.norm(SG.badgeOf(a.id))) >= 0; i++) a.id = SG.uid('a');
           g.accounts.push(a);
           return a;
         },

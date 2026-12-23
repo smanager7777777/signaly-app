@@ -78,6 +78,19 @@ for (const [name, prof, login] of [['Инженер Тест', 'Инженер',
   await field('Код входа').fill(login);
   if (prof === 'Инженер') await field('Номер на терминале').fill('2');
 }
+// Сверка-1: бейдж нового персонажа не совпадает с занятым кодом (id подбирается заново)
+{
+  const bd = await ed.evaluate(() => {
+    const S = window.SG, g = window.sgEditor.project().game, b0 = S.badgeOf, n0 = g.accounts.length; let n = 0;
+    S.badgeOf = (id) => (n++ === 0 ? b0(g.accounts[0].id) : b0(id));   // первый подбор «совпал»
+    [...document.querySelectorAll('.list .tools button')].find((x) => /\+ Добавить/.test(x.textContent)).click();
+    S.badgeOf = b0;
+    const a = g.accounts[g.accounts.length - 1], all = g.accounts.map((x) => S.badgeOf(x.id));
+    g.accounts.pop(); window.sgEditor.render();
+    return { n, one: g.accounts.length === n0, ok: new Set(all).size === all.length && !!a };
+  });
+  ok(bd.n >= 2 && bd.one && bd.ok, 'бейдж нового персонажа совпал с занятым — подобран другой: ' + JSON.stringify(bd));
+}
 ok(await ed.evaluate(() => window.sgEditor.project().game.accounts.find((a) => a.name === 'Инженер Тест').num) === '2', 'номер сотрудника на терминале записан (П9)');
 await ed.locator('.list .row', { hasText: 'Инженер Тест' }).click();
 await ed.locator('button', { hasText: '+ Текст' }).click();
@@ -988,9 +1001,9 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   ok(ntx.split(' | ')[0] === 'Первая строка\nнадиктовано', 'П40: в заметке — дописано с новой строки: ' + JSON.stringify(ntx));
   await app.evaluate(() => { const P = window.sgPlayer.P, m = P.mine(); m.notes.shift(); P.acc().modules = P.acc().modules.filter((x) => x !== 'dictate'); P.renderModules(); P.save(); P.setTab('code'); });
   // свои иконки из пакета: только квадрат из 0 и 1 (5…16), остальное — по умолчанию
-  const ic = await app.evaluate(() => { const g = window.SG.normalize({ menuIcons: { dok: ['10101', '01010', '10101', '01010', '10101'], zdn: ['12', '21'], kod: 'x' } });
+  const ic = await app.evaluate(() => { const g = window.SG.normalize({ menuIcons: { dok: ['10101', '01010', '10101', '01010', '10101'], zdn: ['12', '21'], kod: 'x', 'app-p1': ['10101', '01010', '10101', '01010', '10101'], 'app-p2': 'x', чужое: ['10101', '01010', '10101', '01010', '10101'] } });
     return { keys: Object.keys(g.menuIcons).join(','), dok: window.SG.menuIcon(g, 'dok').length, zdn: window.SG.menuIcon(g, 'zdn').join('') === window.SG.MENU_ICONS.zdn.join('') }; });
-  ok(ic.keys === 'dok' && ic.dok === 5 && ic.zdn, 'П37: свои иконки — только правильные, неправильные — по умолчанию: ' + JSON.stringify(ic));
+  ok(ic.keys === 'dok,app-p1' && ic.dok === 5 && ic.zdn, 'П37: свои иконки — только правильные, неправильные — по умолчанию: ' + JSON.stringify(ic));
   await goTab(app, 'data');
 }
 await app.locator('.item.folder', { hasText: 'Схемы' }).click();

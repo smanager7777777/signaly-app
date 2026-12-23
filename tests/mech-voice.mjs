@@ -51,6 +51,15 @@ ok(await waitFor(async () => (await scr(pB)) === ''), 'выключен у вс�
 await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'censor', op: 'on', to: [] }, { type: 'censor', op: 'on', to: ['aA'] }]));
 await waitFor(async () => pA.evaluate(() => window.sgPlayer.P.censorOn()));
 
+// Сверка-1: речь с телефонов звучит громко — фильтр соседних телефонов на неё не отвечает
+await pA.evaluate(() => { const P = window.sgPlayer.P; P.game.speeches = [window.SG.normSpeech({ id: 'spV', name: 'Р', files: ['win.mp3'], sec: 60 })]; });
+await pM.evaluate(() => window.SGNet.set('speech', { id: 'spV', at: window.SGNet.now() }));
+await waitFor(async () => pA.evaluate(() => window.sgPlayer.P.speechOn()));
+await say(pA, 'корабль плохой');
+ok((await scr(pA)) === '' && !(await pA.evaluate(() => window.sgPlayer.P.censorOn())), 'идёт речь с телефонов — фильтр молчит');
+await pM.evaluate(() => window.SGNet.set('speech', null));
+ok(await waitFor(async () => pA.evaluate(() => window.sgPlayer.P.censorOn())), 'речь кончилась — фильтр снова действует');
+
 console.log('Прочесть, спеть, поспорить (06, 353, 603, 922)');
 for (const id of ['vSp', 'vAn', 'vDb', 'vRt']) await openTask(id);
 ok(await waitFor(() => isNow(pA, 'vRt')), 'задания открыты');

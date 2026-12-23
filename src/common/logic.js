@@ -1923,6 +1923,7 @@
     g.menuIcons = {};
     MENU_GROUPS.forEach(function (x) { var r = iconRows(mi[x[0]]); if (r) g.menuIcons[x[0]] = r; });
     Object.keys(SEC_ICONS).forEach(function (k) { var r = iconRows(mi[k]); if (r) g.menuIcons[k] = r; });   // П39: иконки разделов
+    Object.keys(mi).forEach(function (k) { var r = /^(app|tab)-./.test(k) && iconRows(mi[k]); if (r) g.menuIcons[k] = r; });   // Сверка-1 (Т71-3; twine2/05, 40): своя иконка прибора — app-<id>
   }
   /* ---------- П25 (06, 140, 146): шпионаж текстом — программа «ПЕРЕХВАТ» ----------
      game.spy: name — название вкладки; mode — как выбирается жертва: code (по «коду прослушки»), list (из списка), random (случайно),
