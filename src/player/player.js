@@ -59,7 +59,7 @@
     var id = state.account;
     if (!state.byAccount[id]) state.byAccount[id] = { unlocked: [], seen: [] };
     var m = state.byAccount[id];
-    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed', 'invAt', 'invGone', 'invGot'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
+    ['counts', 'mods', 'appUses', 'chatSeen', 'pendingSign', 'storyRead', 'storyAt', 'storyRem', 'storyT', 'flashSeen', 'docAt', 'revealed', 'invAt', 'invGone', 'invGot', 'tabOpen', 'tabAt', 'tabTold'].forEach(function (k) { if (!m[k] || typeof m[k] !== 'object') m[k] = {}; });
     ['apps', 'chat', 'notes', 'photos', 'received', 'pins'].forEach(function (k) { if (!Array.isArray(m[k])) m[k] = []; });
     packNotes(m);
     return m;
@@ -78,7 +78,7 @@
   }
   function flatState() {
     var m = state.account ? mine() : { unlocked: [], received: [] };
-    return { account: state.account, chapter: state.chapter, unlocked: m.unlocked, received: m.received, vars: state.vars || {}, rooms: (game && (game.rooms || []).length) ? SG.roomMap(game, Object.assign({}, state.roomSt, { chapter: { n: state.chapter, at: state.chapterAt || 0 } }), state.chapter) : {} };
+    return { account: state.account, chapter: state.chapter, unlocked: m.unlocked, received: m.received, tabOpen: m.tabOpen || {}, vars: state.vars || {}, rooms: (game && (game.rooms || []).length) ? SG.roomMap(game, Object.assign({}, state.roomSt, { chapter: { n: state.chapter, at: state.chapterAt || 0 } }), state.chapter) : {} };
   }
   function fresh() { return { account: null, chapter: 1, byAccount: {}, dev: SG.uid('d'), masterDev: false, net: null }; }
   /* «Сбросить прогресс этого телефона»: стираются аккаунт, глава и данные. Остаются номер телефона,
@@ -884,6 +884,7 @@
 
   var openNow = null;
   function openBlock(b) {
+    if (acc() && SG.tabletOf(flatState(), SG.mPair(game, b) || b)) { openTablet(SG.mPair(game, b) || b); return; }   // П68 (836): ещё в планшете
     stopAudio();
     openNow = b;
     var m = mine();
@@ -962,6 +963,7 @@
     if (!app && acc() && P.lineCode && P.lineCode(raw)) return true;   // П63: номер горячей линии
     if (source === 'scan' && acc() && P.restScan && P.restScan(raw)) return true;   // П66: Рекреация; чужой QR — конец отдыха
     if (source === 'scan' && acc() && P.tripScan && P.tripScan(raw)) return true;   // П65: экспедиция — QR значат другое
+    if (acc() && P.tabletScan && P.tabletScan(raw, app)) return true;   // П68: код планшета с чужого экрана
     if (acc() && P.theftScan && P.theftScan(raw, app)) return true;   // П65: своя каюта после взлома, экран заблокированного, багаж
     var r = SG.resolveCode(game, flatState(), raw, app);
     var T = game.texts;
@@ -1097,7 +1099,7 @@
     var o = SG.codeOutcome(game, flatState(), r, n, claim);
     var m = mine();
     o.fresh.forEach(function (b) { if (m.unlocked.indexOf(b.id) < 0) m.unlocked.push(b.id); });
-    o.blocks = withM(o.blocks);
+    o.blocks = withM(o.blocks.filter(function (b) { return !SG.tabletOf(flatState(), b); }));   // П68: файл в планшете — не «открыт», а найден планшет
     save();
     renderData();
     var bad = ['denied', 'empty', 'mine', 'offline', 'wait'].indexOf(o.kind) >= 0;
@@ -1860,9 +1862,10 @@
     });
     (P.resItems ? P.resItems() : []).forEach(function (x) { rest.push(x); });   // П58: вещества
     (P.psyItems ? P.psyItems() : []).forEach(function (x) { rest.push(x); });   // П66
+    (P.tabletItems ? P.tabletItems() : []).forEach(function (x) { rest.push(x); });   // П68: инструмент ремонта
     (P.tempItems ? P.tempItems() : []).forEach(function (x) { rest.push(x); });   // П61
     SG.tabletBlocks(game, flatState()).forEach(function (b) {
-      rest.push({ key: 'tab-' + b.id, label: 'ПЛАНШЕТ', icon: 'tab', act: function () { openTablet(b); } });
+      rest.push({ key: 'tab-' + b.id, label: game.texts.tabName || 'ПЛАНШЕТ', icon: 'tab', cls: P.tabletCls ? P.tabletCls(b) : '', act: function () { openTablet(b); } });
     });
     rest.forEach(function (x, i) { x.i = i; if (!at[x.key]) { at[x.key] = now; ch = true; } });
     if (ch) saveSoon();
@@ -1890,9 +1893,10 @@
     scanOverlay(t.name, 'Наведите камеру на QR-код', function (code) { hook('scan', code); enter(code, 'scan', t.id); }, 'instr', { desc: f.desc, voice: SG.toolPhrase(game, acc(), f.voice), cam: !!voice });
   }
   P.useTool = function (id, voice) { var t = SG.baseTool(id); if (t) useTool(t, voice); };
-  /* Планшет (836): искажённый сюжетный файл — только текст, со сбоями, пока не расшифрован (К12 — ремонт). */
+  /* Планшет (836): искажённый сюжетный файл — только текст, со сбоями, пока не расшифрован; с ремонтом (block.tablet) — tablet.js. */
   function openTablet(b) {
     P.sound('key');
+    if (b.tablet && P.tabletWin) { P.tabletWin(b); return; }
     dialog({ title: 'ПЛАНШЕТ', cls: 'tablet', html: renderItems((b.items || []).filter(function (it) { return it.type === 'text'; }), b) });
   }
   function setCfg(on) {

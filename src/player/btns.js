@@ -93,6 +93,7 @@
     var m = P.mine(), blocks = s.opens.map(function (id) { return SG.byId(G().blocks, id); })
       .filter(function (bl) { return bl && (!bl.who.length || bl.who.indexOf(me()) >= 0); });
     blocks.forEach(function (bl) { if (m.unlocked.indexOf(bl.id) < 0) m.unlocked.push(bl.id); });
+    blocks = blocks.filter(function (bl) { return !SG.tabletOf(P.flatState(), bl); });   // П68: планшет — не «открытый файл»
     var had = $('dlg').classList.contains('on');
     if (!done) P.doActions(s.actions);
     if (!done) markDone(b, s); else P.save();

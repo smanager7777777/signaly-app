@@ -106,6 +106,27 @@
     psyHints: 'ВКЛЮЧИТЬ ПОДСКАЗКИ?',
     psyAsked: 'СПРОСИЛ',
     psyStop: 'НЕ ГОВОРИ',
+    // П68 (К12-г; 06, 695, 734–742): планшет и его ремонт (тексты автора — в пакете)
+    tabName: 'ПЛАНШЕТ',
+    tabBroken: 'ДАННЫЕ ПОВРЕЖДЕНЫ',
+    tabNeed: 'Нужен ремонт:',
+    tabNobody: 'Восстановление начнётся само. Ожидайте.',
+    tabRest: 'ВОССТАНОВЛЕНИЕ ДАННЫХ',
+    tabCode: 'ПОКАЗАТЬ КОД',
+    tabCodeHint: 'Дайте отсканировать этот код.',
+    tabOwn: 'Свой починить нельзя.',
+    tabTool: 'РЕМОНТ',
+    tabToolHint: 'Наведите на код на чужом экране',
+    tabHot: 'Инструмент перегрелся, попробуйте позже.',
+    tabFixed: 'Починено.',
+    tabAlready: 'Уже починено.',
+    tabLimit: 'Больше чинить нельзя.',
+    tabOn: 'Включился. Данные восстанавливаются.',
+    tabOpen: 'ДАННЫЕ ВОССТАНОВЛЕНЫ',
+    tabSay: 'Говорите так, чтобы вас услышало это устройство.',
+    tabHear: 'УСТРОЙСТВО СЛУШАЕТ',
+    tabHeard: 'УСЛЫШАНО',
+    tabSilent: 'Молчит. Попробуйте позже.',
     // П65 (К12-б)
     robNone: 'НИЧЕГО НЕ НАШЛОСЬ',
     alarmAsk: 'ПОДНЯТЬ ТРЕВОГУ?',
@@ -440,6 +461,7 @@
       b.revOf = typeof b.revOf === 'string' ? b.revOf.trim() : '';
       // П46 (06, 833; контракт twine2/05, 26): отметка публикации — '' «ОпубМож» (по умолчанию), 'now' «ОпубСраз»
       // (после «Прочтено» владельца телефон публикует сам), 'no' — снята (в списке «РАСКРЫТИЯ» нет); у «М» — всегда ''
+      b.tablet = normTablet(b.tablet);   // П68 (06, 695): файл в планшете — до ремонта и восстановления; нет — null
       b.air = !!b.air;   // П63 (432): запись файла может попасть на радио других персонажей
       b.pub = (b.pub === 'now' || b.pub === 'no') && !b.mOf ? b.pub : '';
     });
@@ -588,6 +610,7 @@
     g.air = normAir(g.air);
     g.duel = normDuel(g.duel);   // П64 (К12-а)
     g.theft = normTheft(g.theft);   // П65 (К12-б)
+    g.tablets = normTablets(g.tablets);   // П68 (К12-г)
     g.rest = normRest(g.rest);   // П66 (К12-в)
     g.speeches = (Array.isArray(g.speeches) ? g.speeches : []).map(normSpeech);   // П67 (К13)
     g.psy = (Array.isArray(g.psy) ? g.psy : []).map(normPsy);
@@ -861,6 +884,83 @@
     });
     Object.keys(max).forEach(function (k) { if (max[k] > 0) out.push({ name: k, pct: Math.max(0, Math.min(100, Math.round(100 * (sum[k] || 0) / max[k]))) }); });
     return out;
+  }
+  /* П68 (К12-г; 06, 695, 734–742, 803, 836, 870): планшеты — src/player/tablet.js.
+     game.tablets: fixers — кто чинит: way 'solder' (инструмент с перегревом coolMin мин) | 'act' (скан кода «действием») | 'talk'
+     («допрос»: talkN разных фраз phrases за talkSec с, между ними talkGap с, не вышло — снова через againSec с; sounds — «реакции»),
+     n — сколько планшетов может починить (0 — сколько угодно); autoMin — сам чинится через столько минут после последнего файла.
+     block.tablet: fix — кто может починить этот (пусто — любой из fixers); steps — что раскрывает текст: {file | task, min} — прочтённый
+     файл, выполненное задание, min — засчитать в эту минуту главы и так; пусто — сюжетные файлы владельца той же главы выше по
+     списку; at — минута главы, раньше которой целиком не откроется (и к которой чинится сам); fixActions — после ремонта. */
+  var TABLET_WAYS = [['solder', 'инструментом (потом перегрев)'], ['act', 'действием (скан кода)'], ['talk', '«допросом» — фразы вслух']];
+  function normTablets(t) {
+    t = t && typeof t === 'object' ? t : {};
+    t.coolMin = numOr(t.coolMin, 10, 0, 1440); t.autoMin = numOr(t.autoMin, 10, 0, 1440);
+    t.talkN = Math.round(numOr(t.talkN, 3, 1, 50)); t.talkSec = numOr(t.talkSec, 120, 5, 3600); t.talkGap = numOr(t.talkGap, 10, 0, 600); t.againSec = numOr(t.againSec, 60, 0, 3600);
+    t.phrases = String(t.phrases || '');
+    t.sounds = (Array.isArray(t.sounds) ? t.sounds : []).filter(function (f) { return typeof f === 'string' && f; });
+    t.fixers = (Array.isArray(t.fixers) ? t.fixers : []).filter(function (f) { return f && typeof f === 'object'; }).map(function (f) {
+      f.acc = String(f.acc || ''); f.way = TABLET_WAYS.some(function (w) { return w[0] === f.way; }) ? f.way : 'act'; f.n = Math.round(numOr(f.n, 0, 0, 99)); return f;
+    });
+    return t;
+  }
+  function normTablet(t) {
+    if (!t || typeof t !== 'object' || t.on === false) return null;
+    t.on = true;
+    t.fix = Array.isArray(t.fix) ? t.fix : [];
+    t.steps = (Array.isArray(t.steps) ? t.steps : []).filter(function (x) { return x && typeof x === 'object'; }).map(function (x) { return { file: String(x.file || ''), task: x.file ? '' : String(x.task || ''), min: Math.max(0, +x.min || 0) }; });
+    t.at = Math.max(0, +t.at || 0);
+    t.fixActions = Array.isArray(t.fixActions) ? t.fixActions : [];
+    return t;
+  }
+  function tabletKey(acc, id) { return 'tablet:' + acc + ':' + id; }
+  function tabletCode(acc, id) { return norm('SGTAB:' + acc + ':' + id); }
+  /* чей планшет показан кодом: {acc, b} */
+  function tabletByCode(game, raw) {
+    var k = norm(raw), r = null;
+    if (k.indexOf('SGTAB:') !== 0) return null;
+    game.blocks.forEach(function (b) { if (b.tablet && !r) game.accounts.forEach(function (a) { if (!r && tabletCode(a.id, b.id) === k) r = { acc: a.id, b: b }; }); });
+    return r;
+  }
+  /* сколько планшетов починил персонаж (st — состояние центра) */
+  function tabletUsed(st, acc) { return Object.keys(st || {}).filter(function (k) { return k.indexOf('tablet:') === 0 && st[k] && st[k].by === acc; }).length; }
+  /* кто может починить планшет владельца: [{acc, way, n, left}]; left — сколько ещё может (-1 — сколько угодно) */
+  function tabletFixers(game, b, owner, st) {
+    var t = game.tablets || normTablets(null), only = (b.tablet && b.tablet.fix) || [];
+    return t.fixers.filter(function (f) { return f.acc && f.acc !== owner && (!only.length || only.indexOf(f.acc) >= 0) && byId(game.accounts, f.acc); })
+      .map(function (f) { return { acc: f.acc, way: f.way, n: f.n, left: f.n ? Math.max(0, f.n - tabletUsed(st, f.acc)) : -1 }; });
+  }
+  function tabletSteps(game, b, acc) {
+    var own = ((b.tablet && b.tablet.steps) || []).filter(function (x) { return x.file ? x.file !== b.id && byId(game.blocks, x.file) : byId(game.tasks || [], x.task); });
+    if (own.length) return own;
+    var ch = fileChapter(game, b);
+    return game.blocks.slice(0, Math.max(0, game.blocks.indexOf(b))).filter(function (x) {
+      return x.story && !x.mOf && !x.tablet && !x.opt && x.chapter !== 0 && fileOwn(game, x, acc) && fileChapter(game, x) === ch;
+    }).map(function (x) { return { file: x.id, task: '', min: 0 }; });
+  }
+  /* Сколько раскрыто: o — {read: {блок: время}, st — состояние центра, min — минута главы, past — глава прошла}.
+     share — доля букв (после ремонта): от 10 до 70 %, целиком — только full: файлы прочитаны все, задания — выполнены или их время вышло. */
+  var TAB_MIN = 0.1, TAB_MAX = 0.7;
+  function tabletStat(game, b, acc, o) {
+    var t = b.tablet, l = tabletSteps(game, b, acc), done = 0, files = 0, tasks = 0, last = 0, due = !t.at || o.min >= t.at;
+    l.forEach(function (x) {
+      var stub = x.min > 0 && o.min >= x.min, late = t.at > 0 && due, ok;
+      if (x.file) { ok = !!o.read[x.file]; if (ok) last = Math.max(last, +o.read[x.file] || 0); else files++; }
+      else { ok = taskDoneFor(game, x.task, o.st || {}, acc) || stub || late; if (!ok) tasks++; }
+      if (ok || stub) done++;
+    });
+    var p = l.length ? done / l.length : t.at ? Math.min(1, o.min / t.at) : 1;
+    return { total: l.length, done: done, files: files, tasks: tasks, last: last, due: due, share: Math.round((TAB_MIN + (TAB_MAX - TAB_MIN) * p) * 100) / 100, full: !!o.past || (!files && !tasks && due) };
+  }
+  /* Текст планшета: раскрытые буквы — сначала первые в словах, потом случайные; чем больше доля, тем больше букв, раскрытые не прячутся;
+     остальные — меняющиеся 0 и 1 и сбойные знаки (tick — номер кадра). */
+  function tabletText(text, share, seed, tick) {
+    var ch = String(text || '').split(''), L = /[0-9A-Za-z\u00c0-\u024f\u0400-\u04ff]/, r = rng(seed), first = [], rest = [];
+    ch.forEach(function (c, i) { if (L.test(c)) (i && L.test(ch[i - 1]) ? rest : first).push([r(), i]); });
+    function by(a, b) { return a[0] - b[0]; }
+    var order = first.sort(by).concat(rest.sort(by)), n = Math.round(order.length * share), g = rng(seed + ':' + (tick || 0));
+    order.slice(n).forEach(function (x) { var q = g(); ch[x[1]] = q < 0.46 ? '0' : q < 0.92 ? '1' : GARB[Math.floor((q - 0.92) / 0.08 * GARB.length) % GARB.length]; });
+    return ch.join('');
   }
   /* П65 (К12-б; 06, 546, 591, 621–623): кража — src/player/theft.js. Числа — по главам: «1, 3» — в главе 1 и дальше; минуты */
   function normTheft(t) {
@@ -1840,6 +1940,7 @@
     // П46 (К4-а; 06, 177, 533, 834): иконки предметов ИНВ — глаз, ладонь, вопрос, шестерёнка «Настройки», планшет (836)
     look: ['000000000', '000000000', '001111100', '010000010', '100111001', '100111001', '010000010', '001111100', '000000000'],
     use: ['000101000', '010101000', '010101010', '010101010', '011111110', '011111110', '001111110', '001111100', '000111100'],
+    solder: ['000000011', '000000111', '000001110', '000111100', '000111000', '001100000', '011000000', '110000000', '100010100'],   // П68: инструмент ремонта
     spec: ['001111100', '011000110', '000000110', '000001100', '000011000', '000110000', '000000000', '000110000', '000110000'],
     cfg: ['000010000', '010111010', '001111100', '111000111', '011010110', '111000111', '001111100', '010111010', '000010000'],
     res: ['000111000', '001000100', '001000100', '001000100', '001111100', '001111100', '001111100', '001111100', '000111000'],   // П58: доза
@@ -2471,10 +2572,13 @@
       return own(b);
     });
   }
-  /* П46 (06, 836): сюжетный файл с искажениями (garble — до главы N; ремонт планшета — К12) хранится в ИНВ планшетом:
-     в «Документы», в «РАСКРЫТИЕ» и на терминал — только после полной расшифровки. Расшифровку по ремонту даст К12 —
-     менять только здесь. */
-  function tabletOf(state, b) { return !!(b && b.story && b.garble && (state.chapter || 1) < b.garble); }
+  /* П46 (06, 836): сюжетный файл с искажениями (garble — до главы N; ремонт — tablet, П68) хранится в ИНВ планшетом:
+     в «Документы», в «РАСКРЫТИЕ» и на терминал — только после полной расшифровки. */
+  /* П68 (06, 695, 870): файл с tablet — в планшете, пока телефон владельца не записал его восстановленным (state.tabOpen) */
+  function tabletOf(state, b) {
+    if (!b) return false;
+    return !!(b.story && b.garble && (state.chapter || 1) < b.garble) || !!(b.tablet && !(state.tabOpen || {})[b.id]);
+  }
   function tabletBlocks(game, state) {
     return visibleBlocks(game, state, true).filter(function (b) { return tabletOf(state, b); });
   }
@@ -2487,7 +2591,7 @@
     return x && x !== b ? x : null;
   }
   /* Можно ли передать блок по QR: сюжетный файл и файл «М» — нельзя (06, 198). */
-  function canShare(game, b) { return !!(b && b.share && !b.story && !mPair(game, b)); }
+  function canShare(game, b) { return !!(b && b.share && !b.story && !b.tablet && !mPair(game, b)); }
 
   /* Что делает введённый или отсканированный код.
      app — прибор ('' — вкладки «Код» и «Сканер»). Возвращает {kind, ...}:
@@ -3405,6 +3509,30 @@
       t.steps.forEach(function (q, i) { if (!q.q || !q.a[0].short || !q.a[1].short) err('Тест «' + t.title + '», вопрос ' + (i + 1) + ': нужны фраза и два коротких ответа.'); });
       if (!t.steps.length) warn('Тест «' + t.title + '»: нет вопросов.');
     });
+    // П68 (К12-г): планшеты
+    var tbs = game.blocks.filter(function (b) { return b.tablet; }), tbc = game.tablets || normTablets(null), tbn = {};
+    if (tbs.length) {
+      if (!tbc.fixers.length) warn('Планшеты: не выбрано, кто их чинит, — починятся только сами («Сцены» → «Планшеты»).');
+      tbc.fixers.forEach(function (f) {
+        if (!byId(game.accounts, f.acc)) err('Планшеты: в списке «кто чинит» не выбран персонаж.');
+        if (f.way === 'talk' && rowsOf(tbc.phrases).length < tbc.talkN) err('Планшеты: для «допроса» нужно не меньше ' + tbc.talkN + ' фраз, а есть ' + rowsOf(tbc.phrases).length + '.');
+      });
+      tbc.sounds.forEach(function (f) { if (files && !files[f]) err('Планшеты, «реакция»: нет файла ' + f); });
+    }
+    tbs.forEach(function (b) {
+      var t = b.tablet, nm = 'Файл в планшете «' + (b.title || '?') + '»', own = b.who || [];
+      if (!own.length) warn(nm + ': не выбран владелец — планшет найдёт каждый.');
+      own.forEach(function (id) {
+        tbn[id] = (tbn[id] || 0) + 1;
+        if (tbc.fixers.length && !tabletFixers(game, b, id, {}).length) warn(nm + ': починить некому (свой чинить нельзя) — починится только сам.');
+      });
+      (t.steps || []).forEach(function (x) { if (x.file ? !byId(game.blocks, x.file) : !byId(game.tasks || [], x.task)) err(nm + ': среди «что раскрывает» — удалённый файл или задание.'); });
+      if (!t.at && (t.steps || []).some(function (x) { return x.task && !x.min; })) warn(nm + ': ждёт задание, а время «и так» не задано — если задание не выполнят, файл откроется только в следующей главе.');
+      if (!t.at && !tabletSteps(game, b, own[0] || '').length) warn(nm + ': перед ним нет файлов и время не задано — откроется целиком сразу после ремонта.');
+      if (b.garble) warn(nm + ': отмечено и «искажён до главы» — до неё не откроется, хоть и починен.');
+      if (!(b.items || []).some(function (it) { return it.type === 'text' && it.text; })) warn(nm + ': нет текста — в планшете будет пусто.');
+    });
+    Object.keys(tbn).forEach(function (id) { if (tbn[id] > 1) { var a = byId(game.accounts, id); warn('Планшеты: у «' + (a ? a.name : id) + '» их ' + tbn[id] + ' — задумано не больше одного.'); } });
     // П65 (К12-б)
     if (game.theft && game.theft.on && !byId(game.accounts, game.theft.boss)) warn('Кражи: не выбран капитан — снять блок с нарушителя сможет только пульт.');
     (game.bags || []).forEach(function (b) { if (!b.code) warn('Багаж «' + b.name + '»: нет QR.'); });
@@ -3770,6 +3898,7 @@
     (game.speeches || []).forEach(function (x) { x.files.forEach(function (f) { used[f] = true; }); });   // П67
     if (game.rest) game.rest.music.forEach(function (m) { if (m.file) used[m.file] = true; });   // П66
     (game.psy || []).forEach(function (t) { t.steps.forEach(function (q) { if (q.pic) used[q.pic] = true; if (q.flash) used[q.flash] = true; }); });
+    if (game.tablets) (game.tablets.sounds || []).forEach(function (f) { used[f] = true; });   // П68
     if (game.duel) ['goneImg', 'fallAudio', 'deadAudio'].forEach(function (k) { if (game.duel[k]) used[game.duel[k]] = true; });   // П64
     var r = game.radio;
     if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
@@ -3928,7 +4057,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normSpeech: normSpeech, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normSpeech: normSpeech, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

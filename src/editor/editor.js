@@ -489,6 +489,7 @@
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
       restPick: 'Рекреация: выберите музыку', restStart: 'Рекреация: началась ({n} — минут)', restEarly: 'Рекреация: рано', restEnough: 'Рекреация: больше нельзя', restLine: 'Рекреация: строка вверху', restBusy: 'Рекреация: исполнитель отдыхает', psyName: 'Тесты: предмет', psyWait: 'Тесты: ожидание', psyHints: 'Тесты: подсказки', psyAsked: 'Тесты: спросил', psyStop: 'Тесты: не говори',
+      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', tabSilent: '«Допрос»: не вышло',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись',
@@ -1018,9 +1019,34 @@
                 h('div', {}, h('button', { text: '+ Новый код для этого блока', on: { click: function () {
                   var c = newCode(); c.opens.push(b.id); c.note = b.title; c.chapter = b.chapter; ui.sel.codes = c.id; ui.tab = 'codes'; changed(); render();
                 } } })))),
+            tabletEd(b),
             h('div', { class: 'card' }, h('h3', { text: 'Содержимое' }), itemsEditor(b.items))];
         }
       })];
+  }
+  /* П68 (К12-г): файл в планшете */
+  function tabletEd(b) {
+    var g = P.game, t = b.tablet, on = { on: !!t };
+    var card = h('div', { class: 'card tablet-card' }, h('h3', { text: 'Планшет' }),
+      check('Файл лежит в планшете: сначала ремонт, потом текст проступает постепенно', on, 'on', function () { b.tablet = on.on ? SG.normTablet({}) : null; changed(); render(); }));
+    if (!t) return card;
+    SG.normTablet(t);
+    var fx = SG.normTablets(g.tablets).fixers.map(function (f) { return SG.byId(g.accounts, f.acc); }).filter(Boolean);
+    var opts = [['', '— выбрать —']].concat(g.blocks.filter(function (x) { return x !== b && x.story && !x.mOf; }).map(function (x) { return ['f:' + x.id, 'файл: ' + (x.title || '?')]; }), (g.tasks || []).map(function (x) { return ['t:' + x.id, 'задание: ' + (x.title || '?')]; }));
+    [h('div', { class: 'hint', text: 'Планшет появляется в ИНВ владельца, когда файл открылся (код, событие, «не позже»). Восстановлен — файл приходит в «Документы» как новый. Кто и как чинит — «Сцены» → «Планшеты».' }),
+      fld('Время файла, минут от начала главы (0 — нет)', t, 'at', { type: 'number', after: function () { t.at = Math.max(0, +t.at || 0); }, hint: 'Раньше этой минуты целиком не откроется; к ней сломанный планшет чинится сам.' }),
+      h('div', { class: 'f' }, h('label', { text: 'Кто может починить (никто не отмечен — любой из тех, кто чинит)' }), fx.length ? h('div', { class: 'who' }, fx.map(function (a) {
+        var o = { v: t.fix.indexOf(a.id) >= 0 };
+        return check(a.name || '?', o, 'v', function () { var i = t.fix.indexOf(a.id); if (o.v && i < 0) t.fix.push(a.id); if (!o.v && i >= 0) t.fix.splice(i, 1); changed(); });
+      })) : h('div', { class: 'hint', text: 'Пока некому: «Сцены» → «Планшеты».' })),
+      h('div', { class: 'f' }, h('label', { text: 'Что раскрывает текст' }), h('div', { class: 'hint', text: t.steps.length ? 'Чем больше сделано, тем больше букв. «Засчитать на минуте» — шаг засчитается по времени; файлы, чтобы открыть целиком, всё равно нужно прочесть.' : 'Пусто — сюжетные файлы владельца той же главы, которые в списке блоков стоят выше этого.' }),
+        t.steps.map(function (x, i) {
+          var o = { v: x.file ? 'f:' + x.file : x.task ? 't:' + x.task : '' };
+          return h('div', { class: 'grid3' }, fld('Шаг ' + (i + 1), o, 'v', { options: opts, after: function () { x.file = o.v.indexOf('f:') === 0 ? o.v.slice(2) : ''; x.task = o.v.indexOf('t:') === 0 ? o.v.slice(2) : ''; changed(); } }),
+            fld('Засчитать на минуте главы (0 — нет)', x, 'min', { type: 'number', after: function () { x.min = Math.max(0, +x.min || 0); } }), h('div', {}, h('button', { class: 'small danger', text: 'Убрать', on: { click: function () { t.steps.splice(i, 1); changed(); render(); } } })));
+        }), h('button', { class: 'small', text: '+ Шаг', on: { click: function () { t.steps.push({ file: '', task: '', min: 0 }); changed(); render(); } } })),
+      h('div', { class: 'f' }, h('label', { text: 'Починили — действия (телефон того, кто чинил)' }), actionsEditor(t.fixActions, true))].forEach(function (x) { card.appendChild(x); });
+    return card;
   }
 
   /* Папки: дерево со счётчиками, переименование и порядок среди соседних папок. */
@@ -1494,6 +1520,20 @@
         fld('Отмена тревоги — надписи (каждая с новой строки)', t, 'noTexts', { area: true, rows: 4 }),
         owners.map(function (a) { if (!Array.isArray(t.except[a.id])) t.except[a.id] = []; return h('div', { class: 'f' }, h('label', { text: a.name + ': кого не предлагать случайным' }), whoEditor(t.except[a.id], '', null, 'Никто не отмечен — исключений нет.')); })) : null);
   }
+  /* П68 (К12-г): планшеты — кто и как чинит */
+  function tabletsEd(g) {
+    var t = g.tablets = SG.normTablets(g.tablets), accs = [['', '— не выбран —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), talk = t.fixers.some(function (f) { return f.way === 'talk'; });
+    function num(label, k, hint) { return fld(label, t, k, { type: 'number', hint: hint, after: function () { SG.normTablets(t); } }); }
+    return h('div', { class: 'card tablets-card' }, h('h3', { text: 'Планшеты' }), h('div', { class: 'hint', text: 'Какой файл лежит в планшете — «Блоки данных» → блок → «Планшет». Свой планшет починить нельзя: код сканируют с чужого экрана.' }),
+      t.fixers.map(function (f, i) { return h('div', { class: 'grid3' }, fld('Кто чинит', f, 'acc', { options: accs }), fld('Как', f, 'way', { options: SG.TABLET_WAYS, after: render }), h('div', {}, fld('Сколько планшетов (0 — сколько угодно)', f, 'n', { type: 'number', after: function () { f.n = Math.max(0, Math.round(+f.n) || 0); } }), h('button', { class: 'small danger', text: 'Убрать', on: { click: function () { t.fixers.splice(i, 1); changed(); render(); } } }))); }),
+      h('button', { class: 'small', text: '+ Кто чинит', on: { click: function () { t.fixers.push({ acc: '', way: 'act', n: 0 }); changed(); render(); } } }),
+      h('div', { class: 'grid2' }, num('Перегрев инструмента, минут', 'coolMin'), num('Сам чинится через, минут', 'autoMin', 'После того как прочитан последний файл перед ним; а если чинить некому — после находки.')),
+      talk ? h('div', {}, h('div', { class: 'grid2' }, num('«Допрос»: сколько разных фраз', 'talkN'), num('за сколько секунд', 'talkSec')), h('div', { class: 'grid2' }, num('Между фразами не меньше, секунд', 'talkGap'), num('Не вышло — снова через, секунд', 'againSec')),
+        fld('Фразы (каждая с новой строки)', t, 'phrases', { area: true, rows: 6, hint: 'Их видит тот, кто чинит; засчитывает телефон владельца — он должен услышать.' }),
+        h('div', { class: 'f' }, h('label', { text: '«Реакция» устройства владельца — случайная, без повторов (нет записей — короткий сигнал)' }),
+          t.sounds.map(function (x, j) { return mediaSelect({ type: 'audio', get file() { return t.sounds[j]; }, set file(v) { if (v) t.sounds[j] = v; else t.sounds.splice(j, 1); } }, render); }),
+          mediaSelect({ type: 'audio', get file() { return ''; }, set file(v) { if (v) t.sounds.push(v); } }, render))) : null);
+  }
   /* П67 (К13): речь с телефонов */
   function speechEd(g) {
     return h('div', { class: 'card speech-card' }, h('h3', { text: 'Речь с телефонов' }), h('div', { class: 'hint', text: 'Записи звучат по очереди, каждая — с другого телефона, громко. Запускает действие «Речь с телефонов».' }), g.speeches.map(function (x, i) {
@@ -1570,7 +1610,7 @@
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
             med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g)];
+      tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {

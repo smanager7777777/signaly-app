@@ -1,4 +1,4 @@
-// СИГНАЛЫ — П64 (К12): сцены — потасовка, выстрел, сцена после него. node tests/mech-scene.mjs [путь к playwright] [папка снимков]
+// СИГНАЛЫ — П64–П68 (К12): сцены — потасовка, выстрел, сцена после него; кража, багаж, экспедиция; рекреация, тест; речь; планшеты. node tests/mech-scene.mjs [путь к playwright] [папка снимков]
 import { mechSetup } from './mech-common.mjs';
 const M = await mechSetup('scene');
 const { pA, pB, pT, pM, ok, sleep, waitFor, shots, closeDlg, title, text } = M;
@@ -290,5 +290,122 @@ const lg = await pM.evaluate(async () => {
 ok(/=== Инженер Тест ===/.test(lg.text) && /открыл «Журнал смены 1»/.test(lg.text) && /прочёл «Журнал смены 1»/.test(lg.text) && /Чего не увидел никто/.test(lg.text), 'журнал: для чтения');
 const lj = JSON.parse(lg.json);
 ok(lj.v === 1 && lj.events.aA.length > 1 && lj.accounts.length >= 8, 'журнал: для разбора');
+
+console.log('Планшеты и ремонт (П68; 06, 695, 734–742, 803, 836, 870)');
+const tp = await pA.evaluate(() => {
+  const S = window.SG, src = 'Смена приняла груз, и всё стало тихо. 1984', let_ = (x) => x.replace(/[^0-9A-Za-zА-Яа-яЁё]/g, '');
+  const at = (s, k) => S.tabletText(src, s, 'x', k || 1), eq = (x) => x.split('').filter((c, i) => /[А-Яа-яЁё]/.test(c) && c === src[i]).length;
+  const firsts = (x) => src.split(' ').filter((w, i) => x.split(' ')[i][0] === w[0]).length;
+  const g = { accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], tasks: [{ id: 't1', title: 'т', who: ['a'] }], blocks: [
+    { id: 'f0', story: true, who: ['a'], chapter: 1, items: [] }, { id: 'f1', story: true, who: ['a'], chapter: 2, items: [] }, { id: 'fo', story: true, who: ['b'], chapter: 2, items: [] },
+    { id: 'f2', story: true, who: ['a'], chapter: 2, items: [] }, { id: 'T', story: true, who: ['a'], chapter: 2, start: true, items: [], tablet: S.normTablet({}) }] };
+  g.tablets = S.normTablets({ fixers: [{ acc: 'a', way: 'solder', n: 3 }, { acc: 'b', way: 'act', n: 1 }] });
+  const T = g.blocks[4], stt = (read, o) => { const r = S.tabletStat(g, T, 'a', Object.assign({ read, st: {}, min: 0 }, o)); return r.share + (r.full ? '!' : ''); };
+  const auto = [stt({}), stt({ f1: 1 }), stt({ f1: 1, f2: 1 })].join();
+  T.tablet = S.normTablet({ at: 90 }); const time = [stt({ f1: 1, f2: 1 }, { min: 89 }), stt({ f1: 1, f2: 1 }, { min: 90 }), stt({ f1: 1 }, { min: 200 }), stt({}, { past: true })].join();
+  T.tablet = S.normTablet({ steps: [{ file: 'f1', min: 30 }, { task: 't1', min: 60 }] });
+  const steps = [stt({}), stt({}, { min: 30 }), stt({}, { min: 60 }), stt({ f1: 1 }, { min: 60 }), stt({ f1: 1 }, { min: 10 })].join();
+  const st = { account: 'a', chapter: 2 }, vis = (x) => S.visibleBlocks(g, Object.assign({}, st, x)).some((b) => b.id === 'T');
+  const fx = (o, s) => S.tabletFixers(g, T, o, s || {}).map((f) => f.acc + f.left).join();
+  return { zero: eq(at(0)) === 0 && !/[А-Яа-яЁё]/.test(at(0)) && at(0, 1) !== at(0, 2), first: firsts(at(0.25)) >= 7, grow: eq(at(0.3)) < eq(at(0.7)) && eq(at(0.7)) < let_(src).length, all: at(1) === src,
+    auto, time, steps, vis: !vis() && vis({ tabOpen: { T: 1 } }) && S.tabletBlocks(g, st).length === 1, fx: [fx('a'), fx('b'), fx('c', { 'tablet:a:T': { by: 'b', at: 1 } })].join('|'),
+    code: (S.tabletByCode(g, S.tabletCode('a', 'T')) || {}).acc === 'a' && !S.tabletByCode(g, 'QR-1'), none: S.normTablet(null) === null && S.normTablet({ on: false }) === null };
+});
+ok(tp.zero && tp.first && tp.grow && tp.all, 'текст: до ремонта — меняющиеся 0 и 1; сначала первые буквы слов; доля растёт');
+ok(tp.auto === '0.1,0.4,0.7!', 'без списка — файлы владельца той же главы выше: ' + tp.auto);
+ok(tp.time === '0.7,0.7!,0.4,0.1!', 'время файла: раньше — не целиком; непрочитанное держит; глава прошла — целиком: ' + tp.time);
+ok(tp.steps === '0.1,0.4,0.7,0.7!,0.4', 'шаги: минута засчитывает задание, а файл — только в долю: ' + tp.steps);
+ok(tp.vis && tp.code && tp.none, 'в «Документах» — только восстановленный');
+ok(tp.fx === 'b1|a3|a3,b0', 'свой чинить нельзя, у каждого — своё число: ' + tp.fx);
+for (const p of PAGES) { await p.evaluate(() => {
+  const g = window.sgPlayer.P.game, S = window.SG, f = (id, x) => Object.assign({ id, title: id, section: '', who: ['aA'], chapter: 1, start: false, story: true, readSec: 0, readDelay: 0, readActions: [], audio: '', flash: '', mOf: '', pub: '', items: [{ type: 'text', text: 'Маяк погас ровно в полночь' }] }, x);
+  g.blocks.push(f('tf1', { start: true }), f('tb1', { title: 'Файл маяка', tablet: S.normTablet({ steps: [{ file: 'tf1' }], fix: ['aB'], fixActions: [{ type: 'topline', text: 'РЕМОНТ СДЕЛАН' }] }) }),
+    f('tb2', { who: ['aB'], tablet: S.normTablet({ at: 500 }) }), f('tb3', { story: false, tablet: S.normTablet({ at: 1000 }) }));
+  g.tablets = S.normTablets({ fixers: [{ acc: 'aB', way: 'solder', n: 1 }, { acc: 'aA', way: 'act' }, { acc: 'aT', way: 'talk', n: 1 }], coolMin: 10, talkN: 2, talkSec: 4, talkGap: 1, againSec: 1, phrases: 'Я всё про тебя знаю\nГовори где был вчера\nМолчать бесполезно', sounds: ['win.mp3', 'ev.mp3'] });
+}); await closeDlg(p); }
+const inv = (p) => p.evaluate(() => window.sgPlayer.P.invItems().join());
+const ts = (p, id) => p.evaluate((x) => window.sgPlayer.P.tabletStat(x), id);
+const tk = (k) => pM.evaluate((x) => window.SGNet.state[x] || {}, k);
+const doc = (p, id) => p.evaluate((x) => window.SG.visibleBlocks(window.sgPlayer.P.game, window.sgPlayer.P.flatState()).some((b) => b.id === x), id);
+ok(!/solder/.test(await inv(pB)), 'пока планшет никто не нашёл — инструмента нет');
+await pM.evaluate(() => window.SGNet.msg(['acc:aA'], 'open', { blocks: ['tb1'] }));
+ok(await waitFor(async () => /ПЛАНШЕТ\. ДАННЫЕ ПОВРЕЖДЕНЫ\. Нужен ремонт: Медик \(ремонт\)/.test(await text(pA))) && /tab-tb1/.test(await inv(pA)) && !(await doc(pA, 'tb1')), 'открылся файл — в ИНВ планшет, в «Документах» нет; кто починит');
+await closeDlg(pA);
+ok(await waitFor(async () => /solder/.test(await inv(pB))), 'первый планшет найден — у ремонтника инструмент');
+await pA.evaluate(() => window.sgPlayer.P.tabletWin(window.SG.byId(window.sgPlayer.P.game.blocks, 'tb1')));
+const t1 = await text(pA); await sleep(900); const t2 = await text(pA);
+ok(/ПОВРЕЖДЕНЫ/.test(t1) && !/Маяк/.test(t1) && t1 !== t2, 'сломан: текст пляшет, не прочесть');
+await pA.screenshot({ path: `${shots}/mech-41-tablet.png` });
+await press(pA, 'КОД');
+ok(await waitFor(async () => (await pA.locator('#dlg.on.tablet-qr canvas').count()) === 1), 'код — на экране владельца');
+const T1 = 'SGTAB:aA:tb1';
+await scan(pA, T1, 'use');
+ok(/Свой починить нельзя/.test(await text(pA)), 'свой — нельзя');
+await scan(pB, T1, 'use');
+ok(/Нужен ремонт/.test(await text(pB)) && !(await tk('tablet:aA:tb1')).at, 'без инструмента не чинится');
+await closeDlg(pB);
+await scan(pT, T1, 'use');
+ok(/Нужен ремонт: Медик/.test(await text(pT)) && !(await pT.evaluate(() => window.sgPlayer.P.tabletTalk())), 'не из списка этого планшета — нельзя');
+await closeDlg(pT);
+await scan(pB, T1, 'solder');
+ok(/Починено/.test(await text(pB)) && await waitFor(async () => (await tk('tablet:aA:tb1')).by === 'aB') && await waitFor(async () => (await dl(pB)) === 'РЕМОНТ СДЕЛАН'), 'инструментом — починен, действия сработали');
+await closeDlg(pB);
+await pB.evaluate(() => window.sgPlayer.P.tabletTool());
+ok(/перегрелся/.test(await text(pB)), 'инструмент перегрелся');
+await closeDlg(pB);
+await closeDlg(pA);
+ok(await waitFor(async () => { const s = await ts(pA, 'tb1'); return s.fixed && s.share === 0.1 && !s.open; }), 'починен: 10 %');
+await sleep(300); await closeDlg(pA);
+await pA.evaluate(() => window.sgPlayer.P.tabletWin(window.SG.byId(window.sgPlayer.P.game.blocks, 'tb1')));
+ok(/ВОССТАНОВЛЕНИЕ ДАННЫХ: 10 %/.test(await text(pA)) && (await pA.locator('#dlg.on .tabl-bar').count()) === 1 && !(await pA.locator('#dlg .dlg-btns .btn', { hasText: 'КОД' }).count()), 'починен: проценты, кода больше нет');
+await pA.screenshot({ path: `${shots}/mech-42-tablet-on.png` });
+await pA.evaluate(() => { window.sgPlayer.P.mine().storyRead.tf1 = Date.now(); });
+ok(await waitFor(() => doc(pA, 'tb1')) && !/tab-tb1/.test(await inv(pA)) && await waitFor(async () => (await title(pA)) === 'ДАННЫЕ ВОССТАНОВЛЕНЫ'), 'прочитано всё — файл в «Документах», планшета нет');
+await press(pA, 'ОТКРЫТЬ');
+ok(await waitFor(async () => /Маяк погас ровно в полночь/.test(await pA.locator('#view-body').textContent())), 'файл открывается целиком');
+await pA.evaluate(() => { while (window.sgPlayer.P.stack.length) window.sgPlayer.P.closeTop(); });
+await sleep(400); await closeDlg(pA);
+ok((await tk('tablet:aA:tb1')).open === true, 'центру — восстановлен');
+
+console.log('«Допрос» планшета, ремонт сам (П68; 06, 695 (8), 739, 803)');
+await pM.evaluate(() => { window.__ev = []; window.SGNet.msg(['acc:aB'], 'open', { blocks: ['tb2'] }); });
+await waitFor(async () => !!(await tk('tablet:aB:tb2')).found); await sleep(300); await closeDlg(pB);
+const tw = (p) => p.evaluate(() => { const b = document.querySelector('#tabw'); return b.hidden ? '' : b.className + '|' + b.textContent; });
+const T2 = 'SGTAB:aB:tb2', hear = (p, x) => p.evaluate((t) => { window.sgPlayer.P.voiceHeard(t, false); }, x);
+await scan(pT, T2, '');
+ok(await waitFor(async () => /^by\|.*Я всё про тебя знаю.*0 из 2/.test(await tw(pT)) && /^acc\|УСТРОЙСТВО СЛУШАЕТ0 из 2/.test(await tw(pB))), 'фразы — у того, кто чинит; устройство владельца слушает');
+ok(await pB.evaluate(() => window.sgPlayer.P.hearWords().includes('бесполезно') && !document.querySelector('#tabw .btn')), 'телефон владельца знает фразы; кнопки в первый раз нет');
+await hear(pT, 'я всё про тебя знаю'); await sleep(300);
+ok(/0 из 2/.test(await tw(pB)), 'услышал телефон ремонтника — не считается');
+await hear(pB, 'ну я всё про тебя знаю');
+ok(await waitFor(async () => /1 из 2/.test(await tw(pT))) && /mp3/.test(await pB.evaluate(() => window.sgPlayer.P.tabletReact || '')), 'услышал владелец — засчитано, «реакция»');
+await hear(pB, 'молчать бесполезно'); await sleep(200);
+ok(/1 из 2/.test(await tw(pB)), 'сразу вторая — пауза ещё не прошла');
+await sleep(1000); await hear(pB, 'я всё про тебя знаю'); await sleep(200);
+ok(/1 из 2/.test(await tw(pB)), 'та же фраза второй раз не считается');
+ok(await waitFor(async () => /Молчит/.test(await text(pT)), 6000) && await waitFor(async () => (await tw(pB)) === '') && !(await tk('tablet:aB:tb2')).at, 'время вышло — не починен');
+await closeDlg(pT); await sleep(1100);
+await scan(pT, T2, 'use');
+ok(await waitFor(async () => (await pB.locator('#tabw .btn').count()) === 1), 'вторая попытка — у владельца есть и кнопка');
+await pT.screenshot({ path: `${shots}/mech-43-talk.png` });
+await pB.locator('#tabw .btn').click(); await waitFor(async () => /1 из 2/.test(await tw(pB)));
+await sleep(1100); await hear(pB, 'говори где был вчера');
+ok(await waitFor(async () => (await tk('tablet:aB:tb2')).by === 'aT') && await waitFor(async () => (await tw(pT)) === '' && (await tw(pB)) === ''), 'две разные фразы — починен');
+await sleep(300); await closeDlg(pT); await closeDlg(pB);
+ok((await ts(pB, 'tb2')).open === false, 'время файла не пришло — ещё не целиком');
+await pM.evaluate(() => window.SGNet.msg(['acc:aA'], 'open', { blocks: ['tb3'] }));
+await waitFor(async () => !!(await tk('tablet:aA:tb3')).found); await sleep(300); await closeDlg(pA);
+ok((await ts(pA, 'tb3')).fixed === false, 'сразу сам не чинится');
+await pA.evaluate(() => { window.sgPlayer.P.mine().tabAt.tb3.t -= 11 * 60000; }); await sleep(900);
+ok((await ts(pA, 'tb3')).fixed === false, 'последний файл перед ним прочитан только что — ещё нет');
+await pA.evaluate(() => { window.sgPlayer.P.mine().storyRead.tf1 -= 11 * 60000; });
+ok(await waitFor(async () => { const v = await tk('tablet:aA:tb3'); return v.at && v.by === ''; }), 'через 10 минут после последнего файла — сам');
+await sleep(300); await closeDlg(pA);
+const card = await pM.evaluate(() => { const P = window.sgPlayer.P, out = []; P.tabletCard({ h: (t, a, ...k) => { if (a && a.text) out.push(a.text); return k; }, card: (t, k) => k, btn: (t, f) => { out.push(t); if (/ЦЕЛИКОМ/.test(t) && !window.__one) { window.__one = f; } return t; }, need: () => true, done: () => {} }); return out.join('; '); });
+ok(/восстановлен/.test(card) && /починен \(Психолог\)/.test(card) && /починен \(сам\)/.test(card), 'пульт: кто починил и сколько раскрыто: ' + card);
+await pM.evaluate(() => window.__one());
+ok(await waitFor(async () => (await doc(pB, 'tb2')) || (await doc(pA, 'tb3'))), 'пульт: восстановить целиком');
+await sleep(300); await closeDlg(pA); await closeDlg(pB);
+
 
 await M.finish('СЦЕНЫ');

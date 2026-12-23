@@ -98,6 +98,7 @@ const added = {};
 const editorAdded = clone(added);   // в редактор сырое попадает только кнопкой «+ Добавить» (загрузка — normalize) и из проверок (код без новых полей — k_late в e2e)
 (editorAdded.codes = editorAdded.codes || []).push(MIN.codes);
 for (const [k, o] of Object.entries(MIN)) (added[k] = added[k] || []).push(o);
+added.blocks.push({ id: 'b_rawtab', title: 'Сырой планшет', section: '', who: [], chapter: 1, start: true, items: [], tablet: { on: true } });   // П68: планшет без остальных полей
 
 /* ---------- 2. Логика пакета ---------- */
 console.log('Логика: полный пакет + сырые объекты');
@@ -165,6 +166,25 @@ console.log('Редактор: вкладки и строки списков с 
   g = await G();
   const b = g.blocks.find((x) => x.id === 'b_st');
   ok(b.openMin === 12 && b.chapter === 0 && SG.normalize(clone(g)).blocks.find((x) => x.id === 'b_st').chapter === 0, 'редактор: файл «не позже» и глава «до игры» (0)');
+  // П68 (К12-г): планшет у блока и «Сцены» → «Планшеты»
+  await ed.locator('.tablet-card label', { hasText: 'Файл лежит в планшете' }).locator('input').check();
+  await field('Время файла, минут от начала главы (0 — нет)').fill('150');
+  await press('.tablet-card button', '+ Шаг');
+  const fid = await ed.evaluate(() => [...document.querySelectorAll('.tablet-card select option')].map((o) => o.value).find((v) => /^[ft]:/.test(v)));
+  await field('Шаг 1').selectOption(fid);
+  await press('#nav button', 'Сцены');
+  await press('.tablets-card button', '+ Кто чинит');
+  await field('Кто чинит').selectOption(packGame.accounts[0].id);
+  await field('Как').selectOption('talk');
+  await field('Сколько планшетов (0 — сколько угодно)').fill('2');
+  await field('Фразы (каждая с новой строки)').fill('раз\nдва');
+  g = SG.normalize(clone(await G()));
+  const tb = g.blocks.find((x) => x.id === 'b_st').tablet, st0 = tb && tb.steps[0];
+  ok(tb && tb.at === 150 && st0 && (st0.file || st0.task) === fid.slice(2) && g.tablets.fixers[0].way === 'talk' && g.tablets.fixers[0].n === 2 && SG.problems(g, {}).some((p) => /нужно не меньше 3 фраз, а есть 2/.test(p.text || JSON.stringify(p))), 'редактор: планшет, шаги, кто чинит; «Проверка» — мало фраз');
+  await press('#nav button', 'Блоки данных');
+  await press('#panel .list .row', 'Сюжетный тест');
+  await ed.locator('.tablet-card label', { hasText: 'Файл лежит в планшете' }).locator('input').uncheck();
+  ok((await G()).blocks.find((x) => x.id === 'b_st').tablet === null, 'редактор: планшет снят');
   const mine = errors.slice(before);
   ok(!mine.length, 'без ошибок страницы' + (mine.length ? ': ' + mine.slice(0, 3).join(' | ') : ''));
   await ed.context().close();

@@ -943,11 +943,19 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 /* П66 (К12-в): Рекреация, психотест */
 #dlg.rest-win .dlg-box{background:#0c2a18;border-color:#9fe8b8;color:#c8f5d6}
 body.rest-on #dayline{background:#0c2a18;color:#9fe8b8}
-#psyw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:85;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;overflow:auto}
-#psyw[hidden]{display:none}
+#psyw,#tabw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:85;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;overflow:auto}
+#psyw[hidden],#tabw[hidden]{display:none}
 #psyw img{max-width:100%;max-height:46vh;object-fit:contain}
 #psyw img.flash{position:fixed;top:0;left:0;width:100%;height:100%;max-height:none;object-fit:cover}
-#psyw .btn{max-width:420px}
+#psyw .btn,#tabw .btn{max-width:420px}
+/* П68 (К12-г): планшет — строка состояния, полоса, сбойный текст */
+.tabl-st{letter-spacing:.08em;color:var(--warn);margin-bottom:10px}
+.tabl-st.on{color:var(--accent)}
+.tabl-bar{height:6px;border:1px solid var(--dim);margin-top:6px}
+.tabl-bar i{display:block;height:100%;background:var(--accent)}
+.tabl-tx{letter-spacing:.03em;word-wrap:break-word;overflow-wrap:break-word}
+.tabl-tx.off{color:var(--dim)}
+#tabw .deb-line{max-width:420px}
 .psy-q{font-size:22px;line-height:1.3}
 .psy-a{position:relative;font-size:18px;line-height:1.35;border:1px solid var(--dim);padding:12px;margin:0;max-width:420px;width:100%;box-sizing:border-box}
 .psy-stop{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:var(--warn);background:rgba(0,0,0,.45);animation:blink .5s steps(2) infinite}
