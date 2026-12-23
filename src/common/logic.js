@@ -94,6 +94,18 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П66 (К12-в)
+    restPick: 'Выберите музыку.',
+    restStart: 'Запущена рекреация. {n} минут. Не советуем прерывать процесс.',
+    restEarly: 'Вы ещё не устали. Попробуйте позже.',
+    restEnough: 'На сегодня вы отдыхали достаточно.',
+    restLine: 'РЕКРЕАЦИЯ',
+    restBusy: 'Данный сотрудник отдыхает. Дать задание?',
+    psyName: 'ТЕСТЫ',
+    psyWait: 'ОЖИДАНИЕ…',
+    psyHints: 'ВКЛЮЧИТЬ ПОДСКАЗКИ?',
+    psyAsked: 'СПРОСИЛ',
+    psyStop: 'НЕ ГОВОРИ',
     // П65 (К12-б)
     robNone: 'НИЧЕГО НЕ НАШЛОСЬ',
     alarmAsk: 'ПОДНЯТЬ ТРЕВОГУ?',
@@ -575,6 +587,8 @@
     g.air = normAir(g.air);
     g.duel = normDuel(g.duel);   // П64 (К12-а)
     g.theft = normTheft(g.theft);   // П65 (К12-б)
+    g.rest = normRest(g.rest);   // П66 (К12-в)
+    g.psy = (Array.isArray(g.psy) ? g.psy : []).map(normPsy);
     g.bags = (Array.isArray(g.bags) ? g.bags : []).map(normBag);
     g.trips = (Array.isArray(g.trips) ? g.trips : []).map(normTrip);
     normSpyKinds(g);
@@ -769,6 +783,40 @@
   }
   /* что сказать, чтобы получить отсрочку: конец фразы, не больше трёх слов (185) */
   function depWords(text) { return voiceNorm(String(text || '').replace(/[*_#~]/g, '')).split(' ').filter(Boolean).slice(-3).join(' '); }
+  /* П66 (К12-в; 06, 412, 799): Рекреация — src/player/rest.js */
+  function normRest(r) {
+    r = r && typeof r === 'object' ? r : {};
+    function n(k, d, lo) { r[k] = r[k] == null || r[k] === '' || !isFinite(+r[k]) ? d : Math.max(lo, +r[k]); }
+    r.on = !!r.on; r.name = String(r.name || 'РЕКРЕАЦИЯ'); n('min', 10, 0.1); n('perCh', 2, 1); n('gapMin', 60, 0);
+    ['code', 'text', 'startText', 'earlyText', 'enoughText'].forEach(function (k) { r[k] = String(r[k] || ''); });
+    r.music = (Array.isArray(r.music) ? r.music : []).map(function (m) { m = m && typeof m === 'object' ? m : {}; m.id = m.id || uid('rm'); ['code', 'file', 'title'].forEach(function (k) { m[k] = String(m[k] || ''); }); return m; });
+    return r;
+  }
+  /* психотест — src/player/psy.js; ответ: short — у ведущего, long — у опрашиваемого, par — «шкала: очки» через запятую */
+  function normPsy(t) {
+    t = t && typeof t === 'object' ? t : {};
+    t.id = t.id || uid('ps'); t.title = String(t.title || 'Тест'); t.by = String(t.by || ''); t.who = Array.isArray(t.who) ? t.who : []; t.ch = Math.max(1, parseInt(t.ch, 10) || 1);
+    t.flashSec = +t.flashSec > 0 ? +t.flashSec : 3; t.result = String(t.result || ''); t.doneActions = Array.isArray(t.doneActions) ? t.doneActions : [];
+    t.steps = (Array.isArray(t.steps) ? t.steps : []).map(function (q) {
+      q = q && typeof q === 'object' ? q : {}; ['q', 'pic', 'flash'].forEach(function (k) { q[k] = String(q[k] || ''); });
+      q.a = (Array.isArray(q.a) ? q.a : []).slice(0, 2); while (q.a.length < 2) q.a.push({});
+      q.a = q.a.map(function (a) { a = a && typeof a === 'object' ? a : {}; ['short', 'long', 'par'].forEach(function (k) { a[k] = String(a[k] || ''); }); a.stop = !!a.stop; return a; });
+      return q;
+    });
+    return t;
+  }
+  function psyPars(s) { return wordList(s).map(function (x) { var i = x.lastIndexOf(':'); return { name: (i < 0 ? x : x.slice(0, i)).trim(), v: i < 0 ? 1 : +x.slice(i + 1) || 0 }; }).filter(function (x) { return x.name; }); }
+  /* шкалы: набрано из возможного, % */
+  function psyScore(t, picks) {
+    var sum = {}, max = {}, out = [];
+    t.steps.forEach(function (q, i) {
+      var best = {};
+      q.a.forEach(function (a, j) { psyPars(a.par).forEach(function (p) { best[p.name] = Math.max(best[p.name] || 0, p.v); if (picks[i] === j) sum[p.name] = (sum[p.name] || 0) + p.v; }); });
+      Object.keys(best).forEach(function (k) { max[k] = (max[k] || 0) + best[k]; });
+    });
+    Object.keys(max).forEach(function (k) { if (max[k] > 0) out.push({ name: k, pct: Math.max(0, Math.min(100, Math.round(100 * (sum[k] || 0) / max[k]))) }); });
+    return out;
+  }
   /* П65 (К12-б; 06, 546, 591, 621–623): кража — src/player/theft.js. Числа — по главам: «1, 3» — в главе 1 и дальше; минуты */
   function normTheft(t) {
     t = t && typeof t === 'object' ? t : {};
@@ -3055,6 +3103,10 @@
         codeKey: 'code', comment: 'comment', where: 'where', app: c.app || '' });
     });
     if (game.cabinet && game.cabinet.on && game.cabinet.code) out.push({ key: 'cab', kind: 'cabinet', code: game.cabinet.code, label: game.cabinet.name, group: 'Отсеки', obj: game.cabinet, codeKey: 'code', comment: 'comment', where: 'where' });   // П58
+    if (game.rest && game.rest.on) {   // П66
+      if (game.rest.code) out.push({ key: 'rest', kind: 'rest', code: game.rest.code, label: game.rest.name, group: 'Сцены', obj: game.rest, codeKey: 'code', comment: 'comment', where: 'where' });
+      game.rest.music.forEach(function (m) { if (m.code) out.push({ key: 'm' + m.id, kind: 'rest', code: m.code, label: game.rest.name + ': ' + (m.title || m.file || '?'), group: 'Сцены', obj: m, codeKey: 'code', comment: 'comment', where: 'where' }); });
+    }
     (game.bags || []).forEach(function (b) { if (b.code) out.push({ key: 'g' + b.id, kind: 'bag', code: b.code, label: b.name, group: 'Сцены', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });   // П65
     (game.trips || []).forEach(function (b) { if (b.code) out.push({ key: 't' + b.id, kind: 'trip', code: b.code, label: b.name, group: 'Сцены', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });
     (game.boxes || []).forEach(function (b) { if (b.code) out.push({ key: 'x' + b.id, kind: 'box', code: b.code, label: b.name, group: 'Отсеки', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });
@@ -3298,6 +3350,13 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П66 (К12-в)
+    if (game.rest && game.rest.on && (!game.rest.code || !game.rest.music.some(function (m) { return m.code; }))) err('Рекреация: нужны QR помещения и хотя бы один QR музыки.');
+    (game.psy || []).forEach(function (t) {
+      if (!byId(game.accounts, t.by)) err('Тест «' + t.title + '»: не выбран ведущий.');
+      t.steps.forEach(function (q, i) { if (!q.q || !q.a[0].short || !q.a[1].short) err('Тест «' + t.title + '», вопрос ' + (i + 1) + ': нужны фраза и два коротких ответа.'); });
+      if (!t.steps.length) warn('Тест «' + t.title + '»: нет вопросов.');
+    });
     // П65 (К12-б)
     if (game.theft && game.theft.on && !byId(game.accounts, game.theft.boss)) warn('Кражи: не выбран капитан — снять блок с нарушителя сможет только пульт.');
     (game.bags || []).forEach(function (b) { if (!b.code) warn('Багаж «' + b.name + '»: нет QR.'); });
@@ -3660,6 +3719,8 @@
     if (game.textSample) used[game.textSample] = true;
     game.accounts.forEach(function (a) { if (a.firewallImg) used[a.firewallImg] = true; });   // П62
     (game.deps || []).forEach(function (d) { [d.whisper].concat(d.voices || []).forEach(function (f) { if (f) used[f] = true; }); });   // П59
+    if (game.rest) game.rest.music.forEach(function (m) { if (m.file) used[m.file] = true; });   // П66
+    (game.psy || []).forEach(function (t) { t.steps.forEach(function (q) { if (q.pic) used[q.pic] = true; if (q.flash) used[q.flash] = true; }); });
     if (game.duel) ['goneImg', 'fallAudio', 'deadAudio'].forEach(function (k) { if (game.duel[k]) used[game.duel[k]] = true; });   // П64
     var r = game.radio;
     if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
@@ -3818,7 +3879,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normTheft: normTheft, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

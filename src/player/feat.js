@@ -523,6 +523,7 @@
   P.startGlitch = function (id) {
     var g = SG.byId(P.game.glitches, id);
     if (!g || !P.acc()) return;
+    if (P.resting && P.resting()) return;   // П66 (412): во время отдыха сбоев нет
     if (g.kind === 'fake') { P.notice(g.name, g.text); return; }
     var list = mineG().filter(function (x) { return x.id !== id; });
     var m = P.mine();

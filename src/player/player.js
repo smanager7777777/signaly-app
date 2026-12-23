@@ -960,6 +960,7 @@
     if (!game) return;
     app = app || '';
     if (!app && acc() && P.lineCode && P.lineCode(raw)) return true;   // П63: номер горячей линии
+    if (source === 'scan' && acc() && P.restScan && P.restScan(raw)) return true;   // П66: Рекреация; чужой QR — конец отдыха
     if (source === 'scan' && acc() && P.tripScan && P.tripScan(raw)) return true;   // П65: экспедиция — QR значат другое
     if (acc() && P.theftScan && P.theftScan(raw, app)) return true;   // П65: своя каюта после взлома, экран заблокированного, багаж
     var r = SG.resolveCode(game, flatState(), raw, app);
@@ -1858,6 +1859,7 @@
       rest.push({ key: 'app-' + a.id, label: a.name, icon: 'apps', color: a.color || '', cnt: P.appLeftText ? P.appLeftText(a) : '', act: function () { P.openApp(a); } });
     });
     (P.resItems ? P.resItems() : []).forEach(function (x) { rest.push(x); });   // П58: вещества
+    (P.psyItems ? P.psyItems() : []).forEach(function (x) { rest.push(x); });   // П66
     (P.tempItems ? P.tempItems() : []).forEach(function (x) { rest.push(x); });   // П61
     SG.tabletBlocks(game, flatState()).forEach(function (b) {
       rest.push({ key: 'tab-' + b.id, label: 'ПЛАНШЕТ', icon: 'tab', act: function () { openTablet(b); } });

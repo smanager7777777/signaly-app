@@ -93,18 +93,20 @@
   setInterval(tick, 500);
 
   /* ---------- услышанное ---------- */
-  P.hearOn = function () { return !!(P.game && P.acc() && (cur || (P.lineOn && P.lineOn()) || P.censorOn() || (P.perfHear && P.perfHear()))); };
+  P.hearOn = function () { return !!(P.game && P.acc() && (cur || (P.lineOn && P.lineOn()) || (P.psyWords && P.psyWords().length) || P.censorOn() || (P.perfHear && P.perfHear()))); };
   P.hearFree = function () { return !!(P.lineOn && P.lineOn()) || !!(P.game.censor && P.game.censor.free) || !!(cur && cur.words.length > 14); };
   P.hearWords = function () {
     var out = {};
     if (P.censorOn()) SG.censorWords(P.game.censor).forEach(function (x) { out[x] = 1; });
     if (cur) { out[cur.words.join(' ')] = 1; cur.words.forEach(function (x) { out[x] = 1; }); }
+    if (P.psyWords) P.psyWords().forEach(function (x) { words(x).forEach(function (y) { out[y] = 1; }); });
     if (P.perfWords) P.perfWords().forEach(function (x) { words(x).forEach(function (y) { out[y] = 1; }); });
     return Object.keys(out).filter(Boolean);
   };
   P.heardAll = function (text) {
     if (!P.game || !P.acc()) return;
     if (P.lineHeard && P.lineHeard(text)) return;   // П63
+    if (P.psyHeard && P.psyHeard(text)) return;   // П66
     if (P.perfHeard && P.perfHeard(text)) return;
     if (cur) { heard(text, false); return; }
     if (!P.censorOn()) return;

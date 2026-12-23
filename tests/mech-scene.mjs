@@ -199,4 +199,59 @@ await scan(pA, 'QR-TRIP', 'look');
 ok(!/НАЧАТЬ/.test((await pA.locator('#dlg .dlg-btns').textContent())), 'второй раз не начинается');
 await closeDlg(pA);
 
+
+console.log('Рекреация и психотест (П66; 06, 182, 412, 799, 882)');
+for (const p of PAGES) { await p.evaluate(() => {
+  const g = window.sgPlayer.P.game, S = window.SG;
+  g.rest = S.normRest({ on: true, code: 'QR-REST', min: 10, perCh: 1, music: [{ code: 'QR-MUS1', title: 'Море', file: 'win.mp3' }, { code: 'QR-MUS2', title: 'Дождь', file: 'ev.mp3' }] });
+  g.psy = [S.normPsy({ id: 'ps1', title: 'Пятна', by: 'aB', result: 'Спокоен.', steps: [
+    { q: 'Что вы видите', flash: 'нет.png', a: [{ short: 'лес', long: 'Лес, полный птиц', par: 'покой: 2' }, { short: 'дым', long: 'Дым над домом', par: 'тревога: 2', stop: true }] },
+    { q: 'Что вы забыли', a: [{ short: 'ключи', long: 'Ключи от дома', par: 'покой: 1' }, { short: 'всё', long: 'Почти всё', par: 'тревога: 3' }] }] })];
+  Object.assign(window, { SG_FLASH_MS: 700, SG_FOG_MS: 200, SG_STOP_MS: 400 });
+}); await closeDlg(p); }
+await scan(pA, 'QR-MUS1', 'look');
+ok(!(await pA.evaluate(() => window.sgPlayer.P.resting())) && (await pA.evaluate(() => window.sgPlayer.P.restMusic())), 'музыка без помещения — просто играет');
+await closeDlg(pA);
+await scan(pA, 'QR-REST', 'look');
+ok(/Выберите музыку/.test(await text(pA)), 'помещение — выберите музыку');
+await closeDlg(pA);
+await scan(pA, 'QR-MUS1', 'look');
+ok(/Запущена рекреация. 10 минут/.test(await text(pA)) && await pA.evaluate(() => window.sgPlayer.P.resting() && window.sgPlayer.P.restOn()), 'музыка — рекреация началась');
+await pA.screenshot({ path: `${shots}/mech-40-rest.png` });
+await closeDlg(pA);
+ok(await waitFor(() => pA.evaluate(() => /РЕКРЕАЦИЯ 9:5/.test(document.querySelector('#dayline').textContent))), 'отсчёт — строкой вверху');
+await pM.evaluate(() => window.SGNet.msg(['acc:aA'], 'notify', { title: 'ПОТОМ', text: '1' }));
+await sleep(500);
+ok(!(await pA.locator('#dlg.on').count()), 'уведомление ждёт');
+await scan(pA, 'QR-MUS2', 'look');
+ok((await title(pA)) === 'Дождь' && await pA.evaluate(() => window.sgPlayer.P.resting()), 'другая музыка — отдых продолжается');
+await closeDlg(pA);
+await scan(pA, 'QR-CABINET', 'look');
+ok(await pA.evaluate(() => !window.sgPlayer.P.resting() && !window.sgPlayer.P.restMusic()), 'чужой QR — конец');
+await pA.locator('#dlg .dlg-btns .btn').last().click();
+ok(await waitFor(async () => (await title(pA)) === 'ПОТОМ', 3000), 'отложенное пришло');
+await closeDlg(pA);
+await scan(pA, 'QR-REST', 'look');
+ok(/отдыхали достаточно/.test(await text(pA)), 'сверх нормы — нельзя');
+await closeDlg(pA); await closeDlg(pB);
+const psy = (p) => p.evaluate(() => { const b = document.querySelector('#psyw'); return b.hidden ? '' : b.className + '|' + b.textContent; });
+ok(await pB.evaluate(() => window.sgPlayer.P.invItems().includes('psy')) && !(await pA.evaluate(() => window.sgPlayer.P.invItems().includes('psy'))), 'тесты — предмет только у ведущего');
+await pB.evaluate(() => window.sgPlayer.P.psyScan('ps1', 'ID-ENGIN'));
+ok(await waitFor(async () => /ПОДСКАЗКИ/.test(await psy(pA))), 'опрашиваемому — «включить подсказки?»');
+await pA.locator('#psyw .btn').first().click();
+ok(await waitFor(async () => /1 из 2.*Что вы видите.*СПРОСИЛ/.test(await psy(pB))), 'ведущему — фраза');
+await pB.evaluate(() => window.sgPlayer.P.voiceHeard('скажите что вы видите тут', false));
+ok(await waitFor(async () => /^acc flash/.test(await psy(pA)), 2000), 'произнёс — у опрашиваемого вспышка');
+ok(await waitFor(async () => /Лес, полный птиц.*Дым над домом/.test(await psy(pA)), 4000) && await waitFor(async () => /лес.*дым/.test(await psy(pB))), 'потом — длинные ответы у него, короткие у ведущего');
+ok(await waitFor(async () => /НЕ ГОВОРИ/.test(await psy(pA)), 3000) && !/НЕ ГОВОРИ/.test(await psy(pB)), 'подсказка «не говори» — только у него');
+await pB.locator('#psyw [data-j="1"]').click();
+await waitFor(async () => /2 из 2/.test(await psy(pB)));
+await pB.locator('#psyw .btn').first().click();
+await waitFor(async () => (await pB.locator('#psyw [data-j]').count()) === 2);
+await pB.locator('#psyw [data-j="0"]').click();
+await sleep(500);
+ok(await waitFor(async () => /покой — 33 %.*тревога — 40 %.*Спокоен/.test(await psy(pB))) && (await psy(pA)) === '', 'конец: шкалы и вывод — ведущему');
+await pB.locator('#psyw .btn').click();
+ok(await waitFor(async () => (await psy(pB)) === ''), 'закрыл');
+
 await M.finish('СЦЕНЫ');

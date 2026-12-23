@@ -285,6 +285,8 @@
         // П51 (06, 930): пока окно открыто, кандидат завершил день — окно заново, без него
         if (pick.some(function (id) { return SG.dayEnded(stateMap(), id, ch); })) { P.sound('err'); askWin = null; P.taskAskOpen(t); return; }
         if (pick.length !== Math.min(t.picks, c.length)) { P.sound('err'); return; }
+        // П66 (689): исполнитель отдыхает — предупредить; дал — задание придёт после
+        if (P.resting && pick.some(function (id) { return P.resting(id); }) && !box.getAttribute('data-rest')) { box.setAttribute('data-rest', '1'); P.sound('err'); var rw = document.createElement('p'); rw.className = 'warn'; rw.textContent = txt('restBusy'); box.appendChild(rw); return; }
         assign(t, pick, 'boss');
         askWin = null; clearInterval(askTimer);
         P.closeTop();

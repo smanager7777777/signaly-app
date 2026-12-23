@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      restPick: 'Рекреация: выберите музыку', restStart: 'Рекреация: началась ({n} — минут)', restEarly: 'Рекреация: рано', restEnough: 'Рекреация: больше нельзя', restLine: 'Рекреация: строка вверху', restBusy: 'Рекреация: исполнитель отдыхает', psyName: 'Тесты: предмет', psyWait: 'Тесты: ожидание', psyHints: 'Тесты: подсказки', psyAsked: 'Тесты: спросил', psyStop: 'Тесты: не говори',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись',
@@ -1487,6 +1488,32 @@
         fld('Отмена тревоги — надписи (каждая с новой строки)', t, 'noTexts', { area: true, rows: 4 }),
         owners.map(function (a) { if (!Array.isArray(t.except[a.id])) t.except[a.id] = []; return h('div', { class: 'f' }, h('label', { text: a.name + ': кого не предлагать случайным' }), whoEditor(t.except[a.id], '')); })) : null);
   }
+  /* П66 (К12-в): Рекреация и тесты */
+  function restEd(g) {
+    var r = g.rest = SG.normRest(g.rest);
+    return h('div', { class: 'card rest-card' }, h('h3', { text: 'Рекреация' }), check('Есть', r, 'on', render),
+      r.on ? h('div', {}, h('div', { class: 'hint', text: 'Скан помещения, потом QR музыки — отдых: уведомления ждут, тяга, сбои и фильтр молчат. Любой другой QR — конец.' }),
+        h('div', { class: 'grid2' }, fld('Название', r, 'name'), fld('QR помещения', r, 'code', { button: randBtn(r, 'code', 6) })),
+        h('div', { class: 'grid3' }, fld('Минут', r, 'min', { type: 'number' }), fld('Не больше за главу', r, 'perCh', { type: 'number' }), fld('Не раньше, чем через минут', r, 'gapMin', { type: 'number' })),
+        h('div', { class: 'grid2' }, fld('Помещение отсканировано', r, 'text', { placeholder: g.texts.restPick }), fld('Началась', r, 'startText', { placeholder: g.texts.restStart })),
+        h('div', { class: 'grid2' }, fld('Рано', r, 'earlyText', { placeholder: g.texts.restEarly }), fld('Больше нельзя', r, 'enoughText', { placeholder: g.texts.restEnough })),
+        r.music.map(function (m, i) { return h('div', { class: 'grid3' }, fld('QR', m, 'code', { button: randBtn(m, 'code', 6) }), fld('Название', m, 'title'), h('div', { class: 'f' }, mediaSelect({ type: 'audio', get file() { return m.file; }, set file(v) { m.file = v || ''; } }, render), h('button', { class: 'small danger', text: 'Убрать', on: { click: function () { r.music.splice(i, 1); changed(); render(); } } }))); }),
+        h('button', { class: 'small', text: '+ Музыка', on: { click: function () { r.music.push({ code: randomCode(6) }); SG.normRest(r); changed(); render(); } } })) : null);
+  }
+  function psyEd(g) {
+    function med(q, k) { return mediaSelect({ type: 'image', get file() { return q[k]; }, set file(v) { q[k] = v || ''; } }, render); }
+    return h('div', { class: 'card psy-card' }, h('h3', { text: 'Психотесты' }), g.psy.map(function (t, i) {
+      SG.normPsy(t);
+      return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', t, 'title'), fld('Ведёт', t, 'by', { options: [['', '— не выбран —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })) }), fld('С главы', t, 'ch', { type: 'number' })),
+        h('div', { class: 'f' }, h('label', { text: 'Кого можно (никто не отмечен — любого)' }), whoEditor(t.who, '')), fld('Другая картинка держится, секунд', t, 'flashSec', { type: 'number' }),
+        t.steps.map(function (q, j) { return h('div', { class: 'card' }, fld('Вопрос ' + (j + 1) + ' (ведущий произносит)', q, 'q'),
+          h('div', { class: 'grid2' }, h('div', { class: 'f' }, h('label', { text: 'Картинка у обоих' }), med(q, 'pic')), h('div', { class: 'f' }, h('label', { text: 'Вспышка — только у опрашиваемого' }), med(q, 'flash'))),
+          q.a.map(function (a, k) { return h('div', { class: 'grid3' }, fld('Ответ ' + (k + 1) + ': у ведущего', a, 'short'), fld('у опрашиваемого', a, 'long', { area: true, rows: 2 }), h('div', {}, fld('Шкалы: «название: очки», через запятую', a, 'par'), check('Через 10 с — «не говори»', a, 'stop'))); }),
+          h('button', { class: 'small danger', text: 'Убрать вопрос', on: { click: function () { t.steps.splice(j, 1); changed(); render(); } } })); }),
+        h('button', { class: 'small', text: '+ Вопрос', on: { click: function () { t.steps.push({}); SG.normPsy(t); changed(); render(); } } }), fld('Вывод ведущему', t, 'result', { area: true, rows: 3 }), h('div', { class: 'f' }, h('label', { text: 'Закончен — действия (телефон ведущего)' }), actionsEditor(t.doneActions, true)),
+        h('button', { class: 'small danger', text: 'Удалить тест', on: { click: function () { g.psy.splice(i, 1); changed(); render(); } } }));
+    }), h('button', { text: '+ Тест', on: { click: function () { g.psy.push(SG.normPsy({})); changed(); render(); } } }));
+  }
   function bagsEd(g) {
     return h('div', { class: 'card bags-card' }, h('h3', { text: 'Багаж' }), g.bags.map(function (b, i) {
       SG.normBag(b);
@@ -1527,7 +1554,7 @@
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
             med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      theftEd(g), bagsEd(g), tripsEd(g)];
+      theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
