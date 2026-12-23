@@ -61,7 +61,7 @@ export const RULES = [
   // П36: часть механик — по тому, какие модули плеера она проходит (шпионаж — ещё ловля у «ПЕРЕХВАТА» во «взломе» и ползунок в «мини-играх»;
   // взлом — ещё перегрев взлома в «шпионаже»; мини-игры — ещё камера, кнопки у кода и звук успеха)
   [/^src\/player\/spy\.js$/, ['mech-spy', 'mech-hack', 'mech-games']],
-  [/^src\/player\/hack\.js$/, ['mech-hack', 'mech-spy']],
+  [/^src\/player\/(hack|temp)\.js$/, ['mech-hack', 'mech-spy']],
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
   [/^src\/player\/(censor|ideo|voice)\.js$/, ['mech-voice', 'mech-codes', 'vox-e2e']],   // П60
   [/^src\/player\/(btns|rooms|dose|dep)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки

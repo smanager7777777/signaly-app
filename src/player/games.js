@@ -221,6 +221,7 @@
       '<p class="sl-info" id="sl-info"></p></div>';
     var tr = box.querySelector('#sl-track'), band = box.querySelector('#sl-band'), knob = box.querySelector('#sl-knob');
     var v = 60, lo = 30 + Math.random() * 40, hw = (o.band || 20) / 2, last = Date.now(), dead = false, push = 0, inB = false, drop = 0, hold = 0, moved = false, paused = false;
+    var loTo = lo;
     function holdNow() {
       var a = +o.holdMin || 0, b = Math.max(a, +o.holdMax || 0);
       hold = b > 0 ? Date.now() + (a + Math.random() * (b - a)) * 1000 : 0;
@@ -250,7 +251,9 @@
         else if (o.silent && Math.random() < o.silent / 100 * dt) drop = 0.6;   // «тихое падение» — без подсказки
         v -= dt * (o.speed || 25);
       }
-      if (Math.random() < dt * 0.3) lo = Math.max(hw + 5, Math.min(95 - hw, lo + (Math.random() - 0.5) * 10));   // коридор понемногу ходит
+      // коридор понемногу ходит; П61 (878): плавно, без рывков
+      if (Math.random() < dt * 0.3) loTo = Math.max(hw + 5, Math.min(95 - hw, lo + (Math.random() - 0.5) * 14));
+      lo += (loTo - lo) * Math.min(1, dt * 1.2);
       var b = api.inBand();
       if (b !== inB) { inB = b; if (o.onBand) o.onBand(b); }
       if (v <= 0) { v = 55; if (o.onZero) o.onZero(); }

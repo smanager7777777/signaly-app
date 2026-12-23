@@ -1768,8 +1768,8 @@
   /* Вкладки функций: включены у аккаунта (с главы), включены/сломаны кодами; иначе скрыты или «нет доступа». */
   var MODTABS = ['chat', 'sstv', 'photo', 'notes', 'spy', 'hack'];
   function modState(id) {
-    var a = acc();
-    return a ? SG.moduleState(game, a, state.chapter, mine().mods, id) : 'hidden';
+    var a = acc(), tm = a && P.tempMod ? P.tempMod(id) : null;   // П61: временный инструмент
+    return tm || (a ? SG.moduleState(game, a, state.chapter, mine().mods, id) : 'hidden');
   }
   function hasModule(id) { return modState(id) === 'on'; }
   /* Нижнее меню (П14): порядок, названия, скрытые вкладки — из пакета (game.menu). */
@@ -1854,6 +1854,7 @@
       rest.push({ key: 'app-' + a.id, label: a.name, icon: 'apps', color: a.color || '', cnt: P.appLeftText ? P.appLeftText(a) : '', act: function () { P.openApp(a); } });
     });
     (P.resItems ? P.resItems() : []).forEach(function (x) { rest.push(x); });   // П58: вещества
+    (P.tempItems ? P.tempItems() : []).forEach(function (x) { rest.push(x); });   // П61
     SG.tabletBlocks(game, flatState()).forEach(function (b) {
       rest.push({ key: 'tab-' + b.id, label: 'ПЛАНШЕТ', icon: 'tab', act: function () { openTablet(b); } });
     });

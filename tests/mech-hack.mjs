@@ -5,7 +5,7 @@
 import { mechSetup, goTab, hasTab } from './mech-common.mjs';
 
 const M = await mechSetup('hack');
-const { ok, sleep, shots, enter, title, closeDlg, waitFor, st, pA, pB, pT } = M;
+const { ok, sleep, shots, enter, title, closeDlg, waitFor, st, pA, pB, pT, pM } = M;
 
 console.log('Взлом: ловля волны, чтение экрана, защита (П25, 06: 141, 148)');
 await pT.evaluate(() => { const g = window.sgPlayer.game(); g.hack.list = ['aA', 'aB']; g.wave.real = 2; g.hack.blockMin = 0.08; });
@@ -123,5 +123,55 @@ await pT.evaluate(() => { const P = window.sgPlayer.P; window.__hb = P.hackBusy;
 ok(await pT.evaluate(() => document.querySelectorAll('#menu button[data-top=hack]').length === 1 && window.sgPlayer.P.tempTab() === 'hack'), 'П40 (Т59-7 б): сеанс идёт — ВЗЛОМ остаётся вкладкой');
 await pT.evaluate(() => { window.sgPlayer.P.hackBusy = window.__hb; });
 ok(await waitFor(async () => await pT.evaluate(() => document.querySelectorAll('#menu button[data-top=hack]').length === 0 && !window.sgPlayer.P.tempTab()), 4000), 'П40 (Т59-7 б): сеанс кончился — вкладка пропала');
+
+
+console.log('Временный инструмент, заслонка, журнал (П61, П62; 06, 431, 513, 878, 894, 912)');
+for (const p of [pA, pB, pT, pM]) await p.evaluate(() => {
+  const g = window.sgPlayer.game();
+  g.temp = window.SG.normTemp({ on: true, name: 'ПРОБНИК', ch: 1, who: ['aB', 'aC'], except: { aB: ['aC'] } });
+  g.accounts.find((a) => a.id === 'aC').firewall = true;
+  Object.assign(window, { SG_FW_MS: 1500 });
+});
+await pM.evaluate(() => { window.__sl = []; window.sgPlayer.P.on('msg', (o) => { if (o.kind === 'spylog') window.__sl.push([o.from && o.from.acc, o.body.target, o.body.kind, o.body.why, !!o.body.temp].join()); }); });
+await closeDlg(pB);
+const has = (p) => p.evaluate(() => window.sgPlayer.P.invItems().includes('temp'));
+ok(!(await has(pB)), 'не открыт — предмета нет');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'temp', op: 'open', to: ['aB'] }]));
+ok(await waitFor(() => has(pB)) && !(await has(pA)), 'открыт — предмет в ИНВ только у него');
+const kinds = await pB.evaluate(() => ['aB', 'aC'].map((a) => [0, 60, 120].map((m) => window.SG.tempKind(window.sgPlayer.game(), a, m + 5)).join()));
+ok(kinds[0].split(',').sort().join() === 'av,hack,text' && kinds.every((k, i) => i === 0 || k !== kinds[0]), 'за три часа — все виды, у персонажей — со сдвигом (' + kinds.join(' / ') + ')');
+const setMin = (p, m) => p.evaluate((x) => { window.sgPlayer.P.state.chapterAt = window.SGNet.now() - x * 60000; }, m);
+await setMin(pB, 65);   // второй час: у aB — речь
+await pB.evaluate(() => window.sgPlayer.P.tempOpen());
+ok(await waitFor(async () => (await pB.locator('#spy-wave .wv-scale').count()) === 1) && /ТЕКСТ/.test(await pB.locator('.spy-av').textContent()), 'второй час — захват речи');
+const tw = await pB.evaluate(() => document.querySelector('#spy-wave').wave.chans.map((c) => c.kind + ':' + (c.id || '')));
+ok(!tw.includes('real:aC') && !tw.some((x) => /^trap/.test(x)) && tw.filter((x) => /^noise/.test(x)).length === 1, 'на шкале — персонажи без исключённых и один ложный канал');
+await pB.evaluate(() => { const w = document.querySelector('#spy-wave').wave, c = w.chans.find((x) => x.kind === 'real'); c.id = 'aA'; w.set(c.at); });
+{
+  ok(await waitFor(async () => !!(await st(pA, 'spy:aA:aB')), 8000), 'поймал — сеанс');
+  await pB.locator('#spy-stop').click();
+  ok(await waitFor(async () => (await pM.evaluate(() => window.__sl.join('|'))).includes('aB,aA,текст')), 'мастеру — строка на сеанс');
+}
+await setMin(pB, 5);   // первый час: у aB — взлом
+ok(await waitFor(async () => (await pB.locator('#tab-hack.on #hk-wave .wv-scale').count()) === 1, 4000), 'час сменился — другая программа');
+await pB.evaluate(() => { window.sgPlayer.game().temp.except = {}; });
+await pB.evaluate(() => window.sgPlayer.P.setTab('data'));
+ok((await pB.evaluate(() => window.sgPlayer.P.modState('hack'))) !== 'on', 'ушёл — программы снова нет');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'temp', op: 'stop' }]));
+await sleep(300);
+ok(await has(pB), '«больше не открывать» — открытый остаётся');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'temp', op: 'open', to: ['aC'] }]));
+await sleep(300);
+ok(await pM.evaluate(() => { const s = window.SGNet.state; return s['temp:aC'].at >= s['temp:stop'].at; }), 'новым — уже нет');
+await closeDlg(pT);
+await pT.evaluate(() => { const P = window.sgPlayer.P; P.mine().hackCool = 0; P.setTab('data'); P.setTab('hack'); });
+await waitFor(async () => (await pT.locator('#hk-wave .wv-scale').count()) === 1, 9000);
+const fw = await pT.evaluate(() => { const w = document.querySelector('#hk-wave').wave, c = w.chans.find((x) => x.kind === 'real'); c.id = 'aC'; w.set(c.at); return !!c; });
+ok(fw && await waitFor(async () => (await pT.locator('#fwlay').count()) === 1, 8000) && !(await st(pT, 'hack:aC:aT')), 'заслонка: снимок и «синхронизация», у цели сеанса нет');
+ok(await waitFor(async () => /СОЕДИНЕНИЕ ПОТЕРЯНО/.test(await pT.locator('#tab-hack').textContent()), 4000), 'потом — обрыв');
+await pT.evaluate(() => { const g = window.sgPlayer.game(); g.accounts.find((a) => a.id === 'aB').spyDeny = ['aT']; window.sgPlayer.P.setTab('data'); window.sgPlayer.P.setTab('hack'); });
+await waitFor(async () => (await pT.locator('#hk-wave .wv-scale').count()) === 1);
+await pT.evaluate(() => { const w = document.querySelector('#hk-wave').wave, c = w.chans.find((x) => x.kind === 'real'); c.id = 'aB'; w.set(c.at); });
+ok(await waitFor(async () => /ДОСТУП ЗАПРЕЩЁН/.test(await pT.locator('#tab-hack').textContent()), 8000) && !(await st(pT, 'hack:aB:aT')), 'закрытая пара — «доступ запрещён»');
 
 await M.finish('взлом');

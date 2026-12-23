@@ -61,16 +61,16 @@
   P.waveTuner = function (box, o) {
     var w = G().wave, t = o.targets.slice();
     for (var i = t.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var x = t[i]; t[i] = t[j]; t[j] = x; }
-    var real = t.slice(0, Math.min(w.real, t.length));
-    var n = Math.max(real.length + w.trap, w.channels), chans = [], pos = [];
+    var real = t.slice(0, Math.min(o.real || w.real, t.length)), traps = o.real ? 0 : w.trap;   // П61: у временного инструмента — свои числа
+    var n = o.real ? real.length + o.noise : Math.max(real.length + traps, w.channels), chans = [], pos = [];
     function free() {
       for (var k = 0; k < 200; k++) { var p = 6 + Math.random() * 88; if (pos.every(function (q) { return Math.abs(q - p) > w.tol * 3; })) { pos.push(p); return p; } }
       var p2 = 6 + Math.random() * 88; pos.push(p2); return p2;
     }
     real.forEach(function (id) { chans.push({ at: free(), kind: 'real', id: id, label: SG.freqOf(SG.byId(G().accounts, id)) }); });
-    for (var k = 0; k < w.trap; k++) chans.push({ at: free(), kind: 'trap', label: 'К-' + (100 + Math.floor(Math.random() * 900)) });
+    for (var k = 0; k < traps; k++) chans.push({ at: free(), kind: 'trap', label: 'К-' + (100 + Math.floor(Math.random() * 900)) });
     // П26 (06, 150, 153): mp3 «для шкалы» — каналы-музыка (поймать нельзя, слышно, если звук шкалы включён)
-    (w.music || []).forEach(function (m) { if (P.mediaUrl && P.mediaUrl(m)) chans.push({ at: free(), kind: 'music', file: m, label: 'FM ' + (87 + Math.floor(Math.random() * 210) / 10).toFixed(1) }); });
+    (w.music || []).forEach(function (m) { if (+w.musicCh[m] > 0 && +w.musicCh[m] !== (P.state.chapter || 1)) return; if (P.mediaUrl && P.mediaUrl(m)) chans.push({ at: free(), kind: 'music', file: m, label: 'FM ' + (87 + Math.floor(Math.random() * 210) / 10).toFixed(1) }); });
     while (chans.length < n + chans.filter(function (c) { return c.kind === 'music'; }).length) chans.push({ at: free(), kind: 'noise' });
     var cur = 50, hold = 0, onTrap = 0, last = Date.now(), done = false, on = !!(o.key && rdOn[o.key]), radio = null, rvCh = null, rvAt = 0;
     var lbl = '';
@@ -228,6 +228,13 @@
     if (P.modState('hack') !== 'on' || coolLeft() > 0) { paint(); return; }
     if (!Net.up) { P.sound('err'); P.dialog({ title: 'НЕТ СВЯЗИ', warn: true, text: 'Взлом работает только через центр сети.' }); return; }
     stop('');
+    var ta = SG.byId(g.accounts, target);
+    if (P.spyDenied && P.spyDenied(target)) { P.sound('err'); note = g.texts.spyDeny; paint(); return; }   // П62 (431 (6))
+    if (ta && ta.firewall && P.fwShow) {   // П62 (431 (7), 878): заслонка — снимок, «синхронизация», обрыв; у цели — ничего
+      var t0 = Net.now();
+      P.fwShow(ta, g.hack.fwSec, function () { note = g.texts.fwLost; P.sound('err'); if (P.spyLog) P.spyLog({ target: target, kind: 'взлом', ms: Net.now() - t0, why: 'firewall' }); paint(); });
+      return;
+    }
     var now = Net.now(), sid = SG.uid('h');
     var until = g.hack.maxMin ? now + g.hack.maxMin * 60000 : 0;
     sess = { at0: Date.now(), sid: sid, key: 'hack:' + target + ':' + me(), target: target, label: label || SG.freqOf(SG.byId(g.accounts, target)), at: now, until: until, frame: null, y: 0.3, lastFrame: 0 };
@@ -241,6 +248,7 @@
     var s = sess;
     sess = null;
     layOff();
+    if (P.spyLog) P.spyLog({ target: s.target, kind: 'взлом', ms: Net.now() - s.at, why: why });   // П62 (878)
     if (why !== 'cut' && Net.state && Net.state[s.key] && Net.state[s.key].sid === s.sid) Net.set(s.key, null);
     var g = G();
     if (why === 'heat') { note = 'ПЕРЕГРЕВ'; coolFor(g.hack.coolMin, 'heat'); P.sound('err'); }
@@ -257,7 +265,7 @@
     P.hackBeeps = (P.hackBeeps || 0) + 1;
     if (P.phoneFx) P.phoneFx('beep', { sound: 'err', vibrate: true });
     // П40 (06, 540 (2)): громко и мимо наушников — в APK из динамика телефона
-    var n = 0, t = setInterval(function () { P.sound('loud'); if (navigator.vibrate) navigator.vibrate(300); if (++n >= 6) clearInterval(t); }, 500);
+    var n = 0, t = setInterval(function () { P.sound('loud'); if (navigator.vibrate) navigator.vibrate(300); if (++n >= Math.max(1, Math.round(G().hack.beepSec * 2))) clearInterval(t); }, 500);
   }
 
   function paint() {
@@ -280,12 +288,12 @@
       return;
     }
     if (note) html += '<p class="warn spy-note">' + esc(note) + '</p>';
-    var mode = g.hack.mode;
+    var tmp = P.tempUse && P.tempUse(), mode = tmp ? 'wave' : g.hack.mode;   // П61
     if (mode === 'wave') {
       html += '<p class="hint">Найдите сигнал на шкале и удержите его' + (g.wave.holdSec ? ' ' + g.wave.holdSec + ' с' : '') + '.</p><div id="hk-wave"></div>';
       box.innerHTML = html;
-      tuner = P.waveTuner($('hk-wave'), { key: 'hack', targets: targets(), onCatch: function (id, label) { start(id, label); },
-        onTrap: function () { trapHit(); } });
+      tuner = P.waveTuner($('hk-wave'), Object.assign({ key: 'hack', targets: targets() }, tmp ? P.tempTune() : {}, { onCatch: function (id, label) { start(id, label); },
+        onTrap: function () { trapHit(); } }));
       return;
     }
     if (mode === 'code') {
@@ -461,7 +469,7 @@
   function victim() {
     var list = mine();
     if (!list.length) { vict.start = 0; ownStrip(0); if (P.bitsSet) P.bitsSet('hack', 0, 0); return; }
-    if (!vict.start) { var h = G().hack; vict.start = Math.min.apply(null, list.map(function (s) { return s.at; })); vict.delay = (h.from + Math.random() * (h.to - h.from)) * 1000; vict.sent = ''; }
+    if (!vict.start) { var h = G().hack; vict.start = Math.min.apply(null, list.map(function (s) { return s.at; })); vict.delay = (h.from + Math.random() * (h.to - h.from)) * 1000; vict.strip = (h.stripFrom + Math.random() * (h.stripTo - h.stripFrom)) * 1000; vict.sent = ''; }
     sendFrame();
   }
   function victimTick() {
@@ -470,12 +478,14 @@
     if (!list.length) { victim(); return; }
     sendFrame();
     var h = G().hack, t = Net.now() - vict.start - vict.delay;
-    var on = t > 0, min = Math.max(0, t) / 60000, all = Math.max(0, Net.now() - vict.start) / 60000;
+    var on = t > 0, min = Math.max(0, t) / 60000;
     // П27: 0/1 после задержки from–to растут с 1 % на bitsGrow % в минуту и мигают (буква меняется на bitsOnMin–bitsOnMax с)
     if (P.bitsSet) P.bitsSet('hack', on && h.bits ? Math.min(h.bitsMax, 1 + min * h.bitsGrow) / 100 : 0, 0, { min: h.bitsOnMin, max: h.bitsOnMax });
     vict.typo = on && h.typo ? Math.min(0.5, 0.05 + min * 0.2) : 0;
     // П27: полоса без скачка — с начала сеанса от power % на powerGrow % в минуту (в начале почти незаметна)
-    ownStrip(Math.min(100, h.power + all * h.powerGrow) / 100);
+    // П62 (895, 913): раньше stripFrom–stripTo с её нет
+    var ago = Net.now() - vict.start - vict.strip;
+    ownStrip(ago < 0 ? 0 : Math.min(100, h.power + ago / 60000 * h.powerGrow) / 100);
   }
   var typo0 = P.typoLevel;
   P.typoLevel = function () { return Math.max(typo0 ? typo0() : 0, vict.typo || 0); };
@@ -604,10 +614,14 @@
     // писк у нескольких случайных телефонов, открытых и в руках (сами отвечают, кто в руках)
     if (h.result === 'blockbeep' && h.beepN) {
       asking = { id: SG.uid('q'), yes: [] };
+      // П62 (430 (6), 515): первое прерывание взломщика — только у других; дальше — и у него самого
+      var who = list.map(function (s) { return s.spy; }), again = who.filter(function (id) { return h.turn && (Net.state || {})['hkcut:' + id]; });
+      who.forEach(function (id) { Net.send({ t: 'set', key: 'hkcut:' + id, add: 1, base: 0 }); });
+      again.forEach(function (id) { Net.send({ t: 'live', to: ['acc:' + id], body: { k: 'hk-beep' } }); });
       var q = asking;
       Net.send({ t: 'live', to: ['all'], body: { k: 'hk-ask', id: q.id } });
       setTimeout(function () {
-        var y = q.yes.slice();
+        var y = q.yes.filter(function (id) { return !h.turn || who.indexOf(id) < 0; });
         for (var i = y.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var x = y[i]; y[i] = y[j]; y[j] = x; }
         y.slice(0, h.beepN).forEach(function (acc) { Net.send({ t: 'live', to: ['acc:' + acc], body: { k: 'hk-beep' } }); });
         if (asking === q) asking = null;

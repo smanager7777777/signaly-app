@@ -469,7 +469,7 @@
     // П53 (Т86-15 б): сообщение мастеру (чат с Руководителем, заметка) — точка у ПЕРЕПИСКИ
     if (P.state && P.state.masterDev && o.kind === 'extra') { dotOn('log'); extraIn(o); }   // П54
     if (P.state && P.state.masterDev && (o.kind === 'report' || (o.kind === 'chat' && (o.to || []).indexOf('acc:@boss') >= 0)) && !(o.from && o.from.role === 'master')) dotOn('log');
-    if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new' || o.kind === 'extra' || o.kind === 'item' || o.kind === 'dose' || o.kind === 'issue' || o.kind === 'deplog') {
+    if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new' || o.kind === 'extra' || o.kind === 'item' || o.kind === 'dose' || o.kind === 'issue' || o.kind === 'deplog' || o.kind === 'spylog') {
       log.push(o);
       if (log.length > 500) log.shift();
       if (tab === 'log' && $('console').classList.contains('on')) render();
@@ -844,6 +844,7 @@
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
     if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
     if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
+    if (g.temp && g.temp.on) box.appendChild(tempCard());   // П61 (К10)
     if (g.censor && g.censor.on && P.censorCard) box.appendChild(P.censorCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П60 (К8)
     if ((g.deps || []).length && P.depsCard) box.appendChild(P.depsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П59 (К9)
     // П25 (06, 147): мини-игры — запустить выбранным
@@ -889,6 +890,13 @@
     }
   }
   // уведомление — вкладка ПЕРЕПИСКА (П52, Т85-26 б)
+  /* П61: временный перехват — у кого открыт, какой вид сейчас, открыть / больше не открывать */
+  function tempCard() {
+    var g = P.game, s = Net.state || {}, c = s.chapter || {}, min = c.at ? (Net.now() - c.at) / 60000 : 0, st = s['temp:stop'], KN = { hack: 'взлом', text: 'речь', av: 'аудио и видео' };
+    return card(g.temp.name, h('p', { class: 'hint', text: SG.tempWho(g).map(function (id) { var v = s['temp:' + id]; return accName(id) + ' — ' + (v && !(st && st.at && v.at >= st.at) ? KN[SG.tempKind(g, id, min)] : 'нет'); }).join('; ') + (st ? '. Новым больше не открывается.' : '.') }),
+      btn('ОТКРЫТЬ ВСЕМ', function () { if (!need()) return; P.doActions([{ type: 'temp', op: 'open', to: SG.tempWho(g) }]); done('ОТКРЫТО'); }),
+      btn('БОЛЬШЕ НЕ ОТКРЫВАТЬ', function () { if (!need()) return; P.doActions([{ type: 'temp', op: 'stop' }]); done('ГОТОВО'); }, 'dim'));
+  }
   function noticeCard(box) {
     var g = P.game;
     var ns = sel([['', '— свой текст —']].concat(g.notices.map(function (n) { return [n.id, n.name || n.title]; })), form.notice);
@@ -1050,6 +1058,7 @@
       var d = new Date((o.at || Date.now()) - Net.offset);
       var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
         o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'reveal' ? '[раскрыт файл] «' + (b.title || b.id || '') + '»' + (b.auto ? ' — сразу после прочтения' : '') : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
+        o.kind === 'spylog' ? '[перехват] → ' + accName(b.target) + (b.src ? ' (на деле ' + accName(b.src) + ')' : '') + ' — ' + (b.kind || '') + ', ' + Math.floor((b.sec || 0) / 60) + ' мин ' + ((b.sec || 0) % 60) + ' с' + ({ cut: ', прервали', heat: ', перегрев', lost: ', сбой', firewall: ', заслонка' }[b.why] || '') + (b.temp ? ' (временный)' : '') :
         o.kind === 'deplog' ? '[зависимость] ' + ((SG.byId(P.game.deps || [], b.dep) || {}).name || '?') + ' — ' + (b.what || '') :
         o.kind === 'dose' || o.kind === 'issue' ? '[' + (o.kind === 'issue' || b.cab ? 'выдано из шкафчика' : 'передано') + '] ' + ((SG.byId(P.game.res || [], b.res) || {}).name || '?') + (b.who ? ' → ' + b.who : '') + (b.stolen ? ' (краденое)' : '') :
         o.kind === 'item' ? '[предмет] «' + ((SG.byId(P.game.apps, b.app) || {}).name || '?') + '» — ' + ({ give: 'передан' + (b.pay ? ' в обмен' : ''), offer: 'предложен обмен', yes: 'согласен', no: 'отказ' }[b.op] || '') :

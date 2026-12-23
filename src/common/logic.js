@@ -94,6 +94,11 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П61, П62 (К10)
+    tempNew: 'В инвентаре что-то новое.',
+    spyDeny: 'ДОСТУП ЗАПРЕЩЁН',
+    fwSync: 'СИНХРОНИЗАЦИЯ…',
+    fwLost: 'СОЕДИНЕНИЕ ПОТЕРЯНО',
     // П60 (К8; 06, 353, 354, 407, 536, 876, 877, 943): голос — фильтр, «произнесите», особые задания
     sayTitle: 'ПРОИЗНЕСИТЕ',
     sayHint: 'Не расслышано. Говорите громче и чётче.',
@@ -309,6 +314,8 @@
       a.num = String(a.num == null ? '' : a.num).trim();
       a.login = String(a.login == null ? '' : a.login);
       // П49 (06, 180, 310; Т81-12 а, Т81-13 а): личный QR бейджа — короткий код персонажа, не код входа; пусто — из id
+      a.spyDeny = Array.isArray(a.spyDeny) ? a.spyDeny : [];   // П62 (429, 431): кому этот персонаж закрыт всегда
+      a.firewall = !!a.firewall; a.firewallImg = String(a.firewallImg || '');   // П62 (431, 878): взлом видит один снимок и обрывается
       a.badge = String(a.badge == null ? '' : a.badge).trim() || badgeOf(a.id);
       // П54 (06, 206, 244): имя с главы N — {номер главы: имя} (действует до следующей указанной главы)
       a.names = a.names && typeof a.names === 'object' && !Array.isArray(a.names) ? a.names : {};
@@ -510,6 +517,7 @@
       r.actions = Array.isArray(r.actions) ? r.actions : [];
     });
     normSpy(g);
+    g.temp = normTemp(g.temp);   // П61 (К10)
     normSpyKinds(g);
     // П26 (Т37-6 А): порог движения «в руках» (м/с²; дрожание между замерами датчика)
     g.handsThr = +g.handsThr > 0 ? Math.min(2, +g.handsThr) : 0.08;
@@ -1790,6 +1798,7 @@
     // П28 (06, 161 — Т39-3 А): 0/1 у жертвы прослушки мигают, как при взломе: буква — 0/1 на bitsOnMin–bitsOnMax с, потом возвращается
     x.bitsOnMin = n(x.bitsOnMin, 2, 0.5, 120); x.bitsOnMax = Math.max(x.bitsOnMin, n(x.bitsOnMax, 8, 0.5, 120));
     x.name = String(x.name || 'ПЕРЕХВАТ');
+    x.fakeEvery = Math.round(n(x.fakeEvery, 0, 0, 100)); x.fakeCh = Math.round(n(x.fakeCh, 2, 1, 20));   // П61
     if (!SPY_MODES.some(function (m) { return m[0] === x.mode; })) x.mode = 'wave';
     if (sdv < 2 && x.mode === 'code') x.mode = 'wave';
     x.dv = 2;
@@ -1977,6 +1986,7 @@
     w.trapGlitch = String(w.trapGlitch || '');
     // П26 (06, 150, 153): звук шкалы (шум, музыка, сигналы персонажей) и mp3 из «Медиа» с отметкой «для шкалы» — каналы-музыка
     w.sound = w.sound !== false;
+    w.musicCh = w.musicCh && typeof w.musicCh === 'object' ? w.musicCh : {};   // П61 (429): запись — только в главе N (0 — везде)
     w.music = Array.isArray(w.music) ? w.music.filter(function (x) { return typeof x === 'string' && x; }) : [];
     // П27 (замечания автора к пробе П25): у жертвы в начале незаметнее, сбои позже и медленнее; 0/1 мигают — буква побыла
     // изменённой bitsOnMin–bitsOnMax с и вернулась. dv — версия значений по умолчанию: в старом пакете (нет dv) прежние
@@ -2005,11 +2015,32 @@
     x.bits = x.bits !== false; x.bitsGrow = n(x.bitsGrow, 3, 0, 1000); x.bitsMax = n(x.bitsMax, 30, 0, 100); x.typo = !!x.typo;
     x.bitsOnMin = n(x.bitsOnMin, 2, 0.5, 120); x.bitsOnMax = Math.max(x.bitsOnMin, n(x.bitsOnMax, 8, 0.5, 120));
     x.shakes = Math.round(n(x.shakes, 3, 0, 10)); x.gap = n(x.gap, 5, 1, 60);
+    // П62 (06, 895, 913): полоса у жертвы проявляется не сразу — через случайные stripFrom–stripTo с; писк — beepSec с (878);
+    // turn (430 (6), 515) — первое прерывание взломщика: пищат другие, со второго — и он сам; fwSec — заслонка (431, 878)
+    x.stripFrom = n(x.stripFrom, 180, 0, 3600); x.stripTo = Math.max(x.stripFrom, n(x.stripTo, 300, 0, 3600));
+    x.beepSec = n(x.beepSec, 1, 0.5, 10); x.turn = x.turn !== false; x.fwSec = n(x.fwSec, 20, 1, 300);
     x.defendCode = String(x.defendCode || '').trim();
     if (!HACK_RESULT.some(function (m) { return m[0] === x.result; })) x.result = 'blockbeep';
     x.blockMin = n(x.blockMin, 1, 0, 120); x.beepN = Math.round(n(x.beepN, 3, 0, 20));
   }
-  function hackInGame(game) { return (game.accounts || []).some(function (a) { return (a.modules || []).indexOf('hack') >= 0; }); }
+  /* П61 (К10; 06, 403, 513, 894): временный инструмент — game.temp: {on, name, ch, who ([] — все, у кого нет своих программ), kindMin,
+     real — сколько персонажей на шкале, noise — сколько ложных каналов, except: {персонаж: [кого не ловит]}, noticeMin, noticeText} */
+  var TEMP_KINDS = ['hack', 'text', 'av'];
+  function normTemp(t) {
+    t = t && typeof t === 'object' ? t : {};
+    function n(v, d, lo) { return v == null || v === '' || !isFinite(+v) ? d : Math.max(lo, +v); }
+    t.on = !!t.on; t.name = String(t.name || 'НЕИЗВЕСТНОЕ УСТРОЙСТВО'); t.ch = Math.max(1, parseInt(t.ch, 10) || 2);
+    t.who = Array.isArray(t.who) ? t.who : []; t.kindMin = n(t.kindMin, 60, 1); t.real = Math.round(n(t.real, 5, 1)); t.noise = Math.round(n(t.noise, 1, 0));
+    t.except = t.except && typeof t.except === 'object' && !Array.isArray(t.except) ? t.except : {};
+    t.noticeMin = n(t.noticeMin, 10, 0); t.noticeText = String(t.noticeText || '');
+    return t;
+  }
+  function tempWho(game) { return game.accounts.filter(function (a) { var l = game.temp.who; return !a.tester && (l.length ? l.indexOf(a.id) >= 0 : a.modules.indexOf('spy') < 0 && a.modules.indexOf('hack') < 0); }).map(function (a) { return a.id; }); }
+  /* вид в эту минуту главы: сдвиг — по месту персонажа в списке */
+  function tempKind(game, acc, min) { var i = Math.max(0, tempWho(game).indexOf(acc)); return TEMP_KINDS[(Math.floor(Math.max(0, min) / game.temp.kindMin) + i) % 3]; }
+  function tempTargets(game, acc) { var x = game.temp.except[acc] || []; return game.accounts.filter(function (a) { return a.id !== acc && !a.tester && x.indexOf(a.id) < 0; }).map(function (a) { return a.id; }); }
+  function tempOn(game) { return !!(game.temp && game.temp.on); }
+  function hackInGame(game) { return tempOn(game) || (game.accounts || []).some(function (a) { return (a.modules || []).indexOf('hack') >= 0; }); }
   /* Подпись канала телефона на шкале: своя частота из пакета или постоянная по id. */
   function freqOf(acc) {
     if (!acc) return '';
@@ -2024,15 +2055,19 @@
     return game.accounts.filter(function (a) { return a.id !== self && (!l.length || l.indexOf(a.id) >= 0); });
   }
   /* Кого на самом деле слышно (П25): в режиме fake — подмена у жертвы (spyFake) или случайный другой. */
-  function spySource(game, target, self, rnd) {
-    if (game.spy.mode !== 'fake' || !target) return target;
+  function spySource(game, target, self, rnd, chapter) {
+    if (!target) return target;
+    // П61 (06, 404 (3), 602 (1)): в части сеансов с главы fakeCh слышно не того, кого выбрал
+    var part = game.spy.mode !== 'fake' && game.spy.fakeEvery > 0 && (chapter || 1) >= game.spy.fakeCh && (rnd == null ? Math.random() : rnd) * game.spy.fakeEvery < 1;
+    if (game.spy.mode !== 'fake' && !part) return target;
+    if (part) rnd = null;
     var t = byId(game.accounts, target) || {};
     if (t.spyFake && t.spyFake !== 'random' && byId(game.accounts, t.spyFake)) return t.spyFake;
     var o = game.accounts.filter(function (a) { return a.id !== self && a.id !== target; });
     return o.length ? o[Math.floor((rnd == null ? Math.random() : rnd) * o.length)].id : target;
   }
   /* П25: кто из персонажей может стать жертвой (у кого-то в пакете есть «Перехват»): телефону жертвы нужен микрофон в фоне. */
-  function spyInGame(game) { return (game.accounts || []).some(function (a) { return (a.modules || []).indexOf('spy') >= 0; }); }
+  function spyInGame(game) { return tempOn(game) || (game.accounts || []).some(function (a) { return (a.modules || []).indexOf('spy') >= 0; }); }
   var LAYERS_MAX = 20;
   /* П16: эффекты слоёв шкалы: обычный (цвет интерфейса), свой цвет, сбой, свечение растёт, мигание. */
   var LAYER_FX = [['fill', 'обычный цвет'], ['color', 'свой цвет'], ['glitch', 'деления сбоят'], ['glow', 'растёт свечение'], ['blink', 'мигают']];
@@ -2380,7 +2415,7 @@
 
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
-    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
+    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', temp: 'Временный перехват', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
     torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
@@ -2456,6 +2491,10 @@
         }
       }
       else if (a.type === 'app') route(a, 'app', { id: a.app });
+      else if (a.type === 'temp') {   // П61: открыть персонажам / больше не открывать никому
+        if (a.op === 'stop') out.net.push({ t: 'set', key: 'temp:stop', value: { at: now }, local: true });
+        else (a.to === 'self' || a.to == null ? (ctx.self ? [ctx.self] : tempWho(game)) : Array.isArray(a.to) && a.to.length ? a.to : tempWho(game)).forEach(function (id) { out.net.push({ t: 'set', key: 'temp:' + id, value: { at: now }, local: id === ctx.self }); });
+      }
       else if (a.type === 'censor') {   // П60 (354, 405 (8)): общий ключ censor:all или censor:<персонаж>
         var ct = a.to === 'self' || a.to == null ? (ctx.self ? [ctx.self] : ['all']) : Array.isArray(a.to) && a.to.length ? a.to : ['all'];
         ct.forEach(function (id) { out.net.push({ t: 'set', key: 'censor:' + id, value: a.op === 'hold' ? { until: plus(Math.max(1, +a.sec || 60) * 1000), at: now } : { off: a.op !== 'on', at: now }, local: id === ctx.self || id === 'all' }); });
@@ -3439,6 +3478,7 @@
     // П43: голос проверки звука, образец «Текста», радио телефона
     (game.soundCheck || []).forEach(function (f) { if (f) used[f] = true; });
     if (game.textSample) used[game.textSample] = true;
+    game.accounts.forEach(function (a) { if (a.firewallImg) used[a.firewallImg] = true; });   // П62
     (game.deps || []).forEach(function (d) { [d.whisper].concat(d.voices || []).forEach(function (f) { if (f) used[f] = true; }); });   // П59
     var r = game.radio;
     if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
@@ -3597,7 +3637,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

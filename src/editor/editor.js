@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
       sayTitle: 'Голос: произнесите', sayHint: 'Голос: не расслышано', sayKbd: 'Голос: ввести текстом', perfGo: 'Задание голосом: начать', perfScan: 'Задание голосом: наведите на', perfNoMate: 'Дебаты: нет напарника', perfTurn: 'Дебаты: ваш ход', perfWait: 'Дебаты: ход напарника', perfSys: 'Счёт: систем', perfAcc: 'Счёт: персонажей', perfDup: 'Бейдж уже засчитан', perfCheck: 'Незаметное задание: проверка', perfHeard: 'Незаметное задание: услышали', sloganAsk: 'Лозунг: запрос', sloganFail: 'Лозунг: провал (экран закрыт)',
       depClose: 'Тяга: закрыть', depOk: 'Последнее уведомление тяги: кнопка', depThanks: 'Тяга: произнёс фразу ({n} — сколько)', depSay: 'Тяга: высказать', depDone: 'Тяга: сказано', depBadge: 'Тяга: наведите на бейдж', examCount: 'Осмотр: счёт',
       doseHint: 'Вещество: подсказка под камерой', doseTake: 'Вещество: свой бейдж — вопрос', dosePut: 'Вещество: в ящик — вопрос', doseFit: 'Вещество: на что наводить (после «только для»)', doseDeny: 'Вещество больше не действует', cabList: 'Шкафчик: лист выдачи', cabNone: 'Шкафчик: ещё никому не выдано', cabLeft: 'Шкафчик: остаток (тому, кто выдаёт)', cabGive: 'Шкафчик: выдать',
@@ -894,6 +895,9 @@
     return h('div', { class: 'card' }, h('h3', { text: '🕵 Шпионаж' }),
       h('div', { class: 'grid2' }, fld('Код прослушки (и цели взлома) этого персонажа', a, 'spyCode', { button: randBtn(a, 'spyCode', 5), hint: 'Его добывают в игре: шпион вводит, сканирует (QR — вкладка «QR-коды») или говорит. Пусто — по коду его не послушать.' }),
         g.spy.mode === 'fake' ? fld('Подменный: вместо него слышно', a, 'spyFake', { options: opts }) : h('div')),
+      h('div', { class: 'f' }, h('label', { text: 'Кому перехват и взлом этого персонажа закрыты всегда (никто не отмечен — никому)' }), whoEditor(a.spyDeny = a.spyDeny || [], '')),
+      check('Заслонка: взлом видит один снимок и обрывается', a, 'firewall', render),
+      a.firewall ? h('div', { class: 'f' }, h('label', { text: 'Снимок (пусто — названия разделов)' }), mediaSelect({ type: 'image', get file() { return a.firewallImg; }, set file(v) { a.firewallImg = v || ''; } }, render)) : null,
       hackOn || g.spy.mode === 'wave' ? fld('Частота на шкале (подпись канала)', a, 'hackFreq', { placeholder: SG.freqOf(a), hint: 'Её видно у канала при ловле волны; можно узнать в игре. Пусто — ' + SG.freqOf(a) + '.' }) : null,
       spyKindsEd(a), spyCodesEd(a));
   }
@@ -1132,6 +1136,7 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
+        case 'temp': return [selF('Что сделать', a, 'op', [['open', 'открыть'], ['stop', 'больше никому не открывать']], function () { render(); }), a.op === 'stop' ? null : toEd(a)];
         case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
         case 'dep': return [selF('Зависимость', a, 'dep', [['', 'все у персонажа']].concat((g.deps || []).map(function (x) { return [x.id, x.name]; }))), selF('Что сделать', a, 'op', [['calm', 'снять (как доза)'], ['start', 'начать сейчас'], ['hold', 'приостановить'], ['go', 'продолжить'], ['off', 'выключить совсем']]), toEd(a)];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
@@ -1207,6 +1212,7 @@
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
         if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
         if (a.type === 'dep') a.op = 'calm';
+        if (a.type === 'temp') { a.op = 'open'; a.to = []; }
         if (a.type === 'censor') { a.op = 'off'; a.to = []; }
         if (a.type === 'chapter') a.n = 2;
         if (a.type === 'countdown') { a.seconds = 600; a.on = true; }
@@ -2059,6 +2065,7 @@
           nm('Блок после прерывания, минут', 'cutCoolMin', 'Жертва прервала прослушку — программа шпиона заблокирована.')),
         check('Показывать недоговорённое (серой строкой)', sp, 'partial'),
         // П28 (06, 166): что слышит шпион (текст, звук, видео) — у каждого персонажа в «Аккаунтах» → «Шпионаж» → «Виды перехвата»
+        h('div', { class: 'grid2' }, nm('Подмена: в одном сеансе из … (0 — нет)', 'fakeEvery', 'Слышно не того, кого выбрал (правда — у мастера в журнале).'), nm('Подмена — с главы', 'fakeCh')),
         h('div', { class: 'grid2' }, nm('Задержка звука, с (1–60)', 'soundDelay', 'Звук жертвы доходит до шпиона через столько секунд (если у шпиона открыт вид «звук»).', function () { sp.soundDelay = Math.max(1, Math.min(60, sp.soundDelay || 1)); }),
           fld('Камера «обе»: какая сначала', sp, 'videoCam', { options: [['front', 'передняя (лицо)'], ['back', 'задняя']], hint: 'Для шпионов с камерой «обе» — потом переключает «⇄».' })),
         h('div', { class: 'hint', text: 'Что слышит и видит шпион (текст, звук, видео), с какой главы и какая камера — у персонажа: «Аккаунты» → «Шпионаж» → «Виды перехвата». Открыть или закрыть вид по ходу игры — действие «Вид перехвата» (у кода, фразы, правила) или пульт мастера.' }),
@@ -2112,6 +2119,7 @@
         h('div', { class: 'f' }, h('label', { text: 'Действия при подключении (этому телефону)' }), actionsEditor(x.okActions, true))),
       h('div', { class: 'card' }, h('h3', { text: 'Что видит жертва' }),
         h('div', { class: 'grid3' }, fld('Полоса у жертвы', x, 'look', { options: SG.HACK_LOOK }), nm(x, 'Сила полосы, %', 'power'), nm(x, 'Растёт, % в минуту', 'powerGrow')),
+        h('div', { class: 'grid2' }, nm(x, 'Полоса проявляется: от, с', 'stripFrom'), nm(x, 'до, с', 'stripTo')),
         h('div', { class: 'grid2' }, nm(x, 'Сбои начинаются: от, с', 'from'), nm(x, 'до, с (случайно между)', 'to')),
         check('Буквы → 0 и 1', x, 'bits'), h('div', { class: 'grid2' }, nm(x, '0/1: рост, % в минуту', 'bitsGrow'), nm(x, '0/1: не больше, %', 'bitsMax')),
         h('div', { class: 'grid2' }, nm(x, 'Буква — 0/1 от, с', 'bitsOnMin'), nm(x, 'до, с (потом возвращается, меняется другая)', 'bitsOnMax')),
@@ -2119,7 +2127,21 @@
       h('div', { class: 'card' }, h('h3', { text: 'Защита и итог' }),
         h('div', { class: 'grid3' }, nm(x, 'Встряхнуть, раз (0 — нельзя)', 'shakes'), nm(x, 'Промежуток, с', 'gap'), fld('Код или фраза защиты', x, 'defendCode', { hint: 'Ввести во вкладке «КОД» или сказать (словами). Пусто — только встряхнуть.' })),
         h('div', { class: 'grid2' }, fld('Итог защиты', x, 'result', { options: SG.HACK_RESULT }), nm(x, 'Блок взломщика, минут', 'blockMin')),
-        nm(x, 'Писк — у скольких телефонов (в руках)', 'beepN'))];
+        h('div', { class: 'grid2' }, nm(x, 'Писк — у скольких телефонов (в руках)', 'beepN'), nm(x, 'Писк, секунд', 'beepSec')),
+        check('Первое прерывание взломщика: пищат только другие, потом — и он сам', x, 'turn'),
+        nm(x, 'Заслонка: обрыв через, с', 'fwSec')),
+      tempEd(g)];
+  }
+  /* П61 (К10; 06, 894): временный инструмент */
+  function tempEd(g) {
+    var t = g.temp = SG.normTemp(g.temp);
+    return h('div', { class: 'card temp-card' }, h('h3', { text: 'Временный перехват' }), check('Есть', t, 'on', render),
+      t.on ? h('div', {}, h('div', { class: 'hint', text: 'Предмет в инвентаре до конца главы. Открывает действие «Временный перехват»; вид меняется по часам главы, у персонажей — со сдвигом.' }),
+        h('div', { class: 'grid3' }, fld('Название предмета', t, 'name'), fld('Глава', t, 'ch', { type: 'number' }), fld('Вид меняется раз в … минут', t, 'kindMin', { type: 'number' })),
+        h('div', { class: 'grid3' }, fld('Персонажей на шкале', t, 'real', { type: 'number' }), fld('Ложных каналов', t, 'noise', { type: 'number' }), fld('Не открывал … минут — напомнить', t, 'noticeMin', { type: 'number' })),
+        fld('Текст напоминания', t, 'noticeText', { placeholder: g.texts.tempNew }),
+        h('div', { class: 'f' }, h('label', { text: 'У кого (никто не отмечен — у всех, у кого нет своих программ)' }), whoEditor(t.who, '')),
+        SG.tempWho(g).map(function (id) { var a = SG.byId(g.accounts, id); if (!Array.isArray(t.except[id])) t.except[id] = []; return h('div', { class: 'f' }, h('label', { text: (a.name || '?') + ': кого не ловит (никто не отмечен — ловит всех)' }), whoEditor(t.except[id], '')); })) : null);
   }
   function evNet() {
     return h('div', { class: 'card' }, h('h3', { text: 'Как устроена сеть игры' }), h('div', { class: 'rich-ed', html: [
@@ -2308,7 +2330,9 @@
           k === 'audio' ? (function () {   // П26 (06, 153): mp3 на шкале ловли волны
             var w = P.game.wave || (SG.normHack(P.game), P.game.wave), cb = h('input', { type: 'checkbox', class: 'for-scale', checked: w.music.indexOf(n) >= 0 });
             cb.addEventListener('change', function () { var i = w.music.indexOf(n); if (cb.checked && i < 0) w.music.push(n); if (!cb.checked && i >= 0) w.music.splice(i, 1); changed(); render(); });
-            return h('label', { class: 'sm', style: 'white-space:nowrap', title: 'музыка на шкале «ловля волны»' }, cb, ' для шкалы');
+            var mc = h('input', { type: 'number', min: 0, class: 'scale-ch', style: 'width:54px', title: 'только в главе (0 — во всех)', value: w.musicCh[n] || 0 });   // П61
+            mc.addEventListener('input', function () { w.musicCh[n] = Math.max(0, parseInt(mc.value, 10) || 0); changed(); });
+            return h('span', { style: 'white-space:nowrap' }, h('label', { class: 'sm', title: 'музыка на шкале «ловля волны»' }, cb, ' для шкалы'), w.music.indexOf(n) >= 0 ? h('label', { class: 'sm' }, ' глава ', mc) : null);
           })() : h('span'),
           h('button', { class: 'small danger', text: 'Удалить', on: { click: function () {
             if (u.length && !confirm('Файл используется: ' + u.join(', ') + '. Всё равно удалить?')) return;

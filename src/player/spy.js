@@ -31,7 +31,7 @@
 
   function g() { return P.game; }
   function me() { return P.state && P.state.account; }
-  function spyOn() { var a = P.acc(); return !!(a && g() && a.modules.indexOf('spy') >= 0); }
+  function spyOn() { var a = P.acc(); return !!(a && g() && (a.modules.indexOf('spy') >= 0 || (P.tempUse && P.tempUse()))); }
   function accName(id) { var a = g() && SG.byId(g().accounts, id); return a ? a.name || a.id : '?'; }
   function mm(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + s % 60).slice(-2); }
   function dur(min) { return min >= 1 ? Math.round(min * 10) / 10 + ' мин' : Math.round(min * 60) + ' с'; }
@@ -47,8 +47,9 @@
 
   /* ---------- шпион ---------- */
   /* П28 (06, 166): виды перехвата этого шпиона — открытые (с главы / действием «Вид перехвата») и отмеченные галочками (Т40-4 В). */
-  function kindsNow() { var a = P.acc(); return a && g() ? SG.spyKindsOf(g(), a, P.state.chapter, Net.state) : {}; }
+  function kindsNow() { var a = P.acc(), t = P.tempKinds && P.tempKinds(); return t ? t : a && g() ? SG.spyKindsOf(g(), a, P.state.chapter, Net.state) : {}; }
   function useNow() {
+    if (P.tempKinds && P.tempKinds()) return P.tempKinds();   // П61
     var k = kindsNow(), u = (P.acc() && P.mine().spyUse) || {}, o = {};
     SG.SPY_KINDS.forEach(function (x) { o[x[0]] = !!k[x[0]] && u[x[0]] !== false; });
     return o;
@@ -57,6 +58,7 @@
   var codeWin = false, known = null;
   /* П28 (Т40-8 А): открылся новый вид — окно «ОТКРЫТ НОВЫЙ КАНАЛ: …» (текст — свой у действия); закрылся — молча */
   function kindsWatch(text) {
+    if (P.tempUse && P.tempUse()) return;
     if (!spyOn() && !(P.acc() && (P.acc().secret || []).indexOf('spy') >= 0)) return;
     var k = kindsNow(), cur = SG.SPY_KINDS.filter(function (x) { return k[x[0]]; }).map(function (x) { return x[0]; });
     var m = P.mine(), was = known || m.spyKnown;
@@ -140,7 +142,9 @@
     stop('');
     preStop();
     codeWin = false;
-    var src = SG.spySource(G, target, me());
+    if (P.spyDenied && P.spyDenied(target)) { P.sound('err'); note = G.texts.spyDeny; openTab(); return; }   // П62 (429)
+    var src = SG.spySource(G, target, me(), null, P.state.chapter);
+    if (P.spyDenied && P.spyDenied(src)) src = target;
     var now = Net.now(), sid = SG.uid('s');
     var until = G.spy.maxMin ? now + G.spy.maxMin * 60000 : 0;
     var snd = k.sound ? (k.text ? 'both' : 'sound') : '';   // П26 (06, 153): звук через центр; П28: по видам шпиона
@@ -164,6 +168,7 @@
     if (!sess) return;
     var s = sess;
     sess = null;   // П25: при выходе запись стирается (не копить память)
+    if (P.spyLog) P.spyLog({ target: s.target, src: s.src, kind: [s.text ? 'текст' : '', s.snd ? 'звук' : '', s.vid ? 'видео' : ''].filter(Boolean).join(' + '), ms: Net.now() - s.at, why: why });   // П61 (878)
     au.stop();
     if (why !== 'cut' && Net.state && Net.state[s.key] && Net.state[s.key].sid === s.sid) Net.set(s.key, null);
     var G = g();
@@ -271,7 +276,7 @@
         '</p><p class="spy-left">' + mm(cl) + '</p></div>';
     } else {
       if (note) html += '<p class="warn spy-note">' + esc(note) + '</p>';
-      var mode = G.spy.mode;
+      var tmp = P.tempUse && P.tempUse(), mode = tmp ? 'wave' : G.spy.mode;
       // П28 (Т40-4 В, Т40-8 А): что доступно и что применять — галочки шпиона
       var kn = kindsNow(), use = useNow();
       html += '<div class="spy-kinds"><span class="spy-av">ДОСТУПНО: ' + esc(SG.spyKindsText(kn)) + '</span>' +
@@ -293,7 +298,7 @@
           return '<button class="btn dim spy-who" data-acc="' + esc(a.id) + '">' + esc(a.name || a.id) + '</button>';
         }).join('') + '</div>';
       }
-      if (mode !== 'code' && !codeWin) html += '<button class="btn dim spy-codebtn" id="spy-codebtn">⌨ ВВЕСТИ КОД ЦЕЛИ</button>';
+      if (mode !== 'code' && !codeWin && !tmp) html += '<button class="btn dim spy-codebtn" id="spy-codebtn">⌨ ВВЕСТИ КОД ЦЕЛИ</button>';
       if (G.spy.maxMin) html += '<p class="hint">Сеанс — не дольше ' + dur(G.spy.maxMin) + (G.spy.coolMin ? ', потом перегрев на ' + dur(G.spy.coolMin) : '') + '.</p>';
     }
     box.innerHTML = html;
@@ -302,8 +307,8 @@
       holdMin: G.spy.sliderHoldMin, holdMax: G.spy.sliderHoldMax });   // П28 (06, 162): установленный ползунок стоит 5–15 с
     if (spyTuner) { spyTuner.stop(); spyTuner = null; }
     if (!$('spy-wave')) preStop();
-    if ($('spy-wave') && P.waveTuner) spyTuner = P.waveTuner($('spy-wave'), { key: 'spy', targets: SG.spyTargets(G, me()).map(function (a) { return a.id; }), onTune: onTune,
-      onCatch: function (id, label) { start(id, 'wave', label); }, onTrap: function () { if (P.hackTrap) P.hackTrap(); note = 'ЛОЖНАЯ ВОЛНА — СБОЙ'; paint(); } });
+    if ($('spy-wave') && P.waveTuner) spyTuner = P.waveTuner($('spy-wave'), Object.assign({ key: 'spy', targets: SG.spyTargets(G, me()).map(function (a) { return a.id; }) }, P.tempUse && P.tempUse() ? P.tempTune() : {}, { onTune: onTune,
+      onCatch: function (id, label) { start(id, 'wave', label); }, onTrap: function () { if (P.hackTrap) P.hackTrap(); note = 'ЛОЖНАЯ ВОЛНА — СБОЙ'; paint(); } }));
     var log = $('spy-log');
     if (log) log.scrollTop = log.scrollHeight;
     if ($('spy-stop')) $('spy-stop').addEventListener('click', function () { P.sound('key'); stop(''); });
