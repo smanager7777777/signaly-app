@@ -164,6 +164,7 @@ export const g = {
     { id: 'kItB', code: 'ITEMREC', who: [B], actions: [{ type: 'app', app: 'pRec', to: 'self' }], deniedAsWrong: true },
     { id: 'kPipe', app: 'pKl', code: 'QR-PIPE', qrName: 'труба', answer: 'Закручено.' },
     { id: 'kFuseQ', app: 'pFuse', code: 'QR-PANEL', qrName: 'электрощиток', answer: 'Предохранитель на месте.' },
+    { id: 'kLater', app: 'use', code: 'QR-LATER', chapter: 2, earlyText: 'Сломано, нужен ремонт.', answer: 'Работает.' },   // П56: ответ, пока не открыт
     { id: 'kVase', app: 'look', code: 'QR-VASE', answer: 'Обычная ваза.' },
     { id: 'kSpy', code: 'SPY', voice: 'шпион на связи', who: ['aT'], actions: [{ type: 'app', app: 'pS', to: 'self' }] },
     // П19: скрытый прибор кодом со своим ответом — сначала окно, после OK — прибор

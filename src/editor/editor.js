@@ -487,6 +487,7 @@
       taskOrderSys: 'Окно задания после отказа всех, если выбрала система',
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
+      lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
       notFit: 'Прибор на чужом QR (перед списком подходящих)', giveAsk: 'Предмет: вопрос перед передачей', itemGot: 'Предмет: получен от другого', itemOffer: 'Предмет: предложен обмен', itemNo: 'Предмет: обмен отклонён',
       dayDone: 'Конец дня: все завершили'
     };
@@ -1126,6 +1127,9 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Прибор появится, только если персонаж отмечен у прибора в «Кому доступен».' })];
+        case 'ask': return [txt('Заголовок', a, 'title', 'ЗАПРОС ДОСТУПА'), txt('Текст', a, 'text'), txt('Кнопка «да»', a, 'yes', g.texts.askYes), txt('Кнопка «нет»', a, 'no', g.texts.askNo),
+          txt('Событие, если «да»', a, 'evYes'), txt('Событие, если «нет»', a, 'evNo'), toEd(a),
+          h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Персонажу — окно с двумя кнопками; ответ — событие (его получают терминал и правила). Закрыл без ответа — окно придёт снова через 2 минуты.' })];
         case 'chapter': return [selF('Глава', a, 'n', chapterOptions())];
         case 'term': return [txt('Переменная терминала', a, 'name', 'например: door_open'),
           selF('Что сделать', a, 'op', [['set', 'записать значение'], ['add', 'прибавить (число; минус — убавить)']]), txt('Значение', a, 'value', 'например: 1'),
@@ -1183,7 +1187,7 @@
       add.addEventListener('change', function () {
         if (!add.value) return;
         var a = { type: add.value };
-        if (['open', 'notify', 'glitch', 'fix', 'module', 'app', 'color', 'torch', 'beep', 'game'].indexOf(a.type) >= 0) a.to = self ? 'self' : [];
+        if (['open', 'notify', 'glitch', 'fix', 'module', 'app', 'color', 'torch', 'beep', 'game', 'ask'].indexOf(a.type) >= 0) a.to = self ? 'self' : [];
         if (a.type === 'game' && g.games && g.games[0]) a.game = g.games[0].id;
         if (a.type === 'torch') a.n = 3;
         if (a.type === 'spykind') { a.on = true; a.sound = true; a.accs = []; }
@@ -1226,6 +1230,7 @@
                 fld('Где срабатывает', c, 'app', { options: appOptions(), after: function () { drawList(); render(); }, hint: c.app ? 'Только камерой этого прибора, без ручного ввода.' : '' }),
                 fld('Действует с главы', c, 'chapter', { options: chapterOptions(), number: true, hint: 'Раньше приложение ответит «код пока не активен».' })),
               c.app ? fld('Название QR (видит игрок)', c, 'qrName', { placeholder: 'например: электрощиток', hint: 'Чужой QR у этого прибора — «только для: …» и список названий. Пусто — в список не попадёт.' }) : null,
+              c.app ? fld('Ответ, пока не открыт (раньше главы)', c, 'earlyText', { hint: 'Например: «Сломанный синтезатор пищи, явно требует ремонта». Пусто — у трёх основных «ничего особенного».' }) : null,
               // П49 (Т81-8 в; 06, 924): ответ прибора на бейдж персонажа («Дебаты» — прибор-сканер): код = код бейджа
               c.app ? (function () {
                 var bs = h('select', {}, [h('option', { value: '', text: '— код бейджа персонажа —' })].concat(g.accounts.map(function (a) { return h('option', { value: a.id, text: (a.name || '?') + ' · ' + (a.badge || SG.badgeOf(a.id)) }); })));
@@ -1421,6 +1426,19 @@
     draw();
     return box;
   }
+  /* П56 (К4-г; 06, 175): «все сканеры» и «все QR» — что какой прибор показывает на одном и том же QR */
+  function qrTableCard(g) {
+    var l = SG.qrTable(g);
+    function go(c) { return h('button', { class: 'small', text: '→', on: { click: function () { ui.sel.codes = c.id; ui.tab = 'codes'; render(); } } }); }
+    function who(c) { return (c.who || []).length ? c.who.map(function (id) { var a = SG.byId(g.accounts, id); return a ? a.name : '?'; }).join(', ') : 'все'; }
+    return h('details', { class: 'card qr-all' }, h('summary', { text: 'Все QR (' + l.length + ') — что показывает каждый прибор' }),
+      l.length ? h('table', { class: 'mini' }, h('tbody', {}, l.map(function (q) {
+        return h('tr', {}, h('td', {}, h('b', { text: q.tag }), h('div', { class: 'sm qr-code', text: q.code })), h('td', {}, q.items.map(function (c) {
+          var t = SG.toolOf(g, c.app);
+          return h('div', { class: 'qr-line' }, go(c), ' ' + (t ? t.name : 'удалённый прибор') + ' · с гл. ' + (c.chapter || 1) + ' · ' + who(c) + ' — ' + String(c.answer || '').slice(0, 60));
+        })));
+      }))) : h('div', { class: 'hint', text: 'Пока нет ни одного кода у приборов.' }));
+  }
   function baseToolsCard(g) {
     g.tools = g.tools && typeof g.tools === 'object' ? g.tools : {};
     return h('div', { class: 'card' }, h('h3', { text: 'Три основных предмета' }), SG.BASE_TOOLS.map(function (t) {
@@ -1434,9 +1452,10 @@
     return [h('h1', { text: 'Приборы' }),
       h('p', { class: 'lead', text: 'Прибор — отдельное «приложение» внутри приложения игрока: только камера, без ручного ввода. Один и тот же QR (например, бейдж на груди персонажа) в разных приборах даёт разное: камерой «Сканер» — имя, градусником — температуру, детектором лжи — случайно правду или ложь. У каждого персонажа свой набор приборов.' }),
       baseToolsCard(g),
+      qrTableCard(g),
       twoCol({
         key: 'apps', items: g.apps,
-        label: function (a) { return a.name; }, small: function (a) { return g.codes.filter(function (c) { return c.app === a.id; }).length + ' код.'; },
+        label: function (a) { return a.name; }, small: function (a) { return SG.toolTag(g, a) + ' · ' + g.codes.filter(function (c) { return c.app === a.id; }).length + ' код.'; },
         add: function () {
           var a = { id: SG.uid('p'), name: 'Градусник', title: '', hint: 'Наведите на бейдж пациента', who: [], chapter: 1, start: true, uses: 0, showUses: false, emptyText: '', unknown: '', color: '' };
           g.apps.push(a);

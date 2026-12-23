@@ -321,6 +321,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #scanlay.cam-off video{visibility:hidden}
 .inv-scroll{position:-webkit-sticky;position:sticky;bottom:0;display:flex;padding:8px 0;background:var(--bg)}
 .inv-scroll .btn{flex:1;margin:0 4px}
+.scan-torch{position:absolute;right:8px;top:8px;width:44px;height:44px;z-index:3;font-size:22px;line-height:42px;padding:0;border:1px solid var(--text);background:var(--panel);color:var(--text)}
+.scan-torch.on{background:var(--text);color:var(--bg)}
 #scanlay.instr .scanbox{border:2px solid var(--instr)}
 #scanlay.instr .view-bar{border-bottom-color:var(--instr)}
 #scanlay-hint{text-align:center}

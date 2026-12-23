@@ -871,8 +871,8 @@ await app.screenshot({ path: `${shots}/app-2-data.png` });
   await app.locator('#tab-menu .sec[data-sec=look]').click();
   const pn = await app.evaluate(() => ({ top: [...document.querySelectorAll('#menu button:not([hidden])')].map((b) => b.dataset.top), pins: window.sgPlayer.P.pins(),
     scan: document.getElementById('scanlay').classList.contains('on'), svg: !!document.querySelector('#menu button[data-top=pin-look] .mi svg path') }));
-  ok(pn.top.slice(-3).join(' ') === 'kod pin-look pin-use' && !pn.scan && pn.svg && pn.pins.join() === 'use,look',
-    'П46 (834 (3)): отмеченные — сразу вкладками справа от КОД, по порядку ИНВ; в режиме нажатие — галочка, не сканер: ' + JSON.stringify(pn));
+  ok(pn.top.slice(-3).join(' ') === 'kod pin-use pin-look' && !pn.scan && pn.svg && pn.pins.join() === 'use,look',
+    'П46 (834 (3)): отмеченные — сразу вкладками справа от КОД, по порядку отметки (П56, Т71-4 б); в режиме нажатие — галочка, не сканер: ' + JSON.stringify(pn));
   await app.locator('#tab-menu .sec[data-sec=use]').click();
   ok(await app.evaluate(() => window.sgPlayer.P.pins().join() === 'look' && !document.querySelector('#menu button[data-top=pin-use]')), 'П46: сняли галочку — вкладки нет');
   await app.locator('#menu button[data-top=dok]').click();

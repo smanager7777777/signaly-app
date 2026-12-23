@@ -994,7 +994,7 @@
     if (r.kind === 'wrong') {
       if (navigator.vibrate) navigator.vibrate(200);
       P.sound('err');
-      if (ap) dialog({ title: ap.title || ap.name, warn: true, cls: 'instr', text: ap.unknown || (SG.fitFor(game, app, flatState()).length ? T.notFit + ' ' + SG.fitFor(game, app, flatState()).join(', ') : T.unknown) });   // П55 (06, 177)
+      if (ap) dialog({ title: ap.title || ap.name, warn: true, cls: 'instr', text: ap.unknown || (SG.baseTool(app) ? T.lookNone : SG.fitFor(game, app, flatState()).length ? T.notFit + ' ' + SG.fitFor(game, app, flatState()).join(', ') : T.unknown) });   // П55 (06, 177)
       else dialog({ title: T.wrongCode, warn: true, text: source === 'scan' ? 'Код: ' + raw : '' });
       return false;
     }
@@ -1008,7 +1008,9 @@
     }
     if (r.kind === 'early') {
       P.sound('err');
-      dialog({ title: T.tooEarly, warn: true });
+      // П56 (06, 175): ответ QR, пока он не открыт — свой или «ничего особенного» у основных предметов
+      if (ap && (r.code.earlyText || SG.baseTool(app))) dialog({ title: ap.title || ap.name, cls: 'instr', text: r.code.earlyText || T.lookNone });
+      else dialog({ title: T.tooEarly, warn: true, text: r.code.earlyText || '' });
       return false;
     }
     runCode(r, ap);
@@ -1486,6 +1488,7 @@
         video.parentNode.classList.add('scanning');
         hook('camOn', owner);
         if (!cb) { setScanMsg(''); return; }   // камера-улика: без поиска QR
+        torchBtn(s);
         setScanMsg(P.scanBlocked && P.scanBlocked() ? game.texts.scanFail : 'НАВЕДИТЕ НА QR-КОД');
         scan.timer = setInterval(tick, 150);
       })
@@ -1493,8 +1496,26 @@
         setScanMsg(e && e.name === 'NotAllowedError' ? 'НЕТ РАЗРЕШЕНИЯ НА КАМЕРУ' : 'КАМЕРА НЕДОСТУПНА');
       });
   }
+  /* П56 (06, 178): фонарик одним нажатием — кнопка на видео, если камера телефона его умеет */
+  function torchBtn(s) {
+    var box = scan.video.parentNode, tr = s.getVideoTracks()[0], b = box.querySelector('.scan-torch'), cap = tr && tr.getCapabilities ? tr.getCapabilities() : {}, on = false;
+    if (b) b.remove();
+    if (!cap || !cap.torch) return;
+    b = document.createElement('button');
+    b.className = 'scan-torch';
+    b.type = 'button';
+    b.textContent = '☀';
+    b.setAttribute('aria-label', 'Фонарик');
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      on = !on;
+      tr.applyConstraints({ advanced: [{ torch: on }] }).then(function () { b.classList.toggle('on', on); }).catch(function () { on = false; b.remove(); });
+    });
+    box.appendChild(b);
+  }
   function stopCam(owner) {
     if (owner && scan.owner !== owner) return;
+    if (scan.video) { var tb = scan.video.parentNode.querySelector('.scan-torch'); if (tb) tb.remove(); }
     clearInterval(scan.timer);
     if (scan.stream) scan.stream.getTracks().forEach(function (t) { t.stop(); });
     scan.stream = null;
@@ -1785,7 +1806,7 @@
      П46 (К4-а; 06, 832, 834, 835; Т69 — П-132): у ИНВ не разделы, а предметы (invItems): три основных («осмотреть»,
      «использовать», «особое» — 177) → радио → остальные по порядку появления (камера, приборы, планшеты — 836) →
      «Настройка» (последняя, серая). «Настройка» — долгое нажатие 2 с (заливка слева направо): у всех предметов галочки
-     (по умолчанию сняты); отмеченный — сразу вкладкой справа от КОД (mine().pins, по порядку ИНВ); выход — другая
+     (по умолчанию сняты); отмеченный — сразу вкладкой справа от КОД (mine().pins, с П56 — по порядку отметки); выход — другая
      вкладка или снова долгое нажатие. «Отдельные вкладки» (Т56-5 а, state.outTabs) отменены 834 и не читаются (Т69-У3). */
   var cfgMode = false, shownApps = [], HOLD_MS = 2000;
   var curGroup = 'dok', onMenu = false;
@@ -1829,7 +1850,8 @@
   P.invItems = function () { return invItems().map(function (x) { return x.key; }); };
   function pins() { return acc() && Array.isArray(mine().pins) ? mine().pins : []; }
   // закреплённые предметы, которые сейчас есть в ИНВ, — по порядку ИНВ
-  function pinned() { var p = pins(); return invItems().filter(function (x) { return !x.cfg && p.indexOf(x.key) >= 0; }); }
+  // П56 (Т71-4 б): вкладки — по порядку отметки, последняя отмеченная — крайняя справа
+  function pinned() { var p = pins(); return invItems().filter(function (x) { return !x.cfg && p.indexOf(x.key) >= 0; }).sort(function (a, b) { return p.indexOf(a.key) - p.indexOf(b.key); }); }
   function pinTop(x) { return 'pin-' + x.key; }
   function groups() {
     return SG.MENU_GROUPS.map(function (g) { return [g[0], g[1], g[2].slice()]; })

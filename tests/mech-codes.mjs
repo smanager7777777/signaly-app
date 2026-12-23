@@ -200,4 +200,25 @@ ok(/у вас нет/.test(await text(pB)) && await press(pB, 'ВЗЯТЬ ДАР
 ok(await waitFor(async () => (await inv(pB)).includes('app-pRec')) && (await hacks(pA)) === 0, 'отдано даром');
 await back(pA); await back(pB);
 
+console.log('Ничего особенного, пока не открыт, запрос персонажу, порядок вкладок (П56, К4-г)');
+await pA.evaluate(() => window.sgPlayer.enter('НЕТ-ТАКОГО', 'scan', 'look'));
+ok((await title(pA)) === 'ОСМОТРЕТЬ' && (await text(pA)) === 'НИЧЕГО ОСОБЕННОГО', '«осмотреть» на незнакомом QR — «ничего особенного»');
+await closeDlg(pA);
+await pA.evaluate(() => window.sgPlayer.enter('QR-LATER', 'scan', 'use'));
+ok((await text(pA)) === 'Сломано, нужен ремонт.', 'QR раньше главы — свой ответ');
+await closeDlg(pA);
+await pM.evaluate(() => { window.__ev = []; window.SGNet.on('msg', (o) => { if (o.kind === 'event' || o.kind === 'answer') window.__ev.push(o.kind + ':' + (o.body.name || o.body.ok + ':' + o.body.num)); }); });
+await pB.evaluate(() => { window.SG_ASK_MS = 1500; });
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'ask', title: 'ДОСТУП К НАСОСНОЙ', text: 'Открыть?', evYes: 'pump_yes', evNo: 'pump_no', to: ['aB'] }]));
+ok(await waitFor(async () => (await title(pB)) === 'ДОСТУП К НАСОСНОЙ' && (await pB.locator('#dlg .dlg-btns .btn').allTextContents()).join() === 'ПОДТВЕРДИТЬ,ОТКЛОНИТЬ'), 'запрос персонажу — две кнопки');
+await pB.evaluate(() => window.sgPlayer.P.closeTop());
+ok(await waitFor(async () => (await title(pB)) === 'ДОСТУП К НАСОСНОЙ', 8000), 'закрыл без ответа — окно пришло снова');
+await press(pB, 'ПОДТВЕРДИТЬ');
+ok(await waitFor(async () => (await pM.evaluate(() => window.__ev.join())) === 'answer:true:,event:pump_yes' || /answer:true:.*event:pump_yes/.test(await pM.evaluate(() => window.__ev.join()))), 'ответ — терминалу и событием');
+await sleep(2500);
+ok(!(await dlgOn(pB)), 'ответил — больше не спрашивает');
+await pA.evaluate(() => { const P = window.sgPlayer.P; P.mine().pins = ['use', 'look']; P.save(); P.renderBar(); });
+ok(await pA.evaluate(() => { const P = window.sgPlayer.P; if (P.menuSync) P.menuSync(); return [...document.querySelectorAll('#menu button[data-top^=pin-]')].map((b) => b.dataset.top).join(); }) === 'pin-use,pin-look', 'закреплённые вкладки — по порядку отметки');
+ok(await pA.evaluate(() => { const SG = window.SG, G = window.sgPlayer.P.game, a = SG.byId(G.apps, 'pKl'), t = SG.qrTable(G); return SG.toolTag(G, a) === 'СК-1-1-гаечный_ключ' && t.find((x) => x.code === 'QR-PIPE').tag === 'К-1-труба' && t.find((x) => x.code === 'BADGE-A').items.length >= 2; }), 'имена СК-… и К-…, «все QR»');
+
 await M.finish('датчики, события, кнопки');

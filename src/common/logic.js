@@ -78,6 +78,9 @@
     dayForced: 'ВАШ ДЕНЬ ЗАВЕРШЁН',
     // П55 (К4-б, К4-в; 06, 177, 184): окно предмета, чужой QR, передача и обмен сканом бейджа
     notFit: 'НЕ ПОДХОДИТ. ТОЛЬКО ДЛЯ:',
+    lookNone: 'НИЧЕГО ОСОБЕННОГО',   // П56 (К4-г; 06, 175, 864): основной предмет на QR без ответа или ещё не открытом
+    askYes: 'ПОДТВЕРДИТЬ',   // П56 (06, 176): запрос персонажу
+    askNo: 'ОТКЛОНИТЬ',
     giveAsk: 'ОТДАТЬ?',
     itemGot: 'ПОЛУЧЕН ПРЕДМЕТ',
     itemOffer: 'ПРЕДЛАГАЮТ ОБМЕН',
@@ -548,6 +551,24 @@
       var q = String(c.qrName || '').trim();
       if (c.app !== app || !q || out.indexOf(q) >= 0 || (state.chapter || 1) < (c.chapter || 1)) return;
       if (pickVariant(c, state) || allowed(c.who, state.account)) out.push(q);
+    });
+    return out;
+  }
+  /* П56 (К4-г; 06, 175, 251): имена в конструкторе — СК-<номер персонажа>-<глава>-<название> у приборов (0 — общий), К-<глава>-<название> у QR */
+  function toolTag(game, a) {
+    var w = (a.who || []).length === 1 ? byId(game.accounts || [], a.who[0]) : null;
+    return 'СК-' + ((w && w.num) || '0') + '-' + (a.chapter || 1) + '-' + String(a.name || '?').toLowerCase().replace(/\s+/g, '_');
+  }
+  function qrTag(c) { return 'К-' + (c.chapter || 1) + '-' + String(c.qrName || c.note || c.code || '?').toLowerCase().replace(/\s+/g, '_'); }
+  /* все QR пакета, на которые отвечают приборы и основные предметы: [{code, tag, items: [код]}] */
+  function qrTable(game) {
+    var by = {}, out = [];
+    (game.codes || []).forEach(function (c) {
+      if (!c.app || !c.code) return;
+      var k = norm(c.code);
+      if (!by[k]) out.push(by[k] = { code: c.code, tag: qrTag(c), items: [] });
+      by[k].items.push(c);
+      if (c.qrName) by[k].tag = qrTag(c);
     });
     return out;
   }
@@ -2007,7 +2028,7 @@
       }
     }
     // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора; П55 (06, 864): не настроен — как «осмотреть»
-    var apps = baseTool(app) ? [app, 'look', ''] : app ? [app, 'look'] : [app];
+    var apps = baseTool(app) ? [app, '', 'look'] : app ? [app, 'look'] : [app];
     for (var k = 0; k < game.codes.length * apps.length; k++) {
       var code = game.codes[k % game.codes.length], ap = apps[Math.floor(k / game.codes.length)];
       if ((code.app || '') !== ap || !code.code || norm(code.code) !== c) continue;
@@ -2124,9 +2145,9 @@
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
     open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
-    module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
+    ask: 'Запрос «подтвердить / отклонить»', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
-    torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть)'
+    torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
   };
   /* П16 (основа 2): события телефона — условие правила «на телефоне» (выполняет сам телефон). seconds — «дольше N с». */
   var PHONE_SENSORS = [['shake', 'встряхнули'], ['facedown', 'положили экраном вниз'], ['faceup', 'перевернули экраном вверх'], ['flip', 'перевернули (вниз или вверх)'],
@@ -2191,6 +2212,8 @@
       else if (a.type === 'fix') { if ((a.to == null || a.to === 'self') && ctx.self) out.local.push({ kind: 'fix', body: { id: a.glitch || '' } }); else route(a, 'fix', { id: a.glitch || '' }); }
       else if (a.type === 'module') route(a, 'module', { id: a.module, on: a.on || 'on' });
       else if (a.type === 'app') route(a, 'app', { id: a.app });
+      // П56 (К4-г; 06, 176): запрос персонажу — ответ уходит событием (терминалу и правилам)
+      else if (a.type === 'ask') route(a, 'ask', { id: a.id || String(a.title || '') + '|' + String(a.text || ''), title: a.title || '', text: a.text || '', yes: a.yes || '', no: a.no || '', evYes: a.evYes || '', evNo: a.evNo || '' });
       else if (a.type === 'spykind') {
         // П28 (Т40-3 А, Т40-8 А): открыть / закрыть вид перехвата шпиону — состояние центра spyk:<id>:<вид> (видит пульт; действует со следующего подключения — Т40-9 Б)
         var sk = (a.accs || []).length ? a.accs : ctx.hit ? [ctx.hit] : ctx.self ? [ctx.self] : [];
@@ -3266,7 +3289,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, toolPhrase: toolPhrase, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

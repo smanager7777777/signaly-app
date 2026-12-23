@@ -111,6 +111,43 @@
       if (own(a.id)) handOver(a, from, b.pay);
     }
   });
+  /* ---------- П56 (К4-г; 06, 176): запрос «подтвердить / отклонить» — от правила, кода, пульта или терминала (kind 'ask') ----------
+     Ответ — событие evYes / evNo (центру: терминал и правила) и сообщение терминалу {t: 'msg', kind: 'answer', body: {id, ok, acc,
+     num}}; закрыл без ответа — окно придёт снова через 2 мин; в авторежиме — сразу «да». Ждут ответа — mine().asks */
+  function asks() { var m = P.mine(); if (!Array.isArray(m.asks)) m.asks = []; return m.asks; }
+  function answer(b, ok) {
+    var m = P.mine(), ac = P.acc();
+    m.asks = asks().filter(function (x) { return x.id !== b.id; });
+    P.save();
+    var ev = ok ? b.evYes : b.evNo;
+    Net.msg(['role:terminal'], 'answer', { id: b.id, ok: ok, acc: P.state.account, num: (ac && ac.num) || '' });
+    if (ev) Net.msg(['role:terminal'], 'event', { name: ev });
+    P.sound('ok');
+  }
+  function askShow(b) {
+    b.shown = Date.now();
+    P.saveSoon();
+    P.later(function () {
+      if (!P.acc() || !asks().some(function (x) { return x.id === b.id; })) return;
+      P.sound('task');
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      P.dialog({ title: b.title || 'ЗАПРОС', cls: 'ask-win', text: b.text || '', buttons: [
+        { label: b.yes || T('askYes'), fn: function () { if (up()) answer(b, true); } }, { label: b.no || T('askNo'), cls: 'dim', fn: function () { if (up()) answer(b, false); } }] });
+    });
+  }
+  P.on('kind:ask', function (b) {
+    if (!P.acc() || !b) return;
+    b = Object.assign({}, b, { id: b.id || String(b.title || '') + '|' + String(b.text || '') });
+    if (P.autoMe && P.autoMe()) { answer(b, true); return; }
+    P.mine().asks = asks().filter(function (x) { return x.id !== b.id; }).concat([b]);
+    askShow(b);
+  });
+  setInterval(function () {
+    if (!P.game || !P.acc() || document.querySelector('#dlg.on.ask-win')) return;
+    var b = asks().filter(function (x) { return Date.now() - (x.shown || 0) > (window.SG_ASK_MS || 120000); })[0];
+    if (b) askShow(b);
+  }, 2000);
+  P.on('chapter', function () { if (P.acc()) P.mine().asks = []; });
   /* голосом: «<имя> <команда>» — предмет открывается сразу с камерой */
   P.toolPhrases = function () {
     if (!P.game || !P.acc()) return [];
