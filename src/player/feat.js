@@ -411,7 +411,7 @@
     }
     // «Функции» — пароли и голосовые команды, доступные персонажу
     setHead(box, 'ФУНКЦИИ');
-    var fs = SG.funcsFor(g, P.flatState()).concat(P.acc() && P.toolPhrases && P.modState('voice') === 'on' ? P.toolPhrases().map(function (x) { return { title: x.name, code: '', voice: x.text }; }) : []);   // П55: и предметы
+    var fs = SG.funcsFor(g, P.flatState()).concat(P.acc() && P.toolPhrases && P.modState('voice') === 'on' ? P.toolPhrases().filter(function (x) { return !x.hid; }).map(function (x) { return { title: x.name, code: '', voice: x.text }; }) : []);   // П55: и предметы
     if (!fs.length) { var e = document.createElement('p'); e.className = 'hint set-none'; e.textContent = 'Доступных паролей и голосовых команд нет.'; box.appendChild(e); }
     fs.forEach(function (f) {
       var r = document.createElement('div');

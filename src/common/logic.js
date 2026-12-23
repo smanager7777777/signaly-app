@@ -94,6 +94,14 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П59 (К9; 06, 185): зависимости
+    depClose: 'ЗАКРЫТЬ',
+    depOk: 'ПОДТВЕРДИТЬ',
+    depThanks: '+{n} СПОКОЙСТВИЯ',
+    depSay: 'ВЫСКАЗАТЬ',
+    depDone: 'СКАЗАНО',
+    depBadge: 'Бейдж',
+    examCount: 'Осмотрено',
     notFit: 'НЕ ПОДХОДИТ. ТОЛЬКО ДЛЯ:',
     lookNone: 'НИЧЕГО ОСОБЕННОГО',   // П56 (К4-г; 06, 175, 864): основной предмет на QR без ответа или ещё не открытом
     askYes: 'ПОДТВЕРДИТЬ',   // П56 (06, 176): запрос персонажу
@@ -358,6 +366,8 @@
     g.codes.forEach(normCode);
     g.rooms = (Array.isArray(g.rooms) ? g.rooms : []).map(normRoom);   // П57 (К5)
     g.res = (Array.isArray(g.res) ? g.res : []).map(normRes);   // П58 (К9)
+    g.deps = (Array.isArray(g.deps) ? g.deps : []).map(normDep);   // П59 (К9)
+    g.depFade = String(g.depFade || '');
     g.boxes = (Array.isArray(g.boxes) ? g.boxes : []).map(normBox);
     g.cabinet = normCabinet(g.cabinet);
     g.apps = Array.isArray(g.apps) ? g.apps : [];
@@ -562,10 +572,37 @@
     r.id = r.id || uid('rs'); r.name = String(r.name || 'Вещество'); r.var = String(r.var || '');
     ['desc', 'voice', 'takeText', 'denyText'].forEach(function (k) { r[k] = String(r[k] || ''); });
     r.takeActions = Array.isArray(r.takeActions) ? r.takeActions : [];
+    r.any = !!r.any;                                  // П59 (360 (4)): снимает любую тягу
+    r.calmMin = Math.max(0, +r.calmMin || 0);         // свой срок покоя, мин (0 — как у зависимости)
     r.denyCh = Math.max(0, parseInt(r.denyCh, 10) || 0);
     r.denyMin = r.denyMin == null || r.denyMin === '' ? 2 : Math.max(0, +r.denyMin || 0);
     return r;
   }
+  /* П59 (К9, часть 2; 06, 185, 302, 303, 355–360, 422): зависимости game.deps — ход и смысл полей — src/player/dep.js.
+     lines1–3, says, stillLines, fadeLines — строками: одна строка — одна фраза, «текст | подпись кнопки». */
+  function normDep(d) {
+    d = d && typeof d === 'object' ? d : {};
+    d.id = d.id || uid('dp'); d.name = String(d.name || 'Тяга'); d.acc = String(d.acc || '');
+    d.res = Array.isArray(d.res) ? d.res.map(String) : [];
+    ['any', 'say', 'soft', 'vib', 'cam', 'still'].forEach(function (k) { d[k] = !!d[k]; });
+    d.fromCh = Math.max(1, parseInt(d.fromCh, 10) || 1);
+    d.fromMin = d.fromMin == null || d.fromMin === '' ? 120 : Math.max(0, +d.fromMin || 0);
+    d.gap = nums(d.gap, [90, 60]); d.steps = nums(d.steps, [10, 5, 5, 5, 5, 2]);
+    ['lines1', 'lines2', 'lines3', 'stillLines', 'fadeLines', 'says', 'sayTo', 'sayHint', 'glitch2', 'glitch3', 'whisper', 'stopSheet', 'lateText', 'lateText2'].forEach(function (k) { d[k] = String(d[k] || ''); });
+    d.voices = Array.isArray(d.voices) ? d.voices.filter(Boolean) : [];
+    d.max = Math.max(0, parseInt(d.max, 10) || 0); d.calmRead = Math.max(0, +d.calmRead || 0); d.sub = Math.max(0, +d.sub || 0);
+    d.lateCh = d.lateCh == null || d.lateCh === '' ? 3 : Math.max(0, parseInt(d.lateCh, 10) || 0);
+    d.lateFrom = d.lateFrom == null || d.lateFrom === '' ? 20 : Math.max(0, +d.lateFrom || 0);
+    d.lateTo = Math.max(d.lateFrom, d.lateTo == null || d.lateTo === '' ? 80 : +d.lateTo || 0);
+    return d;
+  }
+  /* «90, 60» или [90, 60] — числа больше нуля */
+  function nums(v, def) { var l = (Array.isArray(v) ? v : String(v == null ? '' : v).split(/[,;\s]+/)).map(Number).filter(function (x) { return x > 0; }); return l.length ? l : def.slice(); }
+  function depLines(text) {
+    return String(text || '').split('\n').map(function (s) { var i = s.lastIndexOf('|'); return { text: (i < 0 ? s : s.slice(0, i)).trim(), btn: i < 0 ? '' : s.slice(i + 1).trim() }; }).filter(function (x) { return x.text; });
+  }
+  /* что сказать, чтобы получить отсрочку: конец фразы, не больше трёх слов (185) */
+  function depWords(text) { return voiceNorm(String(text || '').replace(/[*_#~]/g, '')).split(' ').filter(Boolean).slice(-3).join(' '); }
   function normBox(b) { b = b && typeof b === 'object' ? b : {}; b.id = b.id || uid('bx'); b.name = String(b.name || 'Ящик'); b.code = String(b.code || ''); b.text = String(b.text || ''); return b; }
   function normCabinet(c) {
     c = c && typeof c === 'object' ? c : {};
@@ -764,6 +801,9 @@
     t.endMode = t.endMode === 'drop' ? 'drop' : 'self';
     // П51 (Т83-16 а), П52 (06, 938): «необязательно» — пока не открылось, не держит «конец дня»; открылось — держит
     t.opt = !!t.opt;
+    // П59 (К9; 06, 928; Т83-22 а): осмотр — прибор examApp, бейджи examWho (пусто — все персонажи); отсканированы все — выполнено
+    t.examApp = String(t.examApp || '');
+    t.examWho = Array.isArray(t.examWho) ? t.examWho : [];
     // П52 (Т84-18 б, Т85-14 б): «действует до главы» N — не выполнено к концу своей главы: продолжается с того же места до конца
     // главы N (0 или не больше своей — как обычное)
     t.till = Math.max(0, parseInt(t.till, 10) || 0);
@@ -2241,7 +2281,7 @@
 
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
-    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
+    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
     torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
@@ -2317,6 +2357,7 @@
         }
       }
       else if (a.type === 'app') route(a, 'app', { id: a.app });
+      else if (a.type === 'dep') route(a, 'depset', { dep: a.dep || '', op: a.op || 'calm' });   // П59
       // П56 (К4-г; 06, 176): запрос персонажу — ответ уходит событием (терминалу и правилам)
       else if (a.type === 'ask') route(a, 'ask', { id: a.id || String(a.title || '') + '|' + String(a.text || ''), title: a.title || '', text: a.text || '', yes: a.yes || '', no: a.no || '', evYes: a.evYes || '', evNo: a.evNo || '' });
       else if (a.type === 'spykind') {
@@ -2950,6 +2991,16 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П59 (К9): зависимости
+    (game.deps || []).forEach(function (d) {
+      var nm = 'Зависимость «' + d.name + '»';
+      if (accIds(game).indexOf(d.acc) < 0) err(nm + ': не выбран персонаж.');
+      if (!d.say && !d.any && !d.res.length) err(nm + ': нечем снять — выберите вещество или «высказаться».');
+      d.res.forEach(function (id) { if (!byId(game.res || [], id)) err(nm + ': вещество не найдено (удалено?).'); });
+      if (!depLines(d.lines1).length) warn(nm + ': нет ни одной фразы.');
+      if (d.say && !depLines(d.says).length) warn(nm + ': нет фраз «что высказать».');
+      [d.glitch2, d.glitch3].forEach(function (g) { if (g && !byId(game.glitches, g)) err(nm + ': сбой не найден (удалён?).'); });
+    });
     // П58 (К9): вещества, шкафчик, ящики
     (game.res || []).forEach(function (r) {
       var v = sharedVar(game, r.var), nm = 'Вещество «' + (r.name || '?') + '»';
@@ -3270,6 +3321,7 @@
     // П43: голос проверки звука, образец «Текста», радио телефона
     (game.soundCheck || []).forEach(function (f) { if (f) used[f] = true; });
     if (game.textSample) used[game.textSample] = true;
+    (game.deps || []).forEach(function (d) { [d.whisper].concat(d.voices || []).forEach(function (f) { if (f) used[f] = true; }); });   // П59
     var r = game.radio;
     if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
     return used;
@@ -3427,7 +3479,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

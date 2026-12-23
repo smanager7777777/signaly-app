@@ -745,6 +745,7 @@
     if (!G) return;
     var list = mySessions(), sp = G.spy;
     checking = list.length > 0;
+    if (!checking) P.hook('linecheck');   // П59 (358): ложные признаки взлома — проходят
     shakes = [];
     if (!list.length) { P.sound('ok'); P.dialog({ title: 'ПРОВЕРКА ЛИНИИ', cls: 'nobits', text: 'Линия чиста. Подключений к микрофону не обнаружено.', buttons: [{ label: 'OK', fn: function () { checking = false; } }] }); return; }
     P.sound('err');
@@ -791,7 +792,7 @@
   }
   P.settingsMore = function () {
     var G = g();
-    if (!G || !G.spy.checkSettings || !SG.spyInGame(G)) return [];
+    if (!G || !G.spy.checkSettings || !(SG.spyInGame(G) || (G.glitches || []).some(function (x) { return x.fix === 'line'; }))) return [];
     return [{ label: 'Проверка линии', fn: check }];
   };
 

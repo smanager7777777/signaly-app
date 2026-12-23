@@ -73,6 +73,7 @@
     var sh = SG.taskShown(t, k);
     var parts = [sh.text ? (t.text || '') : GREY];
     if (t.reward) parts.push('**' + txt('taskReward') + ':** ' + (sh.reward ? t.reward : GREY));
+    if (sh.text && (k === 'now' || k === 'done')) parts.push(examText(t));   // П59
     if (k === 'done') parts.push(ideoText(t).trim());
     P.dialog({ title: t.title || 'ЗАДАНИЕ', cls: 'task-win task-' + (k || 'none'), text: parts.filter(Boolean).join('\n\n') });
   };
@@ -113,6 +114,20 @@
       if (t.getActions.some(function (x) { return x && x.type === 'app' && x.app === ap.id; })) setKey('taskmate:' + t.id, { acc: a.id, at: Net.now() });
     });
   };
+  /* П59 (06, 928; Т83-22 а): осмотр — «осмотрено N из M»; все — выполнено. Счёт у исполнителя: mine().exam[<задание>] = [персонажи] */
+  function examNeed(t) { return P.game.accounts.map(function (a) { return a.id; }).filter(function (id) { return !t.examWho.length || t.examWho.indexOf(id) >= 0; }); }
+  P.taskExam = function (ap, code) {
+    var a = P.game && P.acc() ? SG.badgeAcc(P.game, code) : null;
+    if (!a) return;
+    list('now').forEach(function (t) {
+      if (t.examApp !== ap.id || examNeed(t).indexOf(a.id) < 0) return;
+      var x = st('exam'), l = x[t.id] || (x[t.id] = []);
+      if (l.indexOf(a.id) < 0) l.push(a.id);
+      P.saveSoon();
+      if (examNeed(t).every(function (id) { return l.indexOf(id) >= 0; })) P.taskDone(t.id);
+    });
+  };
+  function examText(t) { return t.examApp ? txt('examCount') + ': ' + (st('exam')[t.id] || []).length + ' из ' + examNeed(t).length : ''; }
   function ideoText(t) { var x = st('ideoTxt')[t.id]; return x ? '\n\n**' + txt('ideoReward') + ':** ' + x : ''; }
   function doneWin(t) {
     var text = t.title + (t.reward ? '\n\n**' + txt('taskReward') + ':** ' + t.reward : '') + ideoText(t);

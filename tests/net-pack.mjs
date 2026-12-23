@@ -80,6 +80,10 @@ export const g = {
     { var: 'shakes', label: 'ВСТРЯХ.', show: 'num' }],
     size: 'compact', maxItems: 4,
     info: [{ title: 'Реактор', text: 'Энергия {{power}} из 10.' }], chapters: [{ chapter: 2, sub: '{prof} · ГЛАВА 2', infoTitle: 'СВОДКА ГЛАВЫ 2' }] },
+  // П59 (К9): зависимости — начинаются действием (сами — через 120 мин)
+  deps: [{ id: 'dpA', name: 'Голод', acc: A, res: ['rsT'], gap: '40, 30', steps: '6, 5, 4', lines1: 'Что-то не так | Потерплю', lines2: 'Кажется, здесь слишком жарко', lines3: 'Невыносимо', stillLines: 'Возьмите телефон', fadeLines: 'Уже не так сильно',
+      glitch3: 'g1', cam: true, still: true, vib: true, whisper: 'win.mp3', lateFrom: 0, lateTo: 0, lateText: 'Вы чувствуете голод…', lateText2: '…но уже не хочется.' },
+    { id: 'dpB', name: 'Раздражение', acc: B, say: true, any: true, sayTo: A, says: 'Отойдите, пожалуйста.', sub: 1, gap: '40', steps: '6, 5, 4', lines1: 'Он опять здесь' }],
   // П58 (К9): вещество, шкафчик (выдаёт Медик), ящик
   res: [{ id: 'rsT', name: 'Тоник', var: 'tonic', desc: 'Бодрит.', voice: 'тоник', takeText: 'Стало бодрее.', takeActions: [{ type: 'event', name: 'took' }], denyCh: 3, denyText: 'Не помогло.' }],
   cabinet: { on: true, name: 'Шкафчик', code: 'QR-CABINET', res: 'rsT', var: 'cabTonic', medic: B, text: 'Закрыт. Обратитесь к Медику.' },

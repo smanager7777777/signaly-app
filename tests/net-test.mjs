@@ -7,7 +7,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const cls = '/tmp/sg-java';
+const cls = '/tmp/sg-java' + (process.env.SG_SHIFT || '');   // SG_SHIFT — вторая ветка рядом (mech-common.mjs)
 let passed = 0, failed = 0;
 function ok(c, what) { if (c) { passed++; console.log('  ✓', what); } else { failed++; console.log('  ✗', what); } }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

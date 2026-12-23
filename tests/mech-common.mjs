@@ -2,7 +2,7 @@
 // тестовый пакет с короткими временами, настоящий центр (Java), сервер страниц, телефоны A (Инженер), B (Медик),
 // T (Психолог-шпион) и M (пульт мастера), вход по кодам, режим перехвата «по коду» и общие помощники.
 // Каждый файл tests/mech-<часть>.mjs: const M = await mechSetup('<часть>'); … await M.finish('<подпись>').
-// Порты (центр 18805, страницы 8767) — те же, что у прежнего mech-e2e: части идут по очереди, не одновременно.
+// Порты (центр 18805, страницы 8767) — те же, что у прежнего mech-e2e: части идут по очереди (SG_SHIFT=N — сдвиг портов и папки: вторая ветка рядом), не одновременно.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
@@ -28,7 +28,8 @@ export async function mechSetup(name) {
   const require = createRequire(import.meta.url);
   const { chromium } = require(process.argv[2] || 'playwright');
   const shots = resolve(process.argv[3] || '/tmp/sg-shots');
-  const tmp = '/tmp/sg-mech-' + name;
+  const shift = +process.env.SG_SHIFT || 0, webPort = 8767 + shift;
+  const tmp = '/tmp/sg-mech-' + name + (shift || '');
   mkdirSync(shots, { recursive: true });
   mkdirSync(tmp, { recursive: true });
   let passed = 0, failed = 0;
@@ -45,10 +46,10 @@ export async function mechSetup(name) {
   buildJava();
   const centerFile = tmp + '/center.json';
   if (existsSync(centerFile)) rmSync(centerFile);
-  const PORT = 18805;
+  const PORT = 18805 + shift;
   const center = await startCenter(PORT, centerFile);
   const NET = 'SGNET:ws://127.0.0.1:' + PORT;
-  const web = spawn('python3', ['-m', 'http.server', '8767', '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist/www'), stdio: 'ignore' });
+  const web = spawn('python3', ['-m', 'http.server', String(webPort), '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist/www'), stdio: 'ignore' });
   await sleep(700);
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
@@ -57,7 +58,7 @@ export async function mechSetup(name) {
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(name + ': ' + e.message));
     p.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_CONNECTION|navigator.vibrate/.test(m.text())) errors.push(name + ' console: ' + m.text()); });
-    await p.goto('http://127.0.0.1:8767/');
+    await p.goto('http://127.0.0.1:' + webPort + '/');
     await p.locator('#scr-boot.on').waitFor();
     await p.setInputFiles('#file', { name: 'test.sgpack', mimeType: 'application/zip', buffer: pack });
     await p.locator('#scr-login.on').waitFor();

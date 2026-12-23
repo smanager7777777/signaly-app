@@ -445,7 +445,7 @@
   /* ---------- вкладки ---------- */
   var TABS = [
     ['general', 'Общее'], ['chapters', 'Главы и стили'], ['accounts', 'Аккаунты'], ['header', 'Шапка и меню'], ['blocks', 'Блоки данных'],
-    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
+    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['deps', 'Зависимости'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
   ];
   function renderNav() {
     var nav = $('nav');
@@ -468,7 +468,7 @@
     var p = $('panel');
     var keepScroll = p.scrollTop;
     p.innerHTML = '';
-    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
+    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, deps: pDeps, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
       check: pCheck, qr: pQr, sstv: pSstv, preview: pPreview }[ui.tab];
     add(p, f());
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      depClose: 'Тяга: закрыть', depOk: 'Последнее уведомление тяги: кнопка', depThanks: 'Тяга: произнёс фразу ({n} — сколько)', depSay: 'Тяга: высказать', depDone: 'Тяга: сказано', depBadge: 'Тяга: наведите на бейдж', examCount: 'Осмотр: счёт',
       doseHint: 'Вещество: подсказка под камерой', doseTake: 'Вещество: свой бейдж — вопрос', dosePut: 'Вещество: в ящик — вопрос', doseFit: 'Вещество: на что наводить (после «только для»)', doseDeny: 'Вещество больше не действует', cabList: 'Шкафчик: лист выдачи', cabNone: 'Шкафчик: ещё никому не выдано', cabLeft: 'Шкафчик: остаток (тому, кто выдаёт)', cabGive: 'Шкафчик: выдать',
       roomUnknown: 'Отсек неизвестен (серое окно)', roomLocked: 'Отсек заблокирован', roomOpen: 'Уведомление: открыт отсек (дальше — название)', cabinShut: 'Чужая каюта: «использовать»', cabinAsk: 'Чужая каюта: «особое» — вопрос', sheetBad: 'Красный лист: пометка до его главы',
       notFit: 'Прибор на чужом QR (перед списком подходящих)', giveAsk: 'Предмет: вопрос перед передачей', itemGot: 'Предмет: получен от другого', itemOffer: 'Предмет: предложен обмен', itemNo: 'Предмет: обмен отклонён',
@@ -1130,6 +1131,7 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
+        case 'dep': return [selF('Зависимость', a, 'dep', [['', 'все у персонажа']].concat((g.deps || []).map(function (x) { return [x.id, x.name]; }))), selF('Что сделать', a, 'op', [['calm', 'снять (как доза)'], ['start', 'начать сейчас'], ['hold', 'приостановить'], ['go', 'продолжить'], ['off', 'выключить совсем']]), toEd(a)];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Прибор появится, только если персонаж отмечен у прибора в «Кому доступен».' })];
         case 'ask': return [txt('Заголовок', a, 'title', 'ЗАПРОС ДОСТУПА'), txt('Текст', a, 'text'), txt('Кнопка «да»', a, 'yes', g.texts.askYes), txt('Кнопка «нет»', a, 'no', g.texts.askNo),
@@ -1202,6 +1204,7 @@
         if (a.type === 'app' && g.apps[0]) a.app = g.apps[0].id;
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
         if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
+        if (a.type === 'dep') a.op = 'calm';
         if (a.type === 'chapter') a.n = 2;
         if (a.type === 'countdown') { a.seconds = 600; a.on = true; }
         if (a.type === 'task') { a.op = 'done'; if (g.tasks && g.tasks[0]) a.task = g.tasks[0].id; }
@@ -1440,6 +1443,50 @@
     draw();
     return box;
   }
+  /* ---------- П59 (К9; 06, 185, 303, 355–360, 422): зависимости ---------- */
+  function pDeps() {
+    var g = P.game;
+    if (!Array.isArray(g.deps)) g.deps = [];
+    function gl() { return [['', '— нет —']].concat(g.glitches.map(function (x) { return [x.id, x.name]; })); }
+    function numsEd(label, d, k, hint) { var o = { v: d[k].join(', ') }; return fld(label, o, 'v', { hint: hint, after: function () { d[k] = o.v; SG.normDep(d); changed(); } }); }
+    function num(label, d, k, hint) { return fld(label, d, k, { type: 'number', hint: hint, after: function () { SG.normDep(d); } }); }
+    function snd(d, k) { return mediaSelect({ type: 'audio', get file() { return d[k]; }, set file(v) { d[k] = v || ''; } }, render); }
+    return [h('h1', { text: 'Зависимости' }),
+      h('p', { class: 'lead', text: 'У каждой — один персонаж. Включилась — уведомления идут всё чаще, пока персонаж не примет подходящее вещество («Вещества») или не выскажется. Фразы — каждая с новой строки; подпись кнопки — после черты: «текст | кнопка».' }),
+      h('div', { class: 'card' }, fld('Затухание: общая переменная-отметка', g, 'depFade', { options: [['', '— нет —']].concat((g.shared || []).map(function (v) { return [v.name, v.label || v.name]; })), hint: 'Не пустая и не 0, а подходящего вещества у персонажа нет — уведомления приходят всё реже, потом прекращаются.' })),
+      twoCol({ key: 'deps', items: g.deps, label: function (d) { return d.name; }, small: function (d) { var a = SG.byId(g.accounts, d.acc); return a ? a.name : 'не выбран персонаж'; },
+        add: function () { var d = SG.normDep({ acc: (g.accounts[0] || {}).id }); g.deps.push(d); return d; },
+        form: function (d, drawList) {
+          SG.normDep(d);
+          return [moveDel(g.deps, d, null), h('div', { class: 'card' },
+            h('div', { class: 'grid2' }, fld('Название (полоса и окно)', d, 'name', { after: drawList }), fld('Персонаж', d, 'acc', { options: [['', '— не выбран —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), after: drawList })),
+            h('div', { class: 'f' }, h('label', { text: 'Чем снимается' }), h('div', { class: 'inline' }, (g.res || []).map(function (r) {
+              var c = h('input', { type: 'checkbox', checked: d.res.indexOf(r.id) >= 0 });
+              c.addEventListener('change', function () { d.res = d.res.filter(function (x) { return x !== r.id; }); if (c.checked) d.res.push(r.id); changed(); });
+              return h('label', { class: 'check' }, c, r.name);
+            }))),
+            check('Любым веществом', d, 'any'), check('Высказаться другому (скан бейджа и фраза с экрана)', d, 'say', render),
+            d.say ? h('div', {}, fld('Кому', d, 'sayTo', { options: [['', 'любому']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })) }), fld('Что высказать (фразы)', d, 'says', { area: true, rows: 4 }), fld('Окно по нажатию на полосу', d, 'sayHint'),
+              check('Не нарастает: одно уведомление и покой', d, 'soft'), num('Принял вещество вместо высказывания: сбои и случайный цвет, минут', d, 'sub')) : null),
+          h('div', { class: 'card' }, h('h3', { text: 'Когда' }),
+            h('div', { class: 'grid2' }, num('С главы', d, 'fromCh'), num('Через минут от её начала', d, 'fromMin')),
+            h('div', { class: 'grid2' }, numsEd('Покой после дозы, минут — по главам', d, 'gap', '«90, 60»: в главе 1 — 90, дальше — 60. Краденое — вдвое, с главы 2 — втрое меньше.'), numsEd('Между уведомлениями, минут', d, 'steps', 'Последнее число повторяется (пик).')),
+            h('div', { class: 'grid2' }, num('Не больше раз за главу (0 — без ограничения)', d, 'max'), num('Не раньше, чем через минут после прочтения файла', d, 'calmRead'))),
+          h('div', { class: 'card' }, h('h3', { text: 'Как проявляется' }),
+            fld('Фразы: слабо', d, 'lines1', { area: true, rows: 4 }), fld('Фразы: сильнее', d, 'lines2', { area: true, rows: 4 }), fld('Фразы: пик', d, 'lines3', { area: true, rows: 4 }),
+            h('div', { class: 'grid2' }, fld('Сбой: сильнее', d, 'glitch2', { options: gl() }), fld('Сбой: пик', d, 'glitch3', { options: gl() })),
+            check('Надоедливая вибрация (встряхнул — минуту тихо)', d, 'vib'), check('На пике камера рябит и наводится через 10 с', d, 'cam'),
+            check('На пике отложил телефон: 2 мин — вибрация, 3 — громкий сигнал и фраза', d, 'still', render), d.still ? fld('Фразы: отложил телефон', d, 'stillLines', { area: true, rows: 3 }) : null,
+            h('div', { class: 'f' }, h('label', { text: 'Шёпот в наушниках (длинная запись, по кругу; сильнее тяга — громче)' }), snd(d, 'whisper')),
+            d.whisper ? fld('Шёпот прекращается навсегда, когда прочитан красный лист', d, 'stopSheet', { options: [['', '— нет —']].concat(g.codes.filter(function (c) { return +c.sheet > 0; }).map(function (c) { return [c.id, c.title || c.code]; })) }) : null,
+            h('div', { class: 'f' }, h('label', { text: 'Голоса вместо сигнала (со второй ступени)' }), d.voices.map(function (v, i) {
+              return mediaSelect({ type: 'audio', get file() { return d.voices[i]; }, set file(x) { if (x) d.voices[i] = x; else d.voices.splice(i, 1); } }, render);
+            }), mediaSelect({ type: 'audio', get file() { return ''; }, set file(x) { if (x) d.voices.push(x); } }, render)),
+            fld('Фразы: затухание', d, 'fadeLines', { area: true, rows: 3 })),
+          h('div', { class: 'card' }, h('h3', { text: 'Последнее уведомление' }), num('В главе (0 — нет); с неё тяга больше не приходит', d, 'lateCh'),
+            d.lateCh ? h('div', {}, h('div', { class: 'grid2' }, num('Не раньше, минут', d, 'lateFrom'), num('Не позже, минут', d, 'lateTo')), fld('Текст', d, 'lateText'), fld('После «подтвердить»', d, 'lateText2')) : null)];
+        } })];
+  }
   /* ---------- П58 (К9; 06, 184, 360, 402, 862): вещества, медшкафчик, ящики ---------- */
   function pRes() {
     var g = P.game;
@@ -1456,6 +1503,7 @@
             h('div', { class: 'grid2' }, fld('Название', r, 'name', { after: drawList }), fld('Сколько у персонажа (личная переменная)', r, 'var', { options: vars(true), after: drawList })),
             fld('Описание («?»)', r, 'desc', { area: true, rows: 2 }), fld('Голосовая команда (без имени)', r, 'voice'),
             fld('Принял — текст', r, 'takeText'), h('div', { class: 'f' }, h('label', { text: 'Принял — действия (его телефон)' }), actionsEditor(r.takeActions, true)),
+            check('Снимает любую тягу', r, 'any'), fld('Сколько минут покоя (0 — как у зависимости)', r, 'calmMin', { type: 'number', after: function () { r.calmMin = Math.max(0, +r.calmMin || 0); } }),
             h('div', { class: 'grid2' }, fld('Не действует, начиная с главы (0 — нет)', r, 'denyCh', { type: 'number', after: function () { r.denyCh = Math.max(0, parseInt(r.denyCh, 10) || 0); } }),
               r.denyCh ? fld('Через сколько минут сказать', r, 'denyMin', { type: 'number', after: function () { r.denyMin = Math.max(0, +r.denyMin || 0); } }) : h('div')),
             r.denyCh ? fld('Что сказать', r, 'denyText', { placeholder: g.texts.doseDeny }) : null)];
@@ -1670,6 +1718,9 @@
             check('Особое (идеологическое): награда — ниже, у самого задания; «Благодарность» — в карточке «Особые задания» выше', t, 'ideo'),
             h('div', { class: 'f' }, h('label', { text: 'После заданий (открывается, когда выполнены все отмеченные)' }), after),
             fld('Выполнено по событию (необязательно)', t, 'doneEvent', { hint: 'Например, событие терминала. Иначе — действие «Задание → выполнено» у кода, правила или мини-игры, или пульт мастера.' })),
+            // П59 (06, 928): осмотр прибором
+            fld('Осмотр: прибор (отсканированы бейджи всех — выполнено)', t, 'examApp', { options: [['', '— нет —']].concat(SG.BASE_TOOLS.map(function (x) { return [x.id, x.name]; }), g.apps.map(function (x) { return [x.id, x.name]; })), after: render }),
+            t.examApp ? h('div', { class: 'f' }, h('label', { text: 'Кого осмотреть (никто не отмечен — всех, и себя)' }), whoEditor(t.examWho, '')) : null,
             // П49 (Т81-8 в; 06, 924): действия при получении — выдать прибор-сканер (например, «Дебаты»: сканом бейджа начать) и т. п.
             h('div', { class: 'card' }, h('h3', { text: 'При получении — действия (телефон исполнителя, один раз)' }),
               h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px;margin-bottom:6px', text: 'Когда задание пришло в «Текущие»: например, «Открыть прибор» — скрытый прибор-сканер, которым начинают задание сканом бейджа напарника (ответ прибора на код бейджа — в «Приборы»).' }),
@@ -2110,7 +2161,7 @@
             fld(x.kind === 'fake' ? 'Текст ложного уведомления' : 'Сообщение при начале (необязательно)', x, 'text', { area: true, rows: 2 }),
             x.kind !== 'fake' ? h('div', { class: 'grid2' },
               fld('Длится, секунд', x, 'seconds', { type: 'number', after: function () { x.seconds = Math.max(0, parseInt(x.seconds, 10) || 0); }, hint: '0 — пока не снимут.' }),
-              fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)']] })) : null),
+              fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)'], ['line', '«Проверка линии» в настройках (или время)']] })) : null),
             h('div', { class: 'card' }, h('h3', { text: 'Случайно в игре' }),
               fld('Примерно раз в … минут', x, 'every', { type: 'number', after: function () { x.every = Math.max(0, parseInt(x.every, 10) || 0); drawList(); }, hint: '0 — только с пульта, кодом или правилом.' }),
               h('div', { class: 'f' }, h('label', { text: 'В главах (ничего не отмечено — во всех)' }), chs),

@@ -931,3 +931,12 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 .vox-row .vox-bar{display:block;height:4px;margin-top:6px;border:1px solid var(--dim)}
 .vox-row .vox-bar[hidden]{display:none}
 .vox-row .vox-bar b{display:block;height:100%;width:0;background:var(--accent)}
+/* П59 (К9): полоса тяги, окно тяги, рябь камеры */
+#depbar{position:relative;height:16px;border-bottom:1px solid var(--dim);overflow:hidden;font-size:11px;line-height:16px;letter-spacing:.12em;text-align:center;text-transform:uppercase}
+#depbar[hidden]{display:none}
+#depbar i{position:absolute;left:0;top:0;bottom:0;background:var(--dim);opacity:.5;transition:width 1s linear}
+#depbar.dep-lv2 i{background:var(--warn);opacity:.35}
+#depbar.dep-lv3 i{background:var(--warn);opacity:.75}
+#depbar span{position:relative}
+#scanlay.dep-cam video{animation:depcam 1.1s steps(6) infinite}
+@keyframes depcam{0%{filter:blur(14px) contrast(1.6)}40%{filter:blur(7px) hue-rotate(40deg)}70%{filter:blur(18px) brightness(1.5)}100%{filter:blur(10px)}}

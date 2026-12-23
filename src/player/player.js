@@ -964,6 +964,7 @@
     var ap = SG.toolOf(game, app);
     // П46 (06, 177): основной предмет нашёл общий код (без прибора) — ответ как прежде у «СКАНЕРА»
     if (ap && SG.baseTool(app) && r.code && !r.code.app) ap = null;
+    if (ap && P.taskExam && r.kind !== 'wrong') P.taskExam(ap, raw);   // П59 (928): осмотр
     if (r.kind === 'master') { master(); return true; }
     if (r.kind === 'settings') { P.settings(); return true; }
     // П25 (06, 146): шпионаж текстом — «код прослушки», проверка линии, прервать
@@ -1597,6 +1598,12 @@
     $('scanlay-hint').textContent = hint || '';
     $('scanlay').className = 'overlay' + (cls ? ' ' + cls : '');
     pushLayer('scanlay', function () { stopCam('lay'); });
+    if (P.depCam && P.depCam()) {   // П59 (357): камера рябит, наводится через 10 с
+      var cb0 = cb, ok = Date.now() + (window.SG_CAM_MS || 10000);
+      $('scanlay').classList.add('dep-cam');
+      setTimeout(function () { $('scanlay').classList.remove('dep-cam'); }, ok - Date.now());
+      cb = function (code) { if (Date.now() >= ok) cb0(code); };
+    }
     if (item) cam(!!item.cam); else startCam($('scanlay-video'), $('scanlay-msg'), cb, 'lay');
   }
   $('scanlay-back').addEventListener('click', function () { closeTop(); });
