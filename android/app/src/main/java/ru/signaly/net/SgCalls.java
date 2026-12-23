@@ -11,6 +11,8 @@ import java.util.Set;
  *  Что зовёт (состояние центра, его видит служба и с погашенным экраном):
  *  - call:<персонаж>:<источник> = {on, at, until, title, text} — запрос назначающему (К6-б; пишут телефоны в сети);
  *  - vote = {on, id, until, to, title} — голосование с таймером, пока этот персонаж не проголосовал (v:<id>:<персонаж>).
+ *  В1 (06, 351, 929): персонаж в авторежиме (auto:) или отдыхает в Рекреации (relax:) — не звонит; отдых кончился раньше срока —
+ *  зазвонит (wakeAt — когда проверить снова).
  *  Открыл приложение — вызовы, что звонили, сняты (acked), повторно не звонят. Логика без Android — проверка CallCheck. */
 public final class SgCalls {
   /** Что показывать и до какого времени звонить. */
@@ -25,6 +27,8 @@ public final class SgCalls {
   final Set<String> acked = new HashSet<>();
   Map<String, Object> vote;
   String acc;
+  boolean auto;
+  long restUntil;
   String voteTitle = "ГОЛОСОВАНИЕ";
 
   public synchronized void account(String a) {
@@ -33,6 +37,8 @@ public final class SgCalls {
     calls.clear();
     voted.clear();
     acked.clear();
+    auto = false;
+    restUntil = 0;
   }
 
   public synchronized void voteTitle(String t) { if (t != null && !t.isEmpty()) voteTitle = t; }
@@ -43,6 +49,12 @@ public final class SgCalls {
     if ("vote".equals(key)) { vote = SgJson.m(value); return true; }
     if (acc == null) return false;
     if (key.startsWith("v:") && key.endsWith(":" + acc)) { voted.add(key.substring(2, key.length() - acc.length() - 1)); return true; }
+    if (key.equals("auto:" + acc)) {
+      Map<String, Object> v = SgJson.m(value);
+      auto = v != null || Boolean.TRUE.equals(value);
+      return true;
+    }
+    if (key.equals("relax:" + acc)) { restUntil = SgJson.l(SgJson.m(value), "until", 0); return true; }
     if (key.startsWith("call:" + acc + ":")) {
       Map<String, Object> v = SgJson.m(value);
       if (v == null) calls.remove(key); else calls.put(key, v);
@@ -56,6 +68,8 @@ public final class SgCalls {
     calls.clear();
     voted.clear();
     vote = null;
+    auto = false;
+    restUntil = 0;
     if (st == null) return;
     for (Map.Entry<String, Object> e : st.entrySet()) state(e.getKey(), e.getValue());
   }
@@ -67,7 +81,10 @@ public final class SgCalls {
   }
 
   /** Что звонит сейчас (null — ничего). now — время центра. */
-  public synchronized Ring ringing(long now) { return pick(now); }
+  public synchronized Ring ringing(long now) { return auto || now < restUntil ? null : pick(now); }
+
+  /** Молчит из-за отдыха, а вызов ещё в силе — когда проверить снова (0 — незачем). */
+  public synchronized long wakeAt(long now) { return !auto && now < restUntil && pick(now) != null ? restUntil : 0; }
 
   Ring pick(long now) {
     for (Map.Entry<String, Map<String, Object>> e : calls.entrySet()) {
@@ -90,5 +107,5 @@ public final class SgCalls {
   }
 
   /** Для проверок: снять всё. */
-  public synchronized void clear() { calls.clear(); voted.clear(); acked.clear(); vote = null; }
+  public synchronized void clear() { calls.clear(); voted.clear(); acked.clear(); vote = null; auto = false; restUntil = 0; }
 }

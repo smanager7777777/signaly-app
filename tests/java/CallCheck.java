@@ -42,6 +42,20 @@ public class CallCheck {
     ok(c.ringing(t + 61000) == null, "голосование: время вышло — не звонит");
     c.state("vote", SgJson.map("on", false, "id", "v1-3"));
     ok(c.ringing(t + 8000) == null, "голосование закрыто — не звонит");
+    // В1 (06, 351, 929): авторежим и Рекреация — не звонит; отдых кончился раньше срока — звонит
+    c.state("call:aC:task:t3", SgJson.map("on", true, "at", t, "until", t + 180000, "text", "Третье"));
+    c.state("auto:aC", true);
+    ok(c.ringing(t + 9000) == null && c.wakeAt(t + 9000) == 0, "авторежим — не звонит");
+    c.state("auto:aC", false);
+    ok(c.ringing(t + 9000) != null, "авторежим снят — звонит");
+    c.state("auto:aC", SgJson.map("on", true, "at", t));
+    ok(c.ringing(t + 9000) == null, "авторежим включился сам — не звонит");
+    c.state("auto:aC", null);
+    c.state("relax:aC", SgJson.map("until", t + 60000, "ch", 1));
+    ok(c.ringing(t + 9000) == null && c.wakeAt(t + 9000) == t + 60000, "Рекреация — не звонит, проверить в конце отдыха");
+    ok(c.ringing(t + 60000) != null && c.wakeAt(t + 60000) == 0, "отдых кончился раньше срока — звонит");
+    c.state("relax:aB", SgJson.map("until", t + 200000));
+    ok(c.ringing(t + 60000) != null, "отдыхает другой — звонит");
     // welcome — всё состояние сразу
     Map<String, Object> st = SgJson.map("call:aC:task:t9", SgJson.map("on", true, "at", t, "until", t + 9000, "text", "Девять"),
       "vote", SgJson.map("on", true, "id", "v2", "until", t + 9000));

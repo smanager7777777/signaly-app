@@ -575,7 +575,12 @@ public class SgNetService extends Service {
       main.removeCallbacks(callTick);
       SgCalls.Ring r = calls.ringing(centerNow());
       if (r != null && foreground) { calls.opened(centerNow()); r = calls.ringing(centerNow()); }
-      if (r == null) { if (callKey != null) callOff(); return; }
+      if (r == null) {
+        if (callKey != null) callOff();
+        long wake = calls.wakeAt(centerNow());   // В1 (929): отдых кончится — проверить снова
+        if (wake > 0) main.postDelayed(callTick, Math.max(500, Math.min(60000, wake - centerNow() + 100)));
+        return;
+      }
       if (!r.key.equals(callKey)) callOn(r);
       long left = r.until > 0 ? r.until - centerNow() : 5000;
       main.postDelayed(callTick, Math.max(500, Math.min(5000, left + 50)));

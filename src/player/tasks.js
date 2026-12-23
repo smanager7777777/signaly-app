@@ -332,8 +332,8 @@
         var at = Net.now();
         Net.set('taskreq:' + t.id, { at: at });
         // П49 (923): вызов назначающего — до решения системы
-        // В1 (06, 351, 929): не звонить тому, кто в авторежиме или отдыхает в Рекреации
-        if (!SG.taskAuto(s, P.game.taskBoss) && !(P.resting && P.resting(P.game.taskBoss))) Net.set(callKey(t), { on: true, at: at, until: at + cfg().wait * 60000, title: txt('taskAsk'), text: t.title || '' });
+        // В1 (06, 351): кто в авторежиме, тому не звонить; отдыхает в Рекреации (929) — молчит служба Android (SgCalls), пока не отдохнул
+        if (!SG.taskAuto(s, P.game.taskBoss)) Net.set(callKey(t), { on: true, at: at, until: at + cfg().wait * 60000, title: txt('taskAsk'), text: t.title || '' });
       }
       else if (r && online && reqLeft(t, s) <= 0) assign(t, SG.taskChoice(P.game, t, s, ch, false, Net.now()).slice(0, t.picks), 'auto');
     });
