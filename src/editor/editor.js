@@ -489,7 +489,8 @@
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
       restPick: 'Рекреация: выберите музыку', restStart: 'Рекреация: началась ({n} — минут)', restEarly: 'Рекреация: рано', restEnough: 'Рекреация: больше нельзя', restLine: 'Рекреация: строка вверху', restBusy: 'Рекреация: исполнитель отдыхает', psyName: 'Тесты: предмет', psyWait: 'Тесты: ожидание', psyHints: 'Тесты: подсказки', psyAsked: 'Тесты: спросил', psyStop: 'Тесты: не говори',
-      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', tabSilent: '«Допрос»: не вышло',
+      tabName: 'Планшет: предмет', tabBroken: 'Планшет: сломан', tabNeed: 'Планшет: кто починит (дальше — список)', tabNobody: 'Планшет: чинить некому', tabRest: 'Планшет: после ремонта (дальше — процент)', tabCode: 'Планшет: кнопка с кодом', tabCodeHint: 'Планшет: под кодом', tabOwn: 'Планшет: свой', tabTool: 'Инструмент ремонта: предмет', tabToolHint: 'Инструмент ремонта: подсказка под камерой', tabHot: 'Инструмент ремонта: перегрев', tabFixed: 'Планшет: починен (тому, кто чинил)', tabAlready: 'Планшет: уже починен', tabLimit: 'Планшет: больше чинить нельзя', tabOn: 'Планшет: починен (владельцу)', tabOpen: 'Планшет: файл восстановлен', tabSay: '«Допрос»: указание тому, кто чинит', tabHear: '«Допрос»: владельцу', tabHeard: '«Допрос»: кнопка владельца (со второй попытки)', cascNo: 'Каскад: чинит другой', cascWhole: 'Каскад: система цела', cascLook: 'Каскад: осмотр сломанной системы', cascEnd: 'Каскад: кончился во время ремонта',
+      tabSilent: '«Допрос»: не вышло',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись',
@@ -1534,6 +1535,25 @@
           t.sounds.map(function (x, j) { return mediaSelect({ type: 'audio', get file() { return t.sounds[j]; }, set file(v) { if (v) t.sounds[j] = v; else t.sounds.splice(j, 1); } }, render); }),
           mediaSelect({ type: 'audio', get file() { return ''; }, set file(v) { if (v) t.sounds.push(v); } }, render))) : null);
   }
+  /* П69: каскад поломок */
+  function cascadeEd(g) {
+    var c = g.cascade = SG.normCascade(g.cascade), rings = (g.games || []).filter(function (x) { return x.kind === 'circle'; });
+    function num(label, k, hint) { return fld(label, c, k, { type: 'number', hint: hint, after: function () { SG.normCascade(c); } }); }
+    return h('div', { class: 'card cascade-card' }, h('h3', { text: 'Каскад поломок' }), h('div', { class: 'hint', text: 'Ведёт каскад терминал (блок «Каскад поломок»). Пока он идёт, скан QR системы открывает мини-игру «круг»: починил — терминалу уходит событие ремонта, промах на нулевом этапе — внеочередная поломка. Вне каскада тот же QR значит то, что задано в «Кодах».' }),
+      h('div', { class: 'f' }, h('label', { text: 'Кто чинит (с его телефона — крики; никто не отмечен — любой)' }), whoEditor(c.who, '', null, 'Никто не отмечен — любой.')),
+      c.rows.map(function (r, i) {
+        return h('div', { class: 'grid3 casc-ed' }, fld('Система ' + (i + 1), r, 'name'), fld('QR', r, 'code'), h('div', {}, fld('Событие ремонта', r, 'event', { placeholder: 'пусто — название системы' }),
+          h('button', { class: 'small danger', text: 'Убрать', on: { click: function () { c.rows.splice(i, 1); changed(); render(); } } })));
+      }), h('button', { class: 'small', text: '+ Система', on: { click: function () { c.rows.push({ name: '', code: randomCode(6), event: '' }); SG.normCascade(c); changed(); render(); } } }),
+      h('div', { class: 'hint', text: 'Название, QR и событие — те же, что в строках блока на терминале.' }),
+      h('div', { class: 'grid2' }, fld('Событие «внеочередная поломка»', c, 'miss', { hint: 'То же, что в блоке на терминале.' }), fld('Мини-игра «круг»', c, 'game', { options: [['', 'обычная: 3 этапа, зона 90°, оборот 2 с']].concat(rings.map(function (x) { return [x.id, x.name]; })), hint: 'Свои числа — «Мини-игры» → вид «круг». В каскаде нет предела ошибок, времени и облегчений.' })),
+      h('div', { class: 'f' }, h('label', { text: 'Крики при ремонте — случайно, без повторов (нет записей — встроенный сигнал)' }),
+        c.screams.map(function (x, j) { return mediaSelect({ type: 'audio', get file() { return c.screams[j]; }, set file(v) { if (v) c.screams[j] = v; else c.screams.splice(j, 1); } }, render); }),
+        mediaSelect({ type: 'audio', get file() { return ''; }, set file(v) { if (v) c.screams.push(v); } }, render)),
+      h('div', { class: 'grid2' }, num('Самый тихий крик, %', 'minVol'), num('До скольких целых систем — самый тихий', 'from', 'Дальше — громче с каждым ремонтом.')),
+      h('div', { class: 'f' }, h('label', { text: 'Последний крик — починены все (полная громкость)' }), mediaSelect({ type: 'audio', get file() { return c.last; }, set file(v) { c.last = v || ''; } }, render)),
+      h('div', { class: 'grid2' }, num('Тишина перед последним, секунд', 'delay'), num('Оборвать последний через, секунд (0 — запись целиком)', 'cut')));
+  }
   /* П67 (К13): речь с телефонов */
   function speechEd(g) {
     return h('div', { class: 'card speech-card' }, h('h3', { text: 'Речь с телефонов' }), h('div', { class: 'hint', text: 'Записи звучат по очереди, каждая — с другого телефона, громко. Запускает действие «Речь с телефонов».' }), g.speeches.map(function (x, i) {
@@ -1610,7 +1630,7 @@
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
             med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g)];
+      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
@@ -2031,7 +2051,7 @@
     var g = P.game;
     if (!Array.isArray(g.games)) g.games = [];
     return [h('h1', { text: 'Мини-игры' }),
-      h('p', { class: 'lead', text: 'Виды: «два выбора голосом», ползунок, код под таймером, провода (схема — у напарника), камера на QR (загрузка) и камеры на QR вдвоём и больше; у любой игры можно включить «держать камеру на QR». Уровень (у действия «Мини-игра») делает игру труднее: быстрее ползунок, длиннее код, больше проводов. «Два выбора голосом»: на экране телефона два варианта (и вопрос, если нужен) — игрок говорит верный. Только голос; кнопки — если задать «через N с». Ошибка — её действия и новая пара; провал — много ошибок или вышло время; успех — все этапы. Запуск — действием «Мини-игра» (у кода, правила) или с пульта мастера («ИГРА» → «МИНИ-ИГРЫ»). Выйти из игры до конца — провал.' }),
+      h('p', { class: 'lead', text: 'Виды: «два выбора голосом», ползунок, код под таймером, провода (схема — у напарника), круг (остановить стрелку в зоне), камера на QR (загрузка) и камеры на QR вдвоём и больше; у любой игры можно включить «держать камеру на QR». Уровень (у действия «Мини-игра») делает игру труднее: быстрее ползунок, длиннее код, больше проводов. «Два выбора голосом»: на экране телефона два варианта (и вопрос, если нужен) — игрок говорит верный. Только голос; кнопки — если задать «через N с». Ошибка — её действия и новая пара; провал — много ошибок или вышло время; успех — все этапы. Запуск — действием «Мини-игра» (у кода, правила) или с пульта мастера («ИГРА» → «МИНИ-ИГРЫ»). Выйти из игры до конца — провал.' }),
       twoCol({ key: 'games', items: g.games, label: function (x) { return x.name; }, small: function (x) { return x.stages + ' эт. · пар ' + x.pairs.length + (x.forks.length ? ' · развилок ' + x.forks.length : ''); },
         add: function () { var x = SG.normGame({ name: 'Два выбора', title: 'ВЫБЕРИТЕ ВЕРНОЕ', pairs: [{ q: '', ok: '', no: '' }] }); g.games.push(x); return x; },
         form: function (x, drawList) {
@@ -2072,6 +2092,10 @@
             x.kind === 'wires' ? h('div', { class: 'card' }, h('h3', { text: 'Провода' }), h('div', { class: 'hint', text: 'Провода случайных цветов; на телефоне напарника — схема: какие перерезать и в каком порядке. Неверный — ошибка. Без напарника схема видна на том же экране.' }),
               h('div', { class: 'grid2' }, nm('Проводов', 'wires'), nm('Перерезать', 'cuts')),
               h('div', { class: 'f' }, h('label', { text: 'Напарник (кому приходит схема)' }), whoEditor(x.partners, ''))) : null,
+            x.kind === 'circle' ? h('div', { class: 'card' }, h('h3', { text: 'Круг' }), h('div', { class: 'hint', text: 'По кругу бежит стрелка, её останавливают в подсвеченной зоне. Попал — стрелка разворачивается, зона меньше и в новом месте. Мимо — на этап назад; мимо на нулевом этапе — ошибка, зона больше. «Этапов» — после нулевого, но не больше 3 / 4 / 5 в главах 1 / 2 / 3. «Ошибок до провала»: 0 — без предела. Уровень (у действия) — стрелка быстрее, зона меньше.' }),
+              h('div', { class: 'grid2' }, nm('Зона, градусов (10–300)', 'zone'), fld('Оборот стрелки, секунд', x, 'turnSec', { type: 'number', after: function () { x.turnSec = Math.max(0.5, Math.min(20, +x.turnSec || 2)); } })),
+              h('div', { class: 'grid2' }, nm('После попадания зона меньше на, %', 'zoneCut'), nm('После промаха на нулевом этапе больше на, %', 'zoneUp')),
+              check('Легче после полных провалов подряд: стрелка медленнее, потом зона в полкруга, потом весь круг', x, 'ease')) : null,
             qrCard(x),
             h('div', { class: 'card' }, h('h3', { text: 'Время' + (x.kind === 'voice2' ? ' и кнопки' : '') + ' (0 — нет)' }),
               h('div', { class: 'grid3' }, nm('На этап, с', 'stageSec', 'Например, 4 этапа по 20 с.'), nm('На всю игру, с', 'totalSec', 'Например, 90 с.'),
@@ -2079,7 +2103,7 @@
             h('div', { class: 'card' }, h('h3', { text: 'Итог' }),
               h('div', { class: 'grid2' }, fld('Текст при успехе', x, 'okText', { placeholder: 'УСПЕХ' }), fld('Текст при провале', x, 'failText', { placeholder: 'ПРОВАЛ' })),
               h('div', { class: 'f' }, h('label', { text: 'Действия при успехе' }), actionsEditor(x.okActions, true, x.kind === 'qr2')),
-              h('div', { class: 'f' }, h('label', { text: 'Действия при ошибке (каждой)' }), actionsEditor(x.errActions, true)),
+              h('div', { class: 'f' }, h('label', { text: x.kind === 'circle' ? 'Действия при промахе на нулевом этапе' : 'Действия при ошибке (каждой)' }), actionsEditor(x.errActions, true)),
               h('div', { class: 'f' }, h('label', { text: 'Действия при провале' }), actionsEditor(x.failActions, true, x.kind === 'qr2'))),
             forksCard(x, drawList),
             h('div', { class: 'card' }, h('h3', { text: 'Наблюдение' }),

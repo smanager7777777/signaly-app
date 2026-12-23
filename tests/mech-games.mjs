@@ -145,4 +145,48 @@ ok(await waitFor(async () => /СОЕДИНЕНИЕ ПРЕРВАНО/.test(await 
 await pT.evaluate(() => { const g = window.sgPlayer.game(); g.spy.slider = false; window.sgPlayer.P.mine().spyCool = 0; });
 
 
+console.log('Круг (П69; Т45-3 б — П-115; Т54-11, 12)');
+await closeDlg(pB);
+const cr = await pB.evaluate(() => {
+  const S = window.SG, x = S.normGame({ kind: 'circle' }), z = (o, y) => { const r = S.circleRing(y || x, o); return Math.round(r.zone) + '/' + r.turn; };
+  return { def: [x.stages, x.zone, x.zoneCut, x.zoneUp, x.turnSec, x.maxErr, x.ease].join(), st: [1, 2, 3].map((c) => S.circleStages(S.normGame({ kind: 'circle', stages: 9 }), c)).join(), low: S.circleStages(x, 3),
+    hit: [0, 1, 2, 3].map((s) => z({ stage: s })).join(' '), grow: z({ grow: 1 }) + ' ' + z({ grow: 9 }), ease: [1, 2, 3, 7].map((f) => z({ stage: 2, fails: f })).join(' '), noease: z({ stage: 2, fails: 3 }, S.normGame({ kind: 'circle', ease: false })), lvl: z({ level: 2 }),
+    zero: S.normGame({ kind: 'circle', maxErr: 0 }).maxErr + ',' + S.normGame({ kind: 'code', maxErr: 0 }).maxErr };
+});
+ok(cr.def === '3,90,30,30,2,3,true' && cr.st === '3,4,5' && cr.low === 3 && cr.zero === '0,3', 'числа по умолчанию; этапов не больше 3 / 4 / 5 по главам; ошибок 0 — только у круга: ' + JSON.stringify([cr.def, cr.st, cr.zero]));
+ok(cr.hit === '90/2 63/2 44/2 31/2' && cr.grow === '117/2 300/2' && cr.lvl === '72/1.6', 'зона: попал — −30 %, мимо на нулевом — +30 %, уровень — уже и быстрее: ' + [cr.hit, cr.grow, cr.lvl].join(' | '));
+ok(cr.ease === '44/3 180/3 360/3 360/3' && cr.noease === '44/2', 'после провалов подряд: медленнее → полкруга → весь круг: ' + cr.ease);
+await pB.evaluate(() => { const P = window.sgPlayer.P, S = window.SG; P.game.games.push(S.normGame({ id: 'mgR', kind: 'circle', name: 'Круг', title: 'ЗАПУСТИТЬ НАСОС', stages: 1, stageSec: 0, maxErr: 2, okText: 'Насос пошёл', failText: 'Насос встал',
+  errActions: [{ type: 'topline', text: 'ПРОМАХ' }], okActions: [{ type: 'notify', title: 'НАСОС', text: 'работает' }] })); P.startGame('mgR', 1); });
+const rs = () => pB.evaluate(() => window.sgPlayer.P.mgStat());
+/* нажать, когда стрелка в зоне (want) или вне её — в самой странице, без задержки на проверку */
+const tap = (want) => pB.evaluate((want) => new Promise((done) => { const t0 = Date.now(), t = setInterval(() => {
+  const P = window.sgPlayer.P, s = P.mgStat(), g = s && s.ring; if (!g || s.done || Date.now() - t0 > 15000) { clearInterval(t); done(false); return; }
+  const d = Math.abs((g.a - g.c + 540) % 360 - 180), edge = Math.abs(d - g.zone / 2) > 9;
+  if (Date.now() - t0 > 300 && g.hit === want && (edge || g.zone >= 360)) { clearInterval(t); document.querySelector('#ring-stop').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); done(true); } }, 5); }), want);
+let r0 = await rs();
+ok(r0.kind === 'circle' && r0.total === 2 && (await pB.locator('#mg-stage').textContent()) === 'ЭТАП 0 / 1' && r0.ring.zone === 90 && !r0.ring.hit, 'круг на экране: нулевой этап, стрелка не в зоне');
+await sleep(150);
+await pB.screenshot({ path: `${shots}/mech-44-ring.png` });
+await tap(true);
+let r1 = await rs();
+ok(r1.stage === 1 && r1.ring.dir === -r0.ring.dir && Math.round(r1.ring.zone) === 63 && r1.err === 0 && !r1.ring.hit, 'попал — этап 1, стрелка развернулась, зона меньше и впереди неё');
+await tap(false);
+r1 = await rs();
+ok(r1.stage === 0 && r1.err === 0 && r1.ring.zone === 90 && /НА ЭТАП НАЗАД/.test(await pB.locator('#mg-hint').textContent()), 'мимо — на этап назад, это не ошибка');
+await tap(false);
+r1 = await rs();
+ok(r1.stage === 0 && r1.err === 1 && Math.round(r1.ring.zone) === 117 && await waitFor(async () => /ПРОМАХ/.test(await pB.evaluate(() => document.querySelector('#dayline').textContent))), 'мимо на нулевом — ошибка, зона больше, действия ошибки');
+await tap(true); await tap(true);
+ok(await waitFor(async () => /Насос пошёл/.test(await pB.locator('#mg-end-x').textContent())), 'нулевой и первый этапы подряд — успех');
+await pB.locator('#mg-ok').click();
+ok(await waitFor(async () => (await title(pB)) === 'НАСОС'), 'действия успеха');
+await closeDlg(pB);
+for (let i = 0; i < 3; i++) { await pB.evaluate(() => window.sgPlayer.P.startGame('mgR', 1)); await sleep(100);
+  if (i === 2) { r1 = await rs(); ok(r1.ring.zone === 180 && r1.ring.turn === 3, 'после двух полных провалов — зона в полкруга, стрелка медленнее'); await pB.evaluate(() => window.sgPlayer.P.closeTop()); break; }
+  await tap(false); await tap(false);
+  await waitFor(async () => (await pB.locator('#mg-end-t').textContent()) === 'ПРОВАЛ'); await pB.locator('#mg-ok').click(); await sleep(300); await closeDlg(pB); }
+ok(await pB.evaluate(() => window.sgPlayer.P.mine().games.mgR.fails) === 2, 'вышел сам — не полный провал');
+await closeDlg(pB);
+
 await M.finish('мини-игры');

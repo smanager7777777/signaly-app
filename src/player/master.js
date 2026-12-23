@@ -847,6 +847,7 @@
     if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
     if (P.logCard) box.appendChild(P.logCard({ h: h, card: card, btn: btn, need: need, done: done, stamp: stamp, save: function (n, t) { saveState(t, n); } }));   // П67 (888)
     if ((g.trips || []).length && P.tripCard) box.appendChild(P.tripCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П65
+    if (P.cascadeCard && ((g.cascade && g.cascade.rows.length) || (Net.state || {}).cascade)) box.appendChild(P.cascadeCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П69
     if (P.tabletCard && g.blocks.some(function (b) { return b.tablet; })) box.appendChild(P.tabletCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П68
     if (g.theft && g.theft.on && P.theftCard) box.appendChild(P.theftCard({ h: h, card: card, btn: btn, need: need, done: done }));
     if (g.duel && g.duel.on && P.duelCard) box.appendChild(P.duelCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П64 (К12)

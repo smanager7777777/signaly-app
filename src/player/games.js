@@ -33,10 +33,11 @@
   function rec(id) { var m = P.mine(); m.games = m.games || {}; return m.games[id] || (m.games[id] = { n: 0, last: 0, won: false }); }
   function mm(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
 
-  /* Запуск (действие «Мини-игра», пульт, проверки). */
-  P.startGame = function (id, level) {
+  /* Запуск (действие «Мини-игра», пульт, проверки). own — П69: готовая игра не из списка (ремонт каскада, cascade.js): действия
+     итога — сразу, а не после закрытия окна; итог сам закрывается быстро. */
+  P.startGame = function (id, level, own) {
     var G = P.game;
-    var x = G && SG.byId(G.games || [], id);
+    var x = own || (G && SG.byId(G.games || [], id));
     if (!x || !P.acc()) return false;
     if (run && !run.done) return false;   // уже идёт
     var can = SG.gameCan(x, rec(x.id), now());
@@ -59,8 +60,9 @@
     var r = rec(x.id);
     r.n++; r.last = now(); P.save();
     // П25 (06, 151): провал — «с нуля» или с этапа (по настройке игры)
-    var from = x.failFrom === 'stage' && !r.won && r.stage ? Math.min(r.stage, x.stages - 1) : 0;
-    run = { x: x, kind: x.kind, level: Math.max(1, +level || 1), pairs: pairs, used: [], seq: 0, stage: from, err: 0, startAt: now(), stageAt: 0, opts: null, done: false,
+    var total = x.kind === 'circle' ? SG.circleStages(x, P.state.chapter) + 1 : x.stages;   // П69: у круга — ещё нулевой этап
+    var from = x.failFrom === 'stage' && !r.won && r.stage ? Math.min(r.stage, total - 1) : 0;
+    run = { x: x, kind: x.kind, total: total, own: !!own, level: Math.max(1, +level || 1), pairs: pairs, used: [], seq: 0, stage: from, err: 0, startAt: now(), stageAt: 0, opts: null, done: false,
       fdone: {}, br: {}, fseq: 0, wb: 0, wk: '' };   // П30: развилки (пройденные в этой игре, выбранные исходы), наблюдение
     run.qs = SG.gameQr(x) ? qrNew() : null;   // П29: камера на QR
     if (parts) run.co = { sid: SG.uid('co'), host: me(), parts: parts, rep: {}, combo: null, seq: 0, beat: 0, flash: '', fb: {} };
@@ -105,15 +107,17 @@
   function paint() {
     if (!run) return;
     var x = run.x;
-    $('mg-stage').textContent = 'ЭТАП ' + Math.min(run.stage + 1, x.stages) + ' / ' + x.stages;
+    var tt = run.total || x.stages;
+    $('mg-stage').textContent = run.kind === 'circle' ? 'ЭТАП ' + Math.min(run.stage, tt - 1) + ' / ' + (tt - 1) : 'ЭТАП ' + Math.min(run.stage + 1, tt) + ' / ' + tt;
     $('mg-title').textContent = x.title || x.name;
     $('mg-q').textContent = run.q || '';
     $('mg-q').hidden = !run.q;
     lay.querySelectorAll('.mg-opt').forEach(function (b, i) { b.textContent = run.opts ? run.opts[i].text : ''; });
-    $('mg-err').textContent = 'Ошибок: ' + run.err + ' из ' + x.maxErr;
+    errText();
     if (run.kind !== 'voice2') $('mg-q').hidden = true;
     tick();
   }
+  function errText() { $('mg-err').textContent = 'Ошибок: ' + run.err + (run.x.maxErr ? ' из ' + run.x.maxErr : ''); }   // П69: у круга 0 — без предела
   function tick() {
     if (!run || run.done) return;
     var x = run.x, t = now();
@@ -157,7 +161,7 @@
     }
   }
   function stageGo() {
-    if (run.stage >= run.x.stages) { finish('ok'); return; }
+    if (run.stage >= (run.total || run.x.stages)) { finish('ok'); return; }
     flash('ВЕРНО');
     next();
   }
@@ -168,7 +172,7 @@
       P.sound('err');
       if (navigator.vibrate) navigator.vibrate(200);
       if (x.errActions.length) P.doActions(x.errActions.filter(function (a) { return a.type !== 'notify' && a.type !== 'open'; }));   // окна ошибки — не поверх игры
-      if (run.err >= x.maxErr) { finish('fail', 'СЛИШКОМ МНОГО ОШИБОК'); return; }
+      if (x.maxErr && run.err >= x.maxErr) { finish('fail', 'СЛИШКОМ МНОГО ОШИБОК'); return; }
       flash('ОШИБКА');
       if (same) { paint(); return; }   // ползунок: этап продолжается
       next();   // этап повторяется с новой парой
@@ -189,6 +193,7 @@
     run.opts = null;
     var r = rec(x.id);
     if (res === 'ok') { r.won = true; r.stage = 0; } else r.stage = run.stage;
+    if (!quiet) r.fails = res === 'ok' ? 0 : (r.fails || 0) + 1;   // П69: круг легче после полных провалов подряд; вышел сам — не провал
     if (run.kind !== 'voice2' && KINDS[run.kind].stop) KINDS[run.kind].stop(run);
     if (run.qs) qrStop();
     if (run.fork) forkHide();
@@ -198,11 +203,12 @@
     if (x.forks.length && Net.url) Net.msg(['role:master', 'role:terminal'], 'game', { game: x.id, name: x.name, res: res, acc: me(), branches: oc.names });
     P.save();
     P.voiceSync();
-    run.after = oc.acts;
-    $('mg-err').textContent = 'Ошибок: ' + run.err + ' из ' + x.maxErr;
+    run.after = run.own ? [] : oc.acts;
+    if (run.own) P.doActions(oc.acts);   // П69
+    errText();
     P.hook('game', x.id, res);
     if (quiet) return;
-    endT = setTimeout(function () { if (P.stack.length && P.stack[P.stack.length - 1].id === 'mg') P.closeTop(); }, 8000);   // итог сам закроется
+    endT = setTimeout(function () { if (P.stack.length && P.stack[P.stack.length - 1].id === 'mg') P.closeTop(); }, run.own ? 1400 : 8000);   // итог сам закроется
     P.sound(res === 'ok' ? 'win' : 'lose');
     lay.classList.add(res === 'ok' ? 'won' : 'lost');
     $('mg-end-t').textContent = res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ';
@@ -212,6 +218,50 @@
 
   /* ---------- П25 (06, 151): другие виды игр ---------- */
   function rnd(n) { return Math.floor(Math.random() * n); }
+  function ringMove(g) { var t = performance.now(); if (!qrBlocked()) g.a = (g.a + g.dir * 360 * (t - g.t) / (g.turn * 1000) % 360 + 360) % 360; g.t = t; }
+  function ringIn(g) { var d = Math.abs((g.a - g.c + 540) % 360 - 180); return g.zone >= 360 || d <= g.zone / 2 + 4; }   // +4° — запаздывание экрана
+  /* новая зона: в случайном месте впереди стрелки, но не вплотную к ней */
+  function ringPlace(r) {
+    var g = r.ring, q = SG.circleRing(r.x, { stage: r.stage, grow: r.grow, level: r.level, fails: rec(r.x.id).fails || 0 });
+    if (g.turn) ringMove(g);
+    g.turn = q.turn; g.zone = q.zone;
+    g.c = (g.a + g.dir * (30 + Math.random() * Math.max(0, 300 - g.zone) + g.zone / 2) + 720) % 360;
+    var z = $('ring-z'), all = $('ring-all'), full = g.zone >= 360;
+    function pt(a) { a = a * Math.PI / 180; return (100 + 80 * Math.sin(a)).toFixed(2) + ' ' + (100 - 80 * Math.cos(a)).toFixed(2); }
+    all.style.display = full ? '' : 'none'; z.style.display = full ? 'none' : '';
+    z.setAttribute('d', 'M' + pt(g.c - g.zone / 2) + ' A80 80 0 ' + (g.zone > 180 ? 1 : 0) + ' 1 ' + pt(g.c + g.zone / 2));
+  }
+  function ringLoop(r, el) {
+    (function step() {
+      if (run !== r || r.done || !el.isConnected) return;
+      ringMove(r.ring);
+      el.querySelector('#ring-a').setAttribute('transform', 'rotate(' + r.ring.a.toFixed(1) + ' 100 100)');
+      requestAnimationFrame(step);
+    })();
+  }
+  function ringTap(r) {
+    var g = r.ring, t = performance.now();
+    if (run !== r || r.done || r.fork || qrBlocked() || t - g.tap < 250) return;   // второе касание подряд — случайное
+    g.tap = t;
+    ringMove(g);
+    if (ringIn(g)) { g.dir = -g.dir; stageOk(); return; }
+    if (r.stage > 0) {
+      r.stage--;
+      P.sound('err');
+      if (navigator.vibrate) navigator.vibrate(120);
+      flash('ОШИБКА');
+      $('mg-hint').textContent = 'МИМО — НА ЭТАП НАЗАД';
+      paint();
+    } else {
+      r.grow++;
+      stageErr(true);
+      if (r.done) return;
+      $('mg-hint').textContent = 'МИМО — ЗОНА БОЛЬШЕ';
+    }
+    ringPlace(r);
+  }
+  /* П69: каскад кончился, пока идёт ремонт */
+  P.mgAbort = function (why) { if (run && !run.done && run.own) finish('fail', why); };
   /* Ползунок: падает сам, игрок ведёт пальцем вверх (или тянет); в коридоре — копится время этапа; до нуля — ошибка.
      o: {speed — единиц шкалы в секунду, band — ширина коридора, silent — % «тихих падений» в секунду, onZero(), onBand(вкл),
      holdMin / holdMax — П28 (06, 162): игрок поднял ползунок и отпустил — он стоит случайные holdMin–holdMax с, потом снова падает
@@ -341,6 +391,21 @@
         $('mg-hint').textContent = to.length ? 'СХЕМА — У НАПАРНИКА' : 'РЕЖЬТЕ ПО СХЕМЕ';
       },
       stop: function (r) { if (r.sid && r.x.partners.length && Net.up) Net.send({ t: 'live', to: r.x.partners.map(function (a) { return 'acc:' + a; }), body: { k: 'mg-scheme', sid: r.sid, end: true } }); }
+    },
+    /* П69 (Т45-3 б — П-115): круг — числа и правила у SG.circleRing, SG.circleStages. Угол — от верха по часовой, градусы. */
+    circle: {
+      stage: function (r, box) {
+        if (!r.ring) {
+          r.grow = 0;
+          r.ring = { a: rnd(360), dir: rnd(2) ? 1 : -1, t: performance.now(), tap: 0 };
+          box.innerHTML = '<div class="ring"><svg viewBox="0 0 200 200"><circle class="ring-c" cx="100" cy="100" r="80"/><path class="ring-z" id="ring-z"/><circle class="ring-z" id="ring-all" cx="100" cy="100" r="80"/>' +
+            '<g id="ring-a"><line x1="100" y1="100" x2="100" y2="22"/><path d="M100 8 L92 26 L108 26 Z"/></g></svg><button class="btn" id="ring-stop">СТОП</button></div>';
+          box.querySelector('.ring').addEventListener('pointerdown', function (e) { e.preventDefault(); ringTap(r); });
+          ringPlace(r);
+          ringLoop(r, box.firstChild);
+        } else ringPlace(r);
+        $('mg-hint').textContent = 'ОСТАНОВИТЕ СТРЕЛКУ В ЗОНЕ';
+      }
     },
     /* П29 (06, 164, 167): загрузка идёт, пока камера видит QR (уровень — дольше) */
     qr: {
@@ -671,7 +736,7 @@
   /* после пройденного этапа (run.stage — сколько пройдено). true — открыто окно развилки (игра ждёт). */
   function forkStep() {
     var x = run.x;
-    var fs = x.forks.filter(function (f) { return !run.fdone[f.id] && Math.min(f.after, x.stages) === run.stage; });
+    var fs = x.forks.filter(function (f) { return !run.fdone[f.id] && Math.min(f.after, run.total || x.stages) === run.stage; });
     for (var i = 0; i < fs.length; i++) {
       var f = fs[i], by = run.co && f.by === 'each' ? 'each' : 'lead', old = forkOld(f), list = forkList(f);
       run.fdone[f.id] = true;
@@ -851,7 +916,7 @@
   function watchPh() { return run.fork ? 'fork' : run.qs && run.qs.aim ? 'aim' : run.qs && run.qs.lost ? 'lost' : 'play'; }
   function watchSend(extra) {
     if (!run || run.guest || !run.x.watch || !Net.up) return;
-    var x = run.x, b = Object.assign({ k: 'mg-w', sid: run.sid, gid: x.id, title: x.title || x.name, stage: Math.min(run.stage + 1, x.stages), of: x.stages, err: run.err,
+    var x = run.x, b = Object.assign({ k: 'mg-w', sid: run.sid, gid: x.id, title: x.title || x.name, stage: Math.min(run.stage + 1, run.total || x.stages), of: run.total || x.stages, err: run.err,
       ph: watchPh(), wait: run.fork ? run.fork.f.watchText : '' }, extra || {});
     Net.send({ t: 'live', to: ['all'], body: b });
     run.wb = now();
@@ -859,7 +924,7 @@
   }
   function watchBeat(t) {
     if (!run.x.watch) return;
-    var k = watchPh() + Math.min(run.stage + 1, run.x.stages) + ':' + run.err;
+    var k = watchPh() + Math.min(run.stage + 1, run.total || run.x.stages) + ':' + run.err;
     if (k !== run.wk || t - run.wb > 1500) watchSend();
   }
   var watched = {};   // id игры → {b, acc, at}
@@ -913,6 +978,7 @@
     return { id: run.x.id, kind: run.kind, guest: !!run.guest, stage: run.stage, err: run.err, done: !!run.done, aim: !!q.aim, lost: !!q.lost, lostTotal: q.lostTotal || 0,
       prog: run.prog || 0, seq: c.seq || 0, asker: c.asker || '', answerer: c.answerer || '', parts: run.co ? run.co.parts : run.cs ? run.cs.parts : null,
       fork: run.fork ? { id: run.fork.f.id, by: run.fork.by, list: run.fork.list ? run.fork.list.map(function (b) { return b.name; }) : null, mine: run.fork.mine } : null,
+      ring: run.ring ? { zone: run.ring.zone, turn: run.ring.turn, dir: run.ring.dir, c: run.ring.c, a: run.ring.a, hit: ringIn(run.ring), grow: run.grow } : null, total: run.total,
       br: Object.assign({}, run.br || {}), fb: run.co ? run.co.fb : null };
   };
 

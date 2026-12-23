@@ -696,6 +696,14 @@ mark.spy-hit{background:var(--accent);color:var(--bg);padding:0 2px}
 .wr-w span{background:var(--bg);color:var(--wc);padding:2px 8px}
 .wr-w.cut{background:linear-gradient(90deg,transparent 0 8%,var(--wc) 8% 46%,transparent 46% 54%,var(--wc) 54% 92%,transparent 92%);opacity:.5}
 .wr-solo{font-size:13px;color:var(--dim)}
+/* П69: круг */
+.ring{max-width:340px;margin:0 auto;touch-action:manipulation;-webkit-user-select:none;user-select:none;cursor:pointer}
+.ring svg{display:block;width:100%;height:auto}
+.ring-c{fill:none;stroke:var(--dim);stroke-width:3}
+.ring-z{fill:none;stroke:var(--accent);stroke-width:16}
+#ring-a line{stroke:var(--text);stroke-width:4}
+#ring-a path{fill:var(--text)}
+#mg .ring .btn{display:block;width:100%;margin:14px 0 6px;padding:18px 0;font-size:22px;letter-spacing:.3em}
 #mg-scheme .dlg-text{font-size:18px;color:var(--accent)}
 /* П29 (06, 164, 167): камера на QR — окно камеры, помехи при срыве, загрузка; вдвоём — цвет, вариант, выбор */
 .mg-cam{display:none}

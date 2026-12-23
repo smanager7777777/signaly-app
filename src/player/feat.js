@@ -248,6 +248,7 @@
     else if (kind === 'ok') { B(880, 0, 0.07, 'square', 0.04); B(1320, 0, 0.09, 'square', 0.04, 0.08); }
     else if (kind === 'err') B(180, 140, 0.22, 'sawtooth', 0.05);
     else if (kind === 'note') { B(1000, 0, 0.06, 'square', 0.05); B(1000, 0, 0.06, 'square', 0.05, 0.12); B(1500, 0, 0.1, 'square', 0.05, 0.24); }
+    else if (kind === 'cry') { B(520, 1150, 0.35, 'sawtooth', 0.12); B(1150, 980, 0.5, 'sawtooth', 0.14, 0.3); B(1000, 700, 0.5, 'sawtooth', 0.12, 0.75); }   // П69: замена крика, пока нет записи
     else if (kind === 'glitch') B(90, 2400, 0.25, 'sawtooth', 0.03);
   }
   P.sounds = function () { var g = P.game; return !!(g && g.sounds && !(P.state && P.state.mute)); };
@@ -256,17 +257,18 @@
   /* П41 (Т61-3 в): громкий звук в APK — переводится в 16 бит моно 22050 Гц и уходит в Java (динамик, громкость тревог на
      максимум); своё — до 10 с. Не вышло — встроенный громкий сигнал Java. */
   var RATE = 22050, pcmCache = {};
-  function toB64(f32) {
+  function toB64(f32, vol) {
     var peak = 0, k;
     for (k = 0; k < f32.length; k++) peak = Math.max(peak, Math.abs(f32[k]));
-    var m = peak > 0 ? 0.9 / peak : 1, by = new Uint8Array(f32.length * 2);
+    var m = (peak > 0 ? 0.9 / peak : 1) * (vol == null ? 1 : vol), by = new Uint8Array(f32.length * 2);
     for (k = 0; k < f32.length; k++) { var v = Math.max(-32768, Math.min(32767, Math.round(f32[k] * m * 32767))); by[2 * k] = v & 255; by[2 * k + 1] = (v >> 8) & 255; }
     var s = '';
     for (k = 0; k < by.length; k += 8192) s += String.fromCharCode.apply(null, by.subarray(k, k + 8192));
     return btoa(s);
   }
-  function pcmOf(kind, url) {
-    var key = url || kind;
+  /* o (П69): vol — доля громкости 0–1, cut — оборвать через столько секунд */
+  function pcmOf(kind, url, o) {
+    var key = (url || kind) + (o ? '@' + o.vol + ':' + o.cut : '');
     if (pcmCache[key]) return Promise.resolve(pcmCache[key]);
     var O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!O) return Promise.reject(new Error('нет OfflineAudioContext'));
@@ -275,30 +277,40 @@
       job = fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
         return new Promise(function (ok, no) { new O(1, RATE, RATE).decodeAudioData(ab, ok, no); });
       }).then(function (buf) {
-        var off = new O(1, Math.max(1, Math.min(RATE * 10, Math.ceil(buf.duration * RATE))), RATE), src = off.createBufferSource();
+        var off = new O(1, Math.max(1, Math.min(RATE * ((o && o.cut) || 10), Math.ceil(buf.duration * RATE))), RATE), src = off.createBufferSource();
         src.buffer = buf; src.connect(off.destination); src.start(0);
         return off.startRendering();
       });
     } else {
-      var off = new O(1, Math.ceil(RATE * 0.6), RATE);
+      var off = new O(1, Math.ceil(RATE * (kind === 'cry' ? 1.3 : 0.6)), RATE);
       pattern(FALLBACK[kind] || kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, vol, at, true, null, off); });
       job = off.startRendering();
     }
-    return job.then(function (r) { var b = toB64(r.getChannelData(0)); pcmCache[key] = b; return b; });
+    return job.then(function (r) { var b = toB64(r.getChannelData(0), o && o.vol); pcmCache[key] = b; return b; });
   }
-  function loudPlay(kind, url) {
+  var loudEl = null, loudT = 0;
+  function loudPlay(kind, url, o) {
+    P.lastLoud = { url: url || '', kind: kind, vol: o ? o.vol : 1, cut: o ? o.cut : 0 };   // проверки
     P.lastSound = 'loud:' + (url ? 'file' : kind);
     if (plugin && plugin.loud) {
-      pcmOf(kind, url).then(function (b) { return plugin.loud({ kind: kind, pcm: b, rate: RATE }); })
+      pcmOf(kind, url, o).then(function (b) { return plugin.loud({ kind: kind, pcm: b, rate: RATE }); })
         .catch(function () { if (plugin && plugin.loud) plugin.loud({ kind: kind }).catch(function () { /* без звука */ }); });
       return;
     }
     try {
-      if (url) { var a = new Audio(url); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.volume = 1; a.play().catch(function () {}); }
-      else pattern(FALLBACK[kind] || kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, Math.min(0.3, (vol || 0.05) * 2.4), at, true); });
+      if (o) P.loudStop();
+      if (url) { var a = new Audio(url); if (window.SG_STAND && window.SG_STAND.mute) a.muted = true; a.volume = o ? o.vol : 1; a.play().catch(function () {}); if (o) { loudEl = a; if (o.cut) loudT = setTimeout(P.loudStop, o.cut * 1000); } }
+      else pattern(FALLBACK[kind] || kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, Math.min(0.3, (vol || 0.05) * 2.4) * (o ? o.vol : 1), at, true); });
     } catch (e) { /* без звука */ }
   }
   P.loudFile = function (url) { loudPlay('note', url); };   // П67 (367): кусок речи — из динамика
+  /* П69 (241, 886): крик каскада — из динамика, громкость и обрыв заданы; нет записи — встроенный сигнал 'cry' */
+  P.loudCry = function (url, vol, cut) { loudPlay('cry', url, { vol: vol, cut: cut || 0 }); };
+  P.loudStop = function () {
+    clearTimeout(loudT);
+    if (loudEl) { try { loudEl.pause(); } catch (e) { /* уже */ } loudEl = null; }
+    if (plugin && plugin.loud) plugin.loud({ kind: 'cry', pcm: toB64(new Float32Array(400)), rate: RATE }).catch(function () { /* без звука */ });   // короткая тишина вместо прежнего звука
+  };
   /* opt (П41): loud — громко, из динамика (действие «Короткий сигнал», Т61-3 в); quiet — на ползунке «Тихий» (06, 828).
      Свой звук из пакета: его loud / quiet (SG.soundLoud: без поля громкий только «мини-игра: провал»); у действия — важнее. */
   P.sound = function (kind, opt) {

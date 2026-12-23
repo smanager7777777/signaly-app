@@ -964,6 +964,7 @@
     if (source === 'scan' && acc() && P.restScan && P.restScan(raw)) return true;   // П66: Рекреация; чужой QR — конец отдыха
     if (source === 'scan' && acc() && P.tripScan && P.tripScan(raw)) return true;   // П65: экспедиция — QR значат другое
     if (acc() && P.tabletScan && P.tabletScan(raw, app)) return true;   // П68: код планшета с чужого экрана
+    if (acc() && P.cascadeScan && P.cascadeScan(raw, app)) return true;   // П69: QR системы, пока идёт каскад
     if (acc() && P.theftScan && P.theftScan(raw, app)) return true;   // П65: своя каюта после взлома, экран заблокированного, багаж
     var r = SG.resolveCode(game, flatState(), raw, app);
     var T = game.texts;

@@ -181,6 +181,13 @@ console.log('Редактор: вкладки и строки списков с 
   g = SG.normalize(clone(await G()));
   const tb = g.blocks.find((x) => x.id === 'b_st').tablet, st0 = tb && tb.steps[0];
   ok(tb && tb.at === 150 && st0 && (st0.file || st0.task) === fid.slice(2) && g.tablets.fixers[0].way === 'talk' && g.tablets.fixers[0].n === 2 && SG.problems(g, {}).some((p) => /нужно не меньше 3 фраз, а есть 2/.test(p.text || JSON.stringify(p))), 'редактор: планшет, шаги, кто чинит; «Проверка» — мало фраз');
+  // П69: каскад поломок
+  await press('.cascade-card button', '+ Система');
+  await field('Система 1').fill('Насос');
+  await field('Самый тихий крик, %').fill('35');
+  await field('Оборвать последний через, секунд (0 — запись целиком)').fill('1.5');
+  g = SG.normalize(clone(await G()));
+  ok(g.cascade.rows.length === 1 && g.cascade.rows[0].name === 'Насос' && g.cascade.rows[0].code.length === 6 && g.cascade.minVol === 35 && g.cascade.cut === 1.5 && SG.allCodes(g).some((x) => x.kind === 'cascade' && x.label === 'Насос') && SG.problems(g, {}).some((p) => /не выбрано, кто чинит/.test(JSON.stringify(p))), 'редактор: каскад — система, громкость, QR в списке кодов, замечания');
   await press('#nav button', 'Блоки данных');
   await press('#panel .list .row', 'Сюжетный тест');
   await ed.locator('.tablet-card label', { hasText: 'Файл лежит в планшете' }).locator('input').uncheck();

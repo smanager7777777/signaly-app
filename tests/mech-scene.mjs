@@ -1,4 +1,4 @@
-// СИГНАЛЫ — П64–П68 (К12): сцены — потасовка, выстрел, сцена после него; кража, багаж, экспедиция; рекреация, тест; речь; планшеты. node tests/mech-scene.mjs [путь к playwright] [папка снимков]
+// СИГНАЛЫ — П64–П69 (К12): сцены — потасовка, выстрел, сцена после него; кража, багаж, экспедиция; рекреация, тест; речь; планшеты; каскад. node tests/mech-scene.mjs [путь к playwright] [папка снимков]
 import { mechSetup } from './mech-common.mjs';
 const M = await mechSetup('scene');
 const { pA, pB, pT, pM, ok, sleep, waitFor, shots, closeDlg, title, text } = M;
@@ -407,5 +407,78 @@ await pM.evaluate(() => window.__one());
 ok(await waitFor(async () => (await doc(pB, 'tb2')) || (await doc(pA, 'tb3'))), 'пульт: восстановить целиком');
 await sleep(300); await closeDlg(pA); await closeDlg(pB);
 
+
+console.log('Каскад поломок (П69; 06, 241, 246, 286, 886, 893; Т45-3 б)');
+const cu = await pA.evaluate(() => {
+  const S = window.SG, c = S.normCascade({}), lv = (ok, prev) => Math.round(100 * S.cascadeLevel(c, { ok, total: 9 }, prev)) / 100, g = { cascade: S.normCascade({ rows: [{ name: 'Насос', code: 'ab 12' }] }) };
+  const seq = []; let p = -1; for (const ok of [5, 6, 5, 7, 8, 7, 8]) { p = S.cascadeLevel(c, { ok, total: 9 }, p); seq.push(Math.round(p * 100)); }
+  return { lv: [lv(4), lv(5), lv(6), lv(8)].join(), seq: seq.join(), vol: [0, 1].map((l) => S.cascadeVol(c, l).toFixed(2)).join(), row: !!S.cascadeRow(g, 'SG:AB12') && !S.cascadeRow(g, 'AB13') && !S.cascadeRow(g, '') && S.cascadeEvent(g.cascade.rows[0]) === 'Насос', def: [c.from, c.minVol, c.delay, c.cut, c.miss].join() };
+});
+ok(cu.lv === '0,0,0.33,1' && cu.vol === '0.20,0.85' && cu.def === '5,20,2,0,cascade-miss', 'громкость — по целым системам сверх 5, полная — только у последнего: ' + cu.lv);
+ok(cu.seq === '0,33,38,67,100,100,100', 'каждый следующий крик громче прежнего, даже если системы снова сломались: ' + cu.seq);
+ok(cu.row, 'система — по QR; события нет — название');
+for (const p of PAGES) await p.evaluate(() => {
+  const P = window.sgPlayer.P, S = window.SG;
+  P.game.cascade = S.normCascade({ who: ['aA'], rows: [{ name: 'НАСОС', code: 'CSQ1', event: 'fix-1' }, { name: 'ЛИФТ', code: 'CSQ2' }], miss: 'extra', screams: ['ev.mp3', 'win.mp3'], last: 'radio.mp3', delay: 1, cut: 1.5 });
+});
+await pA.evaluate(() => { const N = window.SGNet, s = N.msg, d = N.send; window.__out = []; N.msg = function (to, kind, body) { if (kind === 'event') window.__out.push(body.name); return s.apply(N, arguments); }; N.send = function (o) { if (o && o.kind === 'event') window.__out.push(o.body.name); return d.apply(N, arguments); }; });
+const cs = (o) => pM.evaluate((o) => window.SGNet.set('cascade', Object.assign({ on: true, ok: 4, total: 9, last: '', fixed: 0, at: window.SGNet.now(), end: '' }, o)), o);
+const cries = (p) => p.evaluate(() => window.sgPlayer.P.cascadeCries.map((c) => c.file + '@' + c.vol + (c.cut ? 'x' + c.cut : '')).join());
+const outs = () => pA.evaluate(() => window.__out.join());
+const mg = () => pA.evaluate(() => window.sgPlayer.P.mgStat());
+const ringTap = (want) => pA.evaluate((want) => new Promise((done) => { const t0 = Date.now(), t = setInterval(() => {
+  const s = window.sgPlayer.P.mgStat(), g = s && s.ring; if (!g || s.done || Date.now() - t0 > 15000) { clearInterval(t); done(false); return; }
+  const d = Math.abs((g.a - g.c + 540) % 360 - 180); if (Date.now() - t0 > 300 && g.hit === want && Math.abs(d - g.zone / 2) > 9) { clearInterval(t); document.querySelector('#ring-stop').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); done(true); } }, 5); }), want);
+await closeDlg(pA); await closeDlg(pB);
+await scan(pA, 'CSQ1', '');
+ok(!(await mg()), 'каскад не идёт — QR системы игру не запускает');
+await closeDlg(pA);
+await cs({});
+await waitFor(async () => !!(await tk('cascade')).on && await pB.evaluate(() => !!window.SGNet.state.cascade) && await pA.evaluate(() => !!window.sgPlayer.P.mine().casc));
+await scan(pB, 'CSQ1', '');
+ok(/чинит другой/.test(await text(pB)) && !(await pB.evaluate(() => window.sgPlayer.P.mgStat())), 'чинит только выбранный (246)');
+await closeDlg(pB);
+await scan(pA, 'CSQ1', 'look');
+ok(/ТРЕБУЕТСЯ РЕМОНТ/.test(await text(pA)) && !(await mg()), '«осмотреть» — только ответ');
+await closeDlg(pA);
+await scan(pA, 'CSQ1', 'use');
+let m0 = await mg();
+ok(m0 && m0.kind === 'circle' && m0.total === 4 && (await pA.locator('#mg-title').textContent()) === 'НАСОС' && (await pA.locator('#mg-stage').textContent()) === 'ЭТАП 0 / 3', 'скан системы — круг: нулевой и три этапа');
+await pA.screenshot({ path: `${shots}/mech-45-cascade.png` });
+for (let i = 0; i < 4; i++) await ringTap(false);
+m0 = await mg();
+ok(!m0.done && m0.err === 4 && m0.ring.zone > 200 && m0.ring.turn === 2 && (await outs()) === 'extra,extra,extra,extra', 'мимо на нулевом — внеочередная поломка каждый раз; игра не кончается, зона растёт');
+for (let i = 0; i < 4; i++) await ringTap(true);
+ok(await waitFor(async () => /,fix-1$/.test(await outs())), 'починил — событие ремонта сразу, не дожидаясь закрытия окна');
+ok(await waitFor(async () => !(await pA.locator('#mg.on').count()), 4000), 'окно итога само закрылось быстро');
+await cs({ ok: 5, fixed: 1 });
+ok(await waitFor(async () => /^(ev|win)\.mp3@0\.2$/.test(await cries(pA))), 'первый ремонт — крик, самый тихий: ' + await cries(pA));
+await cs({ ok: 4, fixed: 1, last: 'ЛИФТ' }); await sleep(500);
+ok((await cries(pA)).split(',').length === 1, 'поломка — без крика');
+await cs({ ok: 7, fixed: 2 });
+ok(await waitFor(async () => (await cries(pA)).split(',').length === 2) && await pA.evaluate(() => { const c = window.sgPlayer.P.cascadeCries; return c[0].file !== c[1].file && c[1].vol > 0.6 && c[1].vol < 0.85 && window.sgPlayer.P.lastLoud.vol > 0.6; }), 'дальше — громче, запись другая: ' + await cries(pA));
+await cs({ ok: 9, fixed: 3, on: false, end: 'win' });
+await sleep(600);
+ok((await cries(pA)).split(',').length === 2, 'починены все — сначала тишина');
+ok(await waitFor(async () => /,radio\.mp3@1x1\.5$/.test(await cries(pA)), 3000), 'потом — последний, на полной громкости, обрывается');
+await sleep(500);
+ok((await cries(pA)).split(',').length === 3 && !(await cries(pB)), 'один раз и только с телефона того, кто чинит');
+await cs({ ok: 4, fixed: 0 });
+await waitFor(async () => (await pA.evaluate(() => (window.sgPlayer.P.mine().casc || {}).f)) === 0);
+await scan(pA, 'CSQ2', ''); await waitFor(async () => !!(await mg()));
+await cs({ ok: 0, fixed: 0, on: false, end: 'fail' });
+ok(await waitFor(async () => /РЕМОНТ ПРЕКРАЩЁН/.test(await pA.locator('#mg-end-x').textContent())), 'не успел — ремонт прекращён');
+await sleep(1500);
+ok((await cries(pA)).split(',').length === 3 && !/ЛИФТ/.test(await outs()), 'не починено — ни крика, ни события');
+await waitFor(async () => !(await pA.locator('#mg.on').count()), 4000);
+await cs({ ok: 4, fixed: 0 }); await cs({ ok: 6, fixed: 2, at: 1 }); await sleep(600);
+ok((await cries(pA)).split(',').length === 3, 'старое состояние (телефон вернулся в сеть) — без крика');
+await cs({ ok: 6, fixed: 2, bad: ['ЛИФТ'] }); await sleep(400);
+await scan(pA, 'CSQ1', '');
+ok(/исправна/.test(await text(pA)) && !(await mg()), 'терминал назвал сломанные — целую чинить не надо');
+await closeDlg(pA);
+const cc = await pM.evaluate(() => { const P = window.sgPlayer.P, out = []; P.cascadeCard({ h: (t, a, ...k) => { if (a && a.text) out.push(a.text); return { value: '1' }; }, card: (t, k) => k, btn: (t, f) => { out.push(t); if (/ЗАСЧИТАТЬ/.test(t)) f(); return t; }, need: () => true, done: (x) => out.push('→' + x) }); return out.join('|'); });
+ok(/Идёт\. Целых 6 из 9, ремонтов 2/.test(cc) && /→ЛИФТ/.test(cc), 'пульт: ход каскада и «засчитать ремонт»: ' + cc);
+await pM.evaluate(() => window.SGNet.set('cascade', null));
 
 await M.finish('СЦЕНЫ');
