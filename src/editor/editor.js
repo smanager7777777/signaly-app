@@ -228,11 +228,11 @@
   }
 
   // список «кому» — галочки по аккаунтам
-  function whoEditor(list, hint, after) {
+  function whoEditor(list, hint, after, none) {   // none — что значит «никто не отмечен» (у списков исключений — наоборот)
     var g = P.game;
     if (!g.accounts.length) return h('div', { class: 'hint', text: 'Аккаунтов пока нет — блок виден всем.' });
     var info = h('div', { class: 'hint' });
-    function upd() { info.textContent = list.length ? (hint || '') : 'Ничего не отмечено — всем аккаунтам.'; }
+    function upd() { info.textContent = list.length ? (hint || '') : none || 'Ничего не отмечено — всем аккаунтам.'; }
     upd();
     return h('div', {},
       h('div', { class: 'checks' }, g.accounts.map(function (a) {
@@ -899,7 +899,7 @@
     return h('div', { class: 'card' }, h('h3', { text: '🕵 Шпионаж' }),
       h('div', { class: 'grid2' }, fld('Код прослушки (и цели взлома) этого персонажа', a, 'spyCode', { button: randBtn(a, 'spyCode', 5), hint: 'Его добывают в игре: шпион вводит, сканирует (QR — вкладка «QR-коды») или говорит. Пусто — по коду его не послушать.' }),
         g.spy.mode === 'fake' ? fld('Подменный: вместо него слышно', a, 'spyFake', { options: opts }) : h('div')),
-      h('div', { class: 'f' }, h('label', { text: 'Кому перехват и взлом этого персонажа закрыты всегда (никто не отмечен — никому)' }), whoEditor(a.spyDeny = a.spyDeny || [], '')),
+      h('div', { class: 'f' }, h('label', { text: 'Кому перехват и взлом этого персонажа закрыты всегда (никто не отмечен — никому)' }), whoEditor(a.spyDeny = a.spyDeny || [], '', null, 'Никто не отмечен — исключений нет.')),
       check('Заслонка: взлом видит один снимок и обрывается', a, 'firewall', render),
       a.firewall ? h('div', { class: 'f' }, h('label', { text: 'Снимок (пусто — названия разделов)' }), mediaSelect({ type: 'image', get file() { return a.firewallImg; }, set file(v) { a.firewallImg = v || ''; } }, render)) : null,
       hackOn || g.spy.mode === 'wave' ? fld('Частота на шкале (подпись канала)', a, 'hackFreq', { placeholder: SG.freqOf(a), hint: 'Её видно у канала при ловле волны; можно узнать в игре. Пусто — ' + SG.freqOf(a) + '.' }) : null,
@@ -1489,7 +1489,7 @@
         h('div', { class: 'grid3' }, nm('Виновному — блок', 'blockMin'), nm('Украл и употребил — блок', 'usedMin'), nm('Владельцу багажа — «шум» через', 'noiseMin')),
         h('div', { class: 'grid2' }, fld('«Продлить наказание», минут', t, 'moreMin', { type: 'number' }), fld('Порицание и долг — с главы', t, 'shameCh', { type: 'number' })),
         fld('Отмена тревоги — надписи (каждая с новой строки)', t, 'noTexts', { area: true, rows: 4 }),
-        owners.map(function (a) { if (!Array.isArray(t.except[a.id])) t.except[a.id] = []; return h('div', { class: 'f' }, h('label', { text: a.name + ': кого не предлагать случайным' }), whoEditor(t.except[a.id], '')); })) : null);
+        owners.map(function (a) { if (!Array.isArray(t.except[a.id])) t.except[a.id] = []; return h('div', { class: 'f' }, h('label', { text: a.name + ': кого не предлагать случайным' }), whoEditor(t.except[a.id], '', null, 'Никто не отмечен — исключений нет.')); })) : null);
   }
   /* П67 (К13): речь с телефонов */
   function speechEd(g) {
@@ -1577,7 +1577,7 @@
         fld('Название', l, 'title'), fld('Надпись над полем', l, 'ask', { placeholder: g.texts.lineAsk }),
         check('Поводом считать и всё, на что срабатывает фильтр', l, 'useCensor'), fld('Другие поводы (фразы, каждая с новой строки)', l, 'triggers', { area: true, rows: 4 }),
         h('div', { class: 'grid3' }, fld('Повод был', l, 'okText', { placeholder: g.texts.lineOk }), fld('Повода не было (и при повторном звонке)', l, 'noText', { placeholder: g.texts.lineNo }), fld('Недоступна', l, 'denyText', { placeholder: g.texts.lineDeny })),
-        h('div', { class: 'f' }, h('label', { text: 'Кому недоступна всегда (никто не отмечен — доступна всем)' }), whoEditor(l.denyWho, '')),
+        h('div', { class: 'f' }, h('label', { text: 'Кому недоступна всегда (никто не отмечен — доступна всем)' }), whoEditor(l.denyWho, '', null, 'Никто не отмечен — исключений нет.')),
         h('div', { class: 'f' }, h('label', { text: 'Повод был — действия (один раз за игру)' }), actionsEditor(l.okActions, true))) : null),
       h('div', { class: 'card air-card' }, h('h3', { text: 'Чужие записи на радио телефона' }), check('Есть', a, 'on', render),
         a.on ? h('div', {}, h('div', { class: 'hint', text: 'Записи сюжетных файлов с отметкой «может попасть на радио» — у тех, у кого фильтр снят, и только от тех, у кого он тоже снят.' }),
@@ -2257,7 +2257,7 @@
         h('div', { class: 'grid3' }, fld('Персонажей на шкале', t, 'real', { type: 'number' }), fld('Ложных каналов', t, 'noise', { type: 'number' }), fld('Не открывал … минут — напомнить', t, 'noticeMin', { type: 'number' })),
         fld('Текст напоминания', t, 'noticeText', { placeholder: g.texts.tempNew }),
         h('div', { class: 'f' }, h('label', { text: 'У кого (никто не отмечен — у всех, у кого нет своих программ)' }), whoEditor(t.who, '')),
-        SG.tempWho(g).map(function (id) { var a = SG.byId(g.accounts, id); if (!Array.isArray(t.except[id])) t.except[id] = []; return h('div', { class: 'f' }, h('label', { text: (a.name || '?') + ': кого не ловит (никто не отмечен — ловит всех)' }), whoEditor(t.except[id], '')); })) : null);
+        SG.tempWho(g).map(function (id) { var a = SG.byId(g.accounts, id); if (!Array.isArray(t.except[id])) t.except[id] = []; return h('div', { class: 'f' }, h('label', { text: (a.name || '?') + ': кого не ловит (никто не отмечен — ловит всех)' }), whoEditor(t.except[id], '', null, 'Никто не отмечен — исключений нет.')); })) : null);
   }
   function evNet() {
     return h('div', { class: 'card' }, h('h3', { text: 'Как устроена сеть игры' }), h('div', { class: 'rich-ed', html: [
