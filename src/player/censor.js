@@ -1,0 +1,165 @@
+/* СИГНАЛЫ — П60, блок К8 плана: голос — «произнесите» и фильтр цензуры (06, 354, 405, 406, 875, 877; Т76-У2).
+   Услышанное целиком приходит сюда: в APK — от службы (voice: said — SgVoiceCore.fwd), в браузере — P.voiceHeard. Служба шлёт его, пока
+   P.hearOn() (фильтр действует, идёт «произнесите» или рядом «тёмное» задание); слова — P.hearWords() — в грамматике распознавания.
+   P.say(o) — окно на весь экран: {title, small, text, hide (текст не показывать), strict, tail (хватит последних N слов), kbd (после трёх
+   неудач — ввод текстом), secs (срок), cancel (можно закрыть), cls, onOk, onFail, onTry}. Длинный текст засчитывается по частям.
+   Фильтр: game.censor (SG.normCensor). Сработал — звук, красный экран: ответ крупно, над ним — что сработало; снять — произнести ответ.
+   Молчит: пауза, интерлюдия, авторежим, своё «произнесите» и особое задание, censor:all / censor:<персонаж> = {off} или {until},
+   P.censorHold(мс) — горячая линия (879). */
+(function () {
+  'use strict';
+  var P = window.SGP, SG = window.SG, Net = window.SGNet;
+  function T(k) { return (P.game.texts && P.game.texts[k]) || SG.DEFAULT_TEXTS[k]; }
+  function me() { return P.state && P.state.account; }
+  function S() { return Net.state || {}; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function words(s) { return SG.voiceNorm(s).split(' ').filter(Boolean); }
+
+  /* ---------- «произнесите» ---------- */
+  var box = el('div'), cur = null;
+  box.id = 'sayw'; box.hidden = true;
+  document.body.appendChild(box);
+  P.sayOn = function () { return !!cur; };
+  P.sayCur = function () { return cur ? { text: cur.o.text, miss: cur.miss, got: Object.keys(cur.got).length } : null; };   // проверки
+  P.say = function (o) {
+    if (cur) stop();
+    cur = { o: o, got: {}, miss: 0, till: o.secs ? Date.now() + o.secs * 1000 : 0, words: words(o.text) };
+    box.className = o.cls || '';
+    box.innerHTML = '';
+    if (o.title) box.appendChild(el('div', 'say-title', o.title));
+    if (o.small) box.appendChild(el('div', 'say-small', o.small));
+    var t = el('div', 'say-text' + (cur.words.length > 14 ? ' long' : ''));
+    if (!o.hide) String(o.text).split(/(\s+)/).forEach(function (x) { if (/^\s+$/.test(x)) t.appendChild(document.createTextNode(x)); else if (x) t.appendChild(el('span', '', x)); });
+    box.appendChild(t);
+    if (o.extra) box.appendChild(el('div', 'say-extra', o.extra));
+    if (o.secs) box.appendChild(el('div', 'say-time'));
+    box.appendChild(el('div', 'say-hint'));
+    var btns = el('div', 'say-btns');
+    if (o.cancel) { var c = el('button', 'btn dim', 'ОТМЕНА'); c.addEventListener('click', function () { stop(); if (o.onCancel) o.onCancel(); }); btns.appendChild(c); }
+    box.appendChild(btns);
+    box.hidden = false;
+    if (P.voiceSync) P.voiceSync();
+    if (o.kbd && P.micDead && P.micDead()) kbd();
+    tick();
+    return cur;
+  };
+  function stop() { cur = null; box.hidden = true; box.innerHTML = ''; if (P.voiceSync) P.voiceSync(); }
+  P.sayStop = stop;
+  function done(ok) { var o = cur.o; stop(); if (ok) { if (o.onOk) o.onOk(); } else if (o.onFail) o.onFail(); }
+  function strict() { return cur.o.strict || P.game.voice.strict; }
+  function kbd() {
+    if (!cur || box.querySelector('.say-in')) return;
+    var f = el('div', 'say-in'), i = el('input'), b = el('button', 'btn', 'OK');
+    i.type = 'text'; i.autocomplete = 'off'; i.placeholder = T('sayKbd');
+    function go() { var v = i.value; i.value = ''; if (v.trim()) heard(v, true); }
+    b.addEventListener('click', go);
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    f.appendChild(i); f.appendChild(b);
+    box.insertBefore(f, box.lastChild);
+    if (P.attachKbd) P.attachKbd(i, i, { start: 'ru' });
+  }
+  /* сказано или введено */
+  function heard(text, typed) {
+    var o = cur.o, n = cur.words.length;
+    if (o.onTry && o.onTry(text)) return;
+    if (o.tail) { if (SG.sayOk(cur.words.slice(-o.tail).join(' '), text, strict())) { done(true); return; } }
+    else {
+      if (n <= 14) cur.got = {};
+      var from = 0;
+      if (n > 14) Object.keys(cur.got).forEach(function (k) { from = Math.max(from, +k + 1); });
+      var l = SG.sayMatch(cur.words.slice(from, n > 14 ? from + 40 : n).join(' '), text);
+      if (n > 14 && l.length < 2) l = [];
+      l.forEach(function (k) { cur.got[k + from] = 1; });
+      paint();
+      if (Object.keys(cur.got).length >= Math.ceil(n * strict() / 100 - 1e-9)) { done(true); return; }
+      if (l.length && n > 14) return;
+    }
+    if (words(text).filter(function (x) { return x !== '[unk]'; }).length < 2 && !typed) return;   // одно слово — не попытка
+    cur.miss++;
+    P.sound('err');
+    if (o.onMiss && o.onMiss(cur.miss)) return;
+    if (cur.miss >= 3) { box.querySelector('.say-hint').textContent = T('sayHint'); if (o.kbd) kbd(); }
+  }
+  function paint() {
+    var i = 0;
+    box.querySelectorAll('.say-text span').forEach(function (s) { var k = words(s.textContent).length, all = k > 0; for (var j = 0; j < k; j++) if (!cur.got[i + j]) all = false; i += k; s.classList.toggle('got', all); });
+  }
+  function tick() {
+    if (!cur || !cur.till) return;
+    var l = Math.ceil((cur.till - Date.now()) / 1000), e = box.querySelector('.say-time');
+    if (e) e.textContent = Math.max(0, l) + ' С';
+    if (l <= 0) done(false);
+  }
+  setInterval(tick, 500);
+
+  /* ---------- услышанное ---------- */
+  P.hearOn = function () { return !!(P.game && P.acc() && (cur || P.censorOn() || (P.perfHear && P.perfHear()))); };
+  P.hearFree = function () { return !!(P.game.censor && P.game.censor.free) || !!(cur && cur.words.length > 14); };
+  P.hearWords = function () {
+    var out = {};
+    if (P.censorOn()) SG.censorWords(P.game.censor).forEach(function (x) { out[x] = 1; });
+    if (cur) { out[cur.words.join(' ')] = 1; cur.words.forEach(function (x) { out[x] = 1; }); }
+    if (P.perfWords) P.perfWords().forEach(function (x) { words(x).forEach(function (y) { out[y] = 1; }); });
+    return Object.keys(out).filter(Boolean);
+  };
+  P.heardAll = function (text) {
+    if (!P.game || !P.acc()) return;
+    if (P.perfHeard && P.perfHeard(text)) return;
+    if (cur) { heard(text, false); return; }
+    if (!P.censorOn()) return;
+    var f = SG.censorFind(P.game.censor, text);
+    if (f) fire(f.hit, f.a[Math.floor(Math.random() * f.a.length)]);
+  };
+
+  /* ---------- фильтр ---------- */
+  var holdTo = 0;
+  P.censorHold = function (ms) { holdTo = ms ? Date.now() + ms : 0; if (P.voiceSync) P.voiceSync(); };
+  P.censorOff = function (acc) {
+    var s = S(), t = Net.now();
+    return [s['censor:all'], s['censor:' + (acc || me())]].some(function (v) { return v && (v.off || (v.until && v.until > t)); });
+  };
+  P.censorOn = function () {
+    var c = P.game && P.game.censor;
+    return !!(c && c.on && P.acc() && !P.preview && (P.state.chapter || 1) >= c.fromCh && !P.censorOff() && !(P.greyOn && P.greyOn()) && !(P.autoMe && P.autoMe()) &&
+      !(P.restOn && P.restOn()) && Date.now() > holdTo && !cur && !(P.perfOn && P.perfOn()));
+  };
+  function fire(hit, answer) {
+    P.sound('censor');
+    if (navigator.vibrate) navigator.vibrate([80, 40, 80, 40, 300]);
+    P.mine().censorNow = { hit: hit, a: answer };
+    P.saveSoon();
+    if (P.hook) P.hook('censor', hit);
+    screen(hit, answer);
+  }
+  function screen(hit, answer) {
+    P.say({ cls: 'censor', small: hit, text: answer, kbd: true, onOk: function () { P.mine().censorNow = null; P.save(); P.sound('ok'); } });
+  }
+  /* перезапустили приложение с неснятым сбоем — он на месте; фильтр выключили — сбой уходит */
+  var was = null;
+  setInterval(function () {
+    if (!P.game || !P.state) return;
+    var n = P.acc() && !P.preview ? P.mine().censorNow : null;
+    if (cur && cur.o.cls === 'censor' && (!n || P.censorOff() || (P.greyOn && P.greyOn()))) { stop(); if (P.acc()) { P.mine().censorNow = null; P.saveSoon(); } }
+    else if (n && !cur && P.censorOn()) screen(n.hit, n.a);
+    var on = P.hearOn();
+    if (on !== was) { was = on; if (P.voiceSync) P.voiceSync(); }
+  }, 1000);
+  P.on('login', function () { if (cur) stop(); });
+  /* короткая красная вспышка: «сопротивление» в «Дебатах», «вас услышали» */
+  P.redFlash = function (text, ms) {
+    var f = el('div', 'red-flash', text);
+    document.body.appendChild(f);
+    P.sound('err');
+    if (navigator.vibrate) navigator.vibrate([200, 60, 200]);
+    setTimeout(function () { f.remove(); }, ms || 2500);
+  };
+
+  /* ---------- пульт: фильтр и проверка фразы (888) ---------- */
+  P.censorCard = function (U) {
+    var s = S(), off = P.game.accounts.filter(function (a) { return P.censorOff(a.id); }), all = s['censor:all'] && s['censor:all'].off;
+    var i = U.h('input', { type: 'text', placeholder: 'фраза для проверки' }), r = U.h('p', { class: 'hint cen-res' });
+    return U.card('ФИЛЬТР', U.h('p', { text: all ? 'Выключен у всех.' : 'Снят: ' + (off.map(function (a) { return a.name; }).join(', ') || 'ни у кого') }),
+      U.btn(all ? 'ВКЛЮЧИТЬ У ВСЕХ' : 'ВЫКЛЮЧИТЬ У ВСЕХ', function () { if (!U.need()) return; P.doActions([{ type: 'censor', op: all ? 'on' : 'off', to: [] }]); U.done('ФИЛЬТР'); }), i,
+      U.btn('ПРОВЕРИТЬ ФРАЗУ', function () { var f = SG.censorFind(P.game.censor, i.value); r.textContent = f ? 'Сработает: «' + f.hit + '» → «' + f.a.join('» / «') + '»' : 'Не сработает.'; }), r);
+  };
+})();

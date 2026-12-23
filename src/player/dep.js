@@ -41,7 +41,7 @@
       var r = rec(d);
       if (late(d)) { lateTick(d, r); return; }
       if (!on(d) || stopped(d) || quiet) return;
-      if (!r.began) { r.began = true; r.left = 0; r.step = -1; }
+      if (!r.began) { r.began = true; r.left = r.force || ch() === d.fromCh ? 0 : Math.random() * 10 * K(); r.step = -1; }   // новая глава — не у всех в одну секунду
       r.left -= dt;
       if (r.sub > 0) r.sub -= dt;
       if (r.left <= 0) next(d, r);

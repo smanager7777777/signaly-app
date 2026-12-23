@@ -445,7 +445,7 @@
   /* ---------- вкладки ---------- */
   var TABS = [
     ['general', 'Общее'], ['chapters', 'Главы и стили'], ['accounts', 'Аккаунты'], ['header', 'Шапка и меню'], ['blocks', 'Блоки данных'],
-    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['deps', 'Зависимости'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
+    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['deps', 'Зависимости'], ['censor', 'Фильтр'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
   ];
   function renderNav() {
     var nav = $('nav');
@@ -468,7 +468,7 @@
     var p = $('panel');
     var keepScroll = p.scrollTop;
     p.innerHTML = '';
-    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, deps: pDeps, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
+    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, deps: pDeps, censor: pCensor, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
       check: pCheck, qr: pQr, sstv: pSstv, preview: pPreview }[ui.tab];
     add(p, f());
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      sayTitle: 'Голос: произнесите', sayHint: 'Голос: не расслышано', sayKbd: 'Голос: ввести текстом', perfGo: 'Задание голосом: начать', perfScan: 'Задание голосом: наведите на', perfNoMate: 'Дебаты: нет напарника', perfTurn: 'Дебаты: ваш ход', perfWait: 'Дебаты: ход напарника', perfSys: 'Счёт: систем', perfAcc: 'Счёт: персонажей', perfDup: 'Бейдж уже засчитан', perfCheck: 'Незаметное задание: проверка', perfHeard: 'Незаметное задание: услышали', sloganAsk: 'Лозунг: запрос', sloganFail: 'Лозунг: провал (экран закрыт)',
       depClose: 'Тяга: закрыть', depOk: 'Последнее уведомление тяги: кнопка', depThanks: 'Тяга: произнёс фразу ({n} — сколько)', depSay: 'Тяга: высказать', depDone: 'Тяга: сказано', depBadge: 'Тяга: наведите на бейдж', examCount: 'Осмотр: счёт',
       doseHint: 'Вещество: подсказка под камерой', doseTake: 'Вещество: свой бейдж — вопрос', dosePut: 'Вещество: в ящик — вопрос', doseFit: 'Вещество: на что наводить (после «только для»)', doseDeny: 'Вещество больше не действует', cabList: 'Шкафчик: лист выдачи', cabNone: 'Шкафчик: ещё никому не выдано', cabLeft: 'Шкафчик: остаток (тому, кто выдаёт)', cabGive: 'Шкафчик: выдать',
       roomUnknown: 'Отсек неизвестен (серое окно)', roomLocked: 'Отсек заблокирован', roomOpen: 'Уведомление: открыт отсек (дальше — название)', cabinShut: 'Чужая каюта: «использовать»', cabinAsk: 'Чужая каюта: «особое» — вопрос', sheetBad: 'Красный лист: пометка до его главы',
@@ -1131,6 +1132,7 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
+        case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
         case 'dep': return [selF('Зависимость', a, 'dep', [['', 'все у персонажа']].concat((g.deps || []).map(function (x) { return [x.id, x.name]; }))), selF('Что сделать', a, 'op', [['calm', 'снять (как доза)'], ['start', 'начать сейчас'], ['hold', 'приостановить'], ['go', 'продолжить'], ['off', 'выключить совсем']]), toEd(a)];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Прибор появится, только если персонаж отмечен у прибора в «Кому доступен».' })];
@@ -1205,6 +1207,7 @@
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
         if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
         if (a.type === 'dep') a.op = 'calm';
+        if (a.type === 'censor') { a.op = 'off'; a.to = []; }
         if (a.type === 'chapter') a.n = 2;
         if (a.type === 'countdown') { a.seconds = 600; a.on = true; }
         if (a.type === 'task') { a.op = 'done'; if (g.tasks && g.tasks[0]) a.task = g.tasks[0].id; }
@@ -1442,6 +1445,32 @@
     }
     draw();
     return box;
+  }
+  /* ---------- П60 (К8; 06, 354, 405, 406, 888): фильтр ---------- */
+  function pCensor() {
+    var g = P.game, c = g.censor = SG.normCensor(g.censor), out = h('div', { class: 'hint cen-out' }), o = { v: '' };
+    function test() { var f = o.v ? SG.censorFind(c, o.v) : null; out.textContent = !o.v ? '' : f ? 'Сработает: «' + f.hit + '». Ответ: «' + f.a.join('» / «') + '».' : 'Не сработает.'; }
+    function area(label, k, rows, hint) { return fld(label, c, k, { area: true, rows: rows, hint: hint, after: test }); }
+    return [h('h1', { text: 'Фильтр' }),
+      h('p', { class: 'lead', text: 'Телефон, который распознал фразу, закрывает экран красным, пока его владелец не произнесёт ответ. Выключить — действием «Фильтр цензуры» (конфликт), у одного — после «незаметного» задания.' }),
+      h('div', { class: 'card' }, check('Включён', c, 'on'), h('div', { class: 'grid2' }, fld('С главы', c, 'fromCh', { type: 'number', after: function () { c.fromCh = Math.max(1, parseInt(c.fromCh, 10) || 1); } }),
+        fld('Сколько % слов засчитывает «произнесите»', g.voice, 'strict', { type: 'number', after: function () { g.voice.strict = Math.max(30, Math.min(100, parseInt(g.voice.strict, 10) || 70)); } })),
+        check('Распознавать свободно: точнее, но быстрее садится батарея', c, 'free')),
+      h('div', { class: 'card' }, h('h3', { text: 'Проверить фразу' }), fld('Фраза', o, 'v', { after: test }), out),
+      h('div', { class: 'card' }, area('Фразы и ответы', 'pairs', 12, 'Каждая с новой строки: «фраза | ответ». Ответов несколько — через «·».'), area('Ключевые слова со всеми формами и ответы', 'keys', 8, '«слово, форма, форма | ответ · ответ». Срабатывают рядом с негативным словом (между ними — не больше одного).')),
+      h('div', { class: 'card' }, area('Негативные слова (все формы)', 'neg', 6, 'Через запятую. «Не» перед словом его снимает.'), area('Негативные вместе с «не»', 'notNeg', 3, 'Например: «не прав, не люблю».')),
+      h('div', { class: 'card' }, area('Слова, которые срабатывают сами', 'curse', 5, 'Через запятую; «начало*» — любое слово с этим началом, «*часть*» — где есть эта часть (только при свободном распознавании).'), area('Исключения', 'except', 2), area('Ответы на них', 'curseText', 2, 'Через «·».')),
+      h('div', { class: 'card' }, h('h3', { text: '«Дебаты»: слово-сигнал' }), h('div', { class: 'grid2' }, fld('Начало слова', c, 'alertWord'), fld('Надпись на красном', c, 'alertText')))];
+  }
+  /* П60: особое задание, которое ведёт приложение */
+  function perfEd(t) {
+    var k = t.perf;
+    return h('div', { class: 'card perf-card' }, h('h3', { text: 'Голосом' }), fld('Как выполняется', t, 'perf', { options: SG.TASK_PERF, after: render }),
+      k ? fld(k === 'debate' ? 'Фразы того, кому назначено (каждая с новой строки)' : k === 'route' ? 'Лозунги по порядку (каждый с новой строки)' : 'Текст', t, 'perfText', { area: true, rows: k === 'speech' || k === 'anthem' || k === 'debate' || k === 'route' ? 8 : 2 }) : null,
+      k === 'anthem' ? fld('Сколько последних слов засчитать', t, 'perfTail', { type: 'number' }) : null,
+      k === 'debate' ? h('div', {}, fld('Фразы напарника', t, 'perfText2', { area: true, rows: 8 }), fld('Ход, минут', t, 'perfMin', { type: 'number' })) : null,
+      k === 'route' ? fld('Системы по порядку', t, 'perfSys', { area: true, rows: 6, hint: '«название | QR», каждая с новой строки. Потом — бейджи всех остальных.' }) : null,
+      k && k !== 'slogan' ? fld('Сколько % слов хватит (0 — как у игры)', t, 'perfStrict', { type: 'number' }) : null);
   }
   /* ---------- П59 (К9; 06, 185, 303, 355–360, 422): зависимости ---------- */
   function pDeps() {
@@ -1718,6 +1747,7 @@
             check('Особое (идеологическое): награда — ниже, у самого задания; «Благодарность» — в карточке «Особые задания» выше', t, 'ideo'),
             h('div', { class: 'f' }, h('label', { text: 'После заданий (открывается, когда выполнены все отмеченные)' }), after),
             fld('Выполнено по событию (необязательно)', t, 'doneEvent', { hint: 'Например, событие терминала. Иначе — действие «Задание → выполнено» у кода, правила или мини-игры, или пульт мастера.' })),
+            perfEd(t),   // П60
             // П59 (06, 928): осмотр прибором
             fld('Осмотр: прибор (отсканированы бейджи всех — выполнено)', t, 'examApp', { options: [['', '— нет —']].concat(SG.BASE_TOOLS.map(function (x) { return [x.id, x.name]; }), g.apps.map(function (x) { return [x.id, x.name]; })), after: render }),
             t.examApp ? h('div', { class: 'f' }, h('label', { text: 'Кого осмотреть (никто не отмечен — всех, и себя)' }), whoEditor(t.examWho, '')) : null,
@@ -2161,7 +2191,7 @@
             fld(x.kind === 'fake' ? 'Текст ложного уведомления' : 'Сообщение при начале (необязательно)', x, 'text', { area: true, rows: 2 }),
             x.kind !== 'fake' ? h('div', { class: 'grid2' },
               fld('Длится, секунд', x, 'seconds', { type: 'number', after: function () { x.seconds = Math.max(0, parseInt(x.seconds, 10) || 0); }, hint: '0 — пока не снимут.' }),
-              fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)'], ['line', '«Проверка линии» в настройках (или время)']] })) : null),
+              fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)'], ['line', '«Проверка линии» в настройках (или время)'], ['say', 'произнести фразу (или время)']], after: render }), x.fix === 'say' ? fld('Фраза', x, 'say') : null) : null),
             h('div', { class: 'card' }, h('h3', { text: 'Случайно в игре' }),
               fld('Примерно раз в … минут', x, 'every', { type: 'number', after: function () { x.every = Math.max(0, parseInt(x.every, 10) || 0); drawList(); }, hint: '0 — только с пульта, кодом или правилом.' }),
               h('div', { class: 'f' }, h('label', { text: 'В главах (ничего не отмечено — во всех)' }), chs),

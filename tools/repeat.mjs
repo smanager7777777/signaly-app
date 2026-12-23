@@ -26,7 +26,7 @@ if (log) writeFileSync(log, '');
 const name = cmd.slice(0, 3).join(' ');
 
 function cleanPorts() {
-  spawnSync('pkill', ['-f', 'ru.signaly.net.SgCenter']);
+  spawnSync('pkill', ['-f', 'sg-java ru.signaly.net.SgCenter']);
   spawnSync('pkill', ['-f', 'http.server 876']);
   spawnSync('sleep', ['1']);
 }

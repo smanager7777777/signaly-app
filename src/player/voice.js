@@ -23,6 +23,7 @@
     var a = P.acc();
     if (!a || !P.game) return 'off';
     var s = P.modState('voice');
+    if (s !== 'on' && P.hearOn && P.hearOn()) return 'always';   // П60 (К8): фильтр и «произнесите» слушают всегда
     // П49: «Новые голоса» — без функции «Голос» микрофон слушает их; П50 (Т82-8 в) — и в фоне, при погашенном экране
     if (s !== 'on') return (s === 'hidden' || s === 'off') && P.voxPhrases && P.voxPhrases().length ? 'always' : s === 'hidden' ? 'off' : s;
     return a.voiceMode && a.voiceMode !== 'off' ? a.voiceMode : 'always';   // П26 (06, 154): по умолчанию — в фоне
@@ -35,11 +36,13 @@
     // П25 (06, 147): мини-игра «два выбора голосом» — два варианта этапа в грамматике; цифры на время игры не нужны
     if (P.mgActive && P.mgActive()) { c.phrases = P.mgPhrases().concat(c.phrases); c.digits = false; c.preload = true; }
     else if (P.game && P.game.games && P.game.games.length) c.preload = true;
+    if (P.hearOn && P.hearOn()) { c.fwd = true; c.words = P.hearWords(); c.free = P.hearFree(); }   // П60: услышанное целиком — censor.js
     if (P.modState('dictate') === 'on') c.preload = true;   // П40: голосовой ввод — модель загружена заранее
     return c;
   }
   function realMode() {
     if (P.mgActive && P.mgActive()) return 'screen';   // П25: на время мини-игры микрофон слушает при экране (любой режим голоса)
+    if (P.hearOn && P.hearOn()) return 'always';   // П60
     return mode === 'broken' || mode === 'denied' ? 'off' : mode;
   }
 
@@ -53,6 +56,8 @@
     btn.classList.toggle('bg', mode === 'screen' || mode === 'always');
   }
 
+  /* П60: микрофона нет — «произнесите» сразу с вводом текстом */
+  P.micDead = function () { return !!(plugin && st && st.errText); };
   P.voiceSync = function () {
     var was = mode;
     mode = modeNow();
@@ -123,6 +128,7 @@
 
   /* Услышано (браузер и проверки). Разбор — как у службы Android (SgVoiceCore). */
   P.voiceHeard = function (text, bg) {
+    if (P.heardAll) P.heardAll(text);   // П60
     if (P.spyRelay) P.spyRelay(text, false);   // П25: шпионаж текстом — слушают этот телефон (и без голоса)
     if (!P.game || realMode() === 'off') return null;
     var r = heard(text, bg);
@@ -190,6 +196,7 @@
     if (!P.game || !s || !P.acc()) return;
     if (o.at && o.at <= (s.voiceAt || 0)) return;     // уже обработано (страница перезагрузилась, журнал службы тот же)
     if (o.at) { s.voiceAt = o.at; P.saveSoon(); }
+    if (o.said != null) { if (P.heardAll && !(o.at && Net.now() - o.at > 15000)) P.heardAll(o.said); return; }   // П60
     if (o.code && /^vox:/.test(o.code) && o.at && Date.now() - o.at > 15000) return;   // П49: услышано давно (приложение спало) — не играть
     if (o.code) P.voiceCode(o.code, o.netDone);
     else if (o.digits) digits(o.digits, o.bg);

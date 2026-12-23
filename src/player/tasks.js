@@ -74,8 +74,10 @@
     var parts = [sh.text ? (t.text || '') : GREY];
     if (t.reward) parts.push('**' + txt('taskReward') + ':** ' + (sh.reward ? t.reward : GREY));
     if (sh.text && (k === 'now' || k === 'done')) parts.push(examText(t));   // П59
+    if (sh.text && k === 'now' && P.perfInfo) parts.push(P.perfInfo(t));   // П60
+    var pb = k === 'now' && P.perfBtn ? P.perfBtn(t) : null;
     if (k === 'done') parts.push(ideoText(t).trim());
-    P.dialog({ title: t.title || 'ЗАДАНИЕ', cls: 'task-win task-' + (k || 'none'), text: parts.filter(Boolean).join('\n\n') });
+    P.dialog({ title: t.title || 'ЗАДАНИЕ', cls: 'task-win task-' + (k || 'none'), text: parts.filter(Boolean).join('\n\n'), buttons: pb ? [pb, { label: 'ЗАКРЫТЬ', cls: 'dim' }] : null });
   };
 
   /* выдать награду (действия задания) — себе, один раз на ключ; co — только действия «всем участникам» (П48, Т78-4 в) */

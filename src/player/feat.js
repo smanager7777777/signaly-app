@@ -251,7 +251,7 @@
     else if (kind === 'glitch') B(90, 2400, 0.25, 'sawtooth', 0.03);
   }
   P.sounds = function () { var g = P.game; return !!(g && g.sounds && !(P.state && P.state.mute)); };
-  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok', task: 'note', ask: 'note' }, own = null;   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
+  var FALLBACK = { msg: 'note', scan: 'none', win: 'ok', lose: 'err', remind: 'note', read: 'ok', task: 'note', ask: 'note', censor: 'err' }, own = null;   // scan без своего — тихо (дальше и так звук ответа); П38: remind, read (Т49-6 б)
   var LOUD = { loud: true };   // П40 (06, 540 (2)): громкий сигнал (провал взлома) — на максимуме, из динамика
   /* П41 (Т61-3 в): громкий звук в APK — переводится в 16 бит моно 22050 Гц и уходит в Java (динамик, громкость тревог на
      максимум); своё — до 10 с. Не вышло — встроенный громкий сигнал Java. */
@@ -530,6 +530,7 @@
     P.sound('glitch');
     if (navigator.vibrate) navigator.vibrate([40, 30, 40, 30, 200]);
     if (g.text) P.dialog({ title: g.name, warn: !g.state, text: g.text });
+    if (g.fix === 'say' && P.voiceSync) P.voiceSync();
     paint();
   };
   P.fixGlitch = function (id) {
@@ -549,7 +550,7 @@
     var heavy = act.filter(function (a) { return a.g.fix !== 'time' || !a.x.until; });
     bar.classList.toggle('on', !!heavy.length);
     bar.textContent = heavy.map(function (a) {
-      return (a.g.state ? '◆ ' : '⚠ ') + a.g.name.toUpperCase() + (a.g.fix === 'shake' ? ' — ВСТРЯХНИТЕ ТЕЛЕФОН' : a.g.fix === 'code' ? ' — НУЖЕН КОД РЕМОНТА' : '');
+      return (a.g.state ? '◆ ' : '⚠ ') + a.g.name.toUpperCase() + (a.g.fix === 'shake' ? ' — ВСТРЯХНИТЕ ТЕЛЕФОН' : a.g.fix === 'code' ? ' — НУЖЕН КОД РЕМОНТА' : a.g.fix === 'say' && a.g.say ? ' — ' + (P.game.texts.sayTitle || 'ПРОИЗНЕСИТЕ') + ': «' + a.g.say + '»' : '');
     }).join(' · ');
   }
   P.paintGlitches = paint;

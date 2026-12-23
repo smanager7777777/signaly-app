@@ -36,13 +36,14 @@ export const SETS = {
   'stand-test': { cmd: 'node tests/stand-test.mjs playwright SHOTS', sec: 90, net: true },
   // П36 (Т48-9 а): прежний mech-e2e (~4 мин) — 5 частей по механикам; общая подготовка — tests/mech-common.mjs
   'mech-hack': { cmd: 'node tests/mech-hack.mjs playwright SHOTS', sec: 40, net: true },
-  'mech-codes': { cmd: 'node tests/mech-codes.mjs playwright SHOTS', sec: 35, net: true },
+  'mech-codes': { cmd: 'node tests/mech-codes.mjs playwright SHOTS', sec: 60, net: true },
+  'mech-voice': { cmd: 'node tests/mech-voice.mjs playwright SHOTS', sec: 40, net: true },   // П60
   'mech-games': { cmd: 'node tests/mech-games.mjs playwright SHOTS', sec: 45, net: true },
   'mech-camera': { cmd: 'node tests/mech-camera.mjs playwright SHOTS', sec: 90, net: true },
   'mech-spy': { cmd: 'node tests/mech-spy.mjs playwright SHOTS', sec: 110, net: true },
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
-export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes'];
+export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes', 'mech-voice'];
 const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
 const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
 
@@ -62,7 +63,8 @@ export const RULES = [
   [/^src\/player\/spy\.js$/, ['mech-spy', 'mech-hack', 'mech-games']],
   [/^src\/player\/hack\.js$/, ['mech-hack', 'mech-spy']],
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
-  [/^src\/player\/(btns|rooms)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
+  [/^src\/player\/(censor|ideo|voice)\.js$/, ['mech-voice', 'mech-codes', 'vox-e2e']],   // П60
+  [/^src\/player\/(btns|rooms|dose|dep)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
   [/^src\/player\/master\.js$/, ['net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
   [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»
   [/^src\/player\/(net|phone|chat|radio)\.js$/, ['e2e', 'net-e2e']],   // П43: radio.js — «РАДИО» в СВЗ
@@ -148,7 +150,7 @@ export const PW = process.env.SG_PW || (() => {
   return join(root, 'tools', 'pw-chrome.cjs');
 })();
 
-function cleanPorts() { spawnSync('sh', ['-c', "pkill -f ru.signaly.net.SgCenter; pkill -f 'http.server 876'; sleep 1"]); }
+function cleanPorts() { spawnSync('sh', ['-c', "pkill -f 'sg-java ru.signaly.net.SgCenter'; pkill -f 'http.server 876'; sleep 1"]); }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = process.argv.slice(2);

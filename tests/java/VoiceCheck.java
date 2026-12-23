@@ -225,6 +225,18 @@ public class VoiceCheck {
     ok(!p1.core.spyOn(), "П25: просроченный сеанс (until прошёл) — не слушают");
     for (Phone p : new Phone[] { p1, p2, p3 }) p.link.stop();
     center.stop();
+    {   // П60 (К8): фильтр и «произнесите» — всё услышанное приложению, слова — в грамматику
+      Phone fz = new Phone("ws://127.0.0.1:1", "aA");
+      fz.core.configure("{\"phrases\":[],\"digits\":false,\"fwd\":true,\"words\":[\"плохой\",\"слава порядку\"]}");
+      ok(!fz.core.empty() && fz.core.grammar().contains("слава порядку") && fz.core.words().contains("плохой"), "П60: слова фильтра — в грамматике");
+      fz.core.heardText("плохой [unk] порядок", 0.9, true);
+      fz.core.heardText("[unk]", 0.9, true);
+      ok(fz.app.size() == 1 && fz.app.get(0).contains("плохой [unk] порядок"), "П60: услышанное целиком — приложению, пустое — нет");
+      fz.core.configure("{\"phrases\":[],\"digits\":false,\"fwd\":true,\"free\":true,\"words\":[]}");
+      ok(fz.core.grammar() == null, "П60: свободное распознавание — без грамматики");
+      fz.core.configure("{\"phrases\":[],\"digits\":false}");
+      ok(fz.core.empty(), "П60: фильтр выключен — микрофон не нужен");
+    }
     System.out.println(fails == 0 ? "VOICE OK" : "VOICE FAIL " + fails);
     System.exit(fails == 0 ? 0 : 1);
   }

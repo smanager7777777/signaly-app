@@ -377,7 +377,17 @@
     var tc = SG.ideoCfg(g).thanks, th = s.thanks;
     var thl = !tc.on ? null : h('p', { class: 'hint cthanks', text: 'БЛАГОДАРНОСТЬ (' + (tc.task ? '«' + ((SG.byId(g.tasks || [], tc.task) || {}).title || '?') + '»' : 'глава ' + tc.chapter + ' и дальше') + '): ' + (!th ? 'ещё никому.' :
       accName(th.acc) + ' — ' + (!th.closed ? 'читает.' : (th.shown ? 'открыта на терминале.' : 'ждёт на терминале.') + (th.shot ? '' : ' Снимка нет.'))) });
-    return card('ВЛИЯНИЕ — ГЛАВА ' + ch, thl, h('table', { class: 'cinf' }, h('tbody', {}, rows)),
+    // П60 (Т87-7 в): «особо важное» никто не доделал — мастер решает сам, кому
+    var thw = !tc.on || th ? null : (function () {
+      var sl = h('select', { class: 'cth-who' }, g.accounts.map(function (a) { return h('option', { value: a.id, text: accName(a.id) }); }));
+      return h('label', { class: 'field cth' }, sl, btn('ВЫДАТЬ БЛАГОДАРНОСТЬ', function () {
+        if (!need()) return;
+        var a = SG.byId(g.accounts, sl.value);
+        Net.set('thanks', { acc: a.id, name: a.name || '', num: a.num || '', task: (SG.byId(g.tasks || [], tc.task) || {}).title || '', ch: ch, at: Net.now() });
+        done('БЛАГОДАРНОСТЬ');
+      }));
+    })();
+    return card('ВЛИЯНИЕ — ГЛАВА ' + ch, thl, thw, h('table', { class: 'cinf' }, h('tbody', {}, rows)),
       h('p', { class: 'hint' + (inf.skew ? ' warn' : ''), text: 'Доля верхних: ' + inf.share + ' % (порог ' + cfg.share + ' %, считается с ' + cfg.min + ' очков; всего ' + inf.total + '). ' +
         (inf.skew ? 'ПЕРЕКОС — в запросах выбор только из нижних.' : 'Перекоса нет.') }));
   }
@@ -834,6 +844,7 @@
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
     if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
     if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
+    if (g.censor && g.censor.on && P.censorCard) box.appendChild(P.censorCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П60 (К8)
     if ((g.deps || []).length && P.depsCard) box.appendChild(P.depsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П59 (К9)
     // П25 (06, 147): мини-игры — запустить выбранным
     if (P.gamesCard) { var gc = P.gamesCard(card, h, btn, need, sel); if (gc) box.appendChild(gc); }

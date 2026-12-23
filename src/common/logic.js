@@ -94,6 +94,22 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П60 (К8; 06, 353, 354, 407, 536, 876, 877, 943): голос — фильтр, «произнесите», особые задания
+    sayTitle: 'ПРОИЗНЕСИТЕ',
+    sayHint: 'Не расслышано. Говорите громче и чётче.',
+    sayKbd: 'ВВЕСТИ ТЕКСТОМ',
+    perfGo: 'НАЧАТЬ',
+    perfScan: 'НАВЕДИТЕ НА',
+    perfNoMate: 'Сначала отсканируйте бейдж напарника.',
+    perfTurn: 'ВАШ ХОД',
+    perfWait: 'ГОВОРИТ НАПАРНИК',
+    perfSys: 'Систем',
+    perfAcc: 'Товарищей',
+    perfDup: 'Этот бейдж уже засчитан.',
+    perfCheck: 'ПРОВЕРКА…',
+    perfHeard: 'ВАС УСЛЫШАЛИ',
+    sloganAsk: 'ПРОИЗНЕСИТЕ ЛОЗУНГ ДНЯ',
+    sloganFail: 'ЗАДАНИЕ ПРОВАЛЕНО',
     // П59 (К9; 06, 185): зависимости
     depClose: 'ЗАКРЫТЬ',
     depOk: 'ПОДТВЕРДИТЬ',
@@ -144,7 +160,7 @@
 
   /* Голос (П-58): общие настройки. minConf — уверенность распознавания (0…1), digits — цифры голосом,
      sens — детектор голоса: 0 низкая, 1 обычная, 2 высокая чувствительность. */
-  var DEFAULT_VOICE = { minConf: 0.6, digits: true, sens: 1, comment: '', unknown: '' };
+  var DEFAULT_VOICE = { minConf: 0.6, digits: true, sens: 1, comment: '', unknown: '', strict: 70 };   // strict — П60 (877): сколько % слов хватит, чтобы засчитать сказанное
   /* П32 (06, 171, 172, 198, 364, 552): сюжетные файлы — общие настройки. remind1 / remind2 — минуты после прихода неоткрытого файла
      (0 — нет): мягкое напоминание и голосовое (remind2Mp3 — запись из «Медиа»; нет — только окно и сигнал); videoFolder — папка
      «Данных», куда ложатся просмотренные вспышки; readLabel — подпись кнопки «Прочтено».
@@ -261,6 +277,8 @@
     g.chat.delayMax = Math.max(1, Math.min(240, +g.chat.delayMax || 60));
     normHeader(g);
     g.voice = Object.assign(clone(DEFAULT_VOICE), g.voice || {});
+    g.voice.strict = Math.max(30, Math.min(100, Math.round(+g.voice.strict) || 70));
+    g.censor = normCensor(g.censor);   // П60 (К8)
     g.voice.minConf = Math.max(0.1, Math.min(1, +g.voice.minConf || DEFAULT_VOICE.minConf));
     if (!Array.isArray(g.chapters) || !g.chapters.length) g.chapters = base.chapters;
     g.chapters.forEach(function (c, i) {
@@ -428,6 +446,7 @@
       x.text = x.text || '';
       x.seconds = x.seconds == null ? 20 : +x.seconds || 0;
       x.fix = x.fix || 'time';
+      x.say = String(x.say || '');   // П60 (864): fix 'say' — снять фразой
       x.state = !!x.state;
       x.chapters = Array.isArray(x.chapters) ? x.chapters : [];
       x.every = +x.every || 0;
@@ -578,6 +597,85 @@
     r.denyMin = r.denyMin == null || r.denyMin === '' ? 2 : Math.max(0, +r.denyMin || 0);
     return r;
   }
+  /* ---------- П60 (К8; 06, 354, 405, 406, 875): фильтр цензуры ----------
+     game.censor — строками: pairs «фраза | ответ · ответ»; keys «слово, форма, форма | ответ · ответ»; neg, notNeg, curse, except — списки
+     через запятую или с новой строки (в них могут быть и два слова); curse — и «начало*», «*часть*». Срабатывает: фраза — слова подряд;
+     ключевое рядом с негативным (зазор — до одного слова, порядок любой), «не» перед негативным снимает, кроме notNeg. */
+  function normCensor(c) {
+    c = c && typeof c === 'object' ? c : {};
+    c.on = !!c.on; c.free = !!c.free; c.fromCh = Math.max(1, parseInt(c.fromCh, 10) || 1);
+    ['pairs', 'keys', 'neg', 'notNeg', 'curse', 'except', 'curseText', 'alertWord', 'alertText'].forEach(function (k) { c[k] = String(c[k] || ''); });
+    return c;
+  }
+  function wordList(s) { return String(s || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function answers(s) { return String(s || '').split('·').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function censorRows(s) { return String(s || '').split('\n').map(function (l) { var i = l.indexOf('|'); return i < 0 ? null : { t: l.slice(0, i).trim(), a: answers(l.slice(i + 1)) }; }).filter(function (x) { return x && x.t && x.a.length; }); }
+  var cenMemo = { key: '', v: null };
+  function censorBuild(c) {
+    var key = JSON.stringify(c);
+    if (cenMemo.key === key) return cenMemo.v;
+    function ws(x) { return voiceNorm(x).split(' ').filter(Boolean); }
+    var b = { pairs: censorRows(c.pairs).map(function (r) { return { w: ws(r.t), a: r.a }; }), keys: [], neg: wordList(c.neg).map(ws), not: wordList(c.notNeg).map(ws),
+      curse: wordList(c.curse).map(function (x) { return { p: voiceNorm(x), s: /^\*/.test(x), e: /\*$/.test(x) }; }).filter(function (x) { return x.p; }),
+      except: wordList(c.except).map(voiceNorm), ca: answers(c.curseText) };
+    censorRows(c.keys).forEach(function (r) { wordList(r.t).forEach(function (k) { b.keys.push({ w: ws(k), a: r.a }); }); });
+    cenMemo = { key: key, v: b };
+    return b;
+  }
+  function seqAt(w, p, from) { if (!p.length) return -1; for (var i = from || 0; i + p.length <= w.length; i++) { var k = 0; while (k < p.length && w[i + k] === p[k]) k++; if (k === p.length) return i; } return -1; }
+  function seqAll(w, p) { var out = [], i = seqAt(w, p, 0); while (i >= 0) { out.push([i, i + p.length]); i = seqAt(w, p, i + 1); } return out; }
+  /* → {hit: что сработало, a: [ответы], why: pair | key | curse} или null */
+  function censorFind(c, text) {
+    var b = censorBuild(c), w = voiceNorm(text).split(' ').filter(Boolean), i, r = null;
+    function cut(x, y) { return w.slice(x, y).join(' ').replace(/\[unk\]/g, '…'); }
+    for (i = 0; i < b.pairs.length; i++) { var at = seqAt(w, b.pairs[i].w, 0); if (at >= 0) return { hit: cut(at, at + b.pairs[i].w.length), a: b.pairs[i].a, why: 'pair' }; }
+    for (i = 0; i < w.length; i++) {
+      if (b.except.indexOf(w[i]) >= 0) continue;
+      if (b.ca.length && b.curse.some(function (x) { var k = w[i].indexOf(x.p); return x.s && x.e ? k >= 0 : x.e ? k === 0 : x.s ? k >= 0 && k === w[i].length - x.p.length : w[i] === x.p; })) return { hit: w[i], a: b.ca, why: 'curse' };
+    }
+    var neg = [];
+    b.not.forEach(function (n) { seqAll(w, n).forEach(function (x) { neg.push(x); }); });
+    b.neg.forEach(function (n) { seqAll(w, n).forEach(function (x) { if (w[x[0] - 1] !== 'не') neg.push(x); }); });
+    if (neg.length) b.keys.some(function (k) {
+      return seqAll(w, k.w).some(function (x) { return neg.some(function (n) {
+        var gap = n[0] >= x[1] ? n[0] - x[1] : x[0] >= n[1] ? x[0] - n[1] : -1;
+        if (gap < 0 || gap > 1) return false;
+        r = { hit: cut(Math.min(n[0], x[0]), Math.max(n[1], x[1])), a: k.a, why: 'key' };
+        return true;
+      }); });
+    });
+    return r;
+  }
+  /* слова и фразы фильтра — в грамматику распознавания */
+  function censorWords(c) {
+    var b = censorBuild(c), s = {};
+    b.pairs.concat(b.keys).forEach(function (x) { s[x.w.join(' ')] = 1; });
+    b.neg.concat(b.not).forEach(function (x) { s[x.join(' ')] = 1; });
+    b.curse.forEach(function (x) { if (!x.s && !x.e) s[x.p] = 1; });
+    if (Object.keys(s).length) s['не'] = 1;
+    return Object.keys(s).filter(Boolean);
+  }
+  /* П60 (877): сказанное против текста — какие слова текста прозвучали по порядку (LCS); from — с какого слова текста. → [номера] */
+  function sayMatch(text, heard, from) {
+    var a = voiceNorm(text).split(' ').filter(Boolean).slice(from || 0), b = voiceNorm(heard).split(' ').filter(function (x) { return x && x !== '[unk]'; }), n = a.length, m = b.length, i, j, L = [];
+    for (i = 0; i <= n; i++) { L.push([]); for (j = 0; j <= m; j++) L[i][j] = 0; }
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    var out = [];
+    i = j = 0;
+    while (i < n && j < m) { if (a[i] === b[j] && L[i][j] === L[i + 1][j + 1] + 1) { out.push(i + (from || 0)); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    return out;
+  }
+  function sayOk(text, heard, strict) { var n = voiceNorm(text).split(' ').filter(Boolean).length; return n > 0 && sayMatch(text, heard).length >= Math.ceil(n * (strict || 70) / 100 - 1e-9); }
+  /* П60: особые задания, которые ведёт приложение — tasks[].perf */
+  var TASK_PERF = [['', '— нет —'], ['speech', 'прочесть вслух'], ['anthem', 'спеть (засчитывается по последним словам)'], ['debate', 'двое по очереди: фразы и ходы'], ['route', 'сканировать и произносить: системы, потом персонажи'], ['slogan', 'лозунг: показать и спросить позже'], ['dark', 'произнести незаметно от других телефонов']];
+  function normPerf(t) {
+    t.perf = TASK_PERF.some(function (x) { return x[0] === t.perf; }) ? t.perf : '';
+    ['perfText', 'perfText2', 'perfSys'].forEach(function (k) { t[k] = String(t[k] || ''); });
+    t.perfTail = Math.max(1, parseInt(t.perfTail, 10) || 5);
+    t.perfMin = Math.max(0.1, +t.perfMin || 2);
+    t.perfStrict = Math.max(0, Math.min(100, parseInt(t.perfStrict, 10) || 0));
+  }
+  function rowsOf(s) { return String(s || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
   /* П59 (К9, часть 2; 06, 185, 302, 303, 355–360, 422): зависимости game.deps — ход и смысл полей — src/player/dep.js.
      lines1–3, says, stillLines, fadeLines — строками: одна строка — одна фраза, «текст | подпись кнопки». */
   function normDep(d) {
@@ -802,6 +900,7 @@
     // П51 (Т83-16 а), П52 (06, 938): «необязательно» — пока не открылось, не держит «конец дня»; открылось — держит
     t.opt = !!t.opt;
     // П59 (К9; 06, 928; Т83-22 а): осмотр — прибор examApp, бейджи examWho (пусто — все персонажи); отсканированы все — выполнено
+    normPerf(t);   // П60 (К8)
     t.examApp = String(t.examApp || '');
     t.examWho = Array.isArray(t.examWho) ? t.examWho : [];
     // П52 (Т84-18 б, Т85-14 б): «действует до главы» N — не выполнено к концу своей главы: продолжается с того же места до конца
@@ -1736,7 +1835,7 @@
      (не задан — как ok). */
   var SOUND_EVENTS = [['note', 'уведомление'], ['msg', 'сообщение в чате'], ['ok', 'код принят'], ['err', 'код отклонён / ошибка'], ['scan', 'QR отсканирован'],
     ['glitch', 'сбой'], ['win', 'мини-игра: успех'], ['lose', 'мини-игра: провал'], ['remind', 'напоминание о непрочитанном файле'], ['read', 'Прочтено'],
-    ['task', 'новое задание'], ['ask', 'запрос: назначить исполнителя']];   // П48 (Т78-8 б): task — окно «новое задание»; ask — окно запроса назначающему
+    ['censor', 'фильтр цензуры сработал'], ['task', 'новое задание'], ['ask', 'запрос: назначить исполнителя']];   // П48 (Т78-8 б): task — окно «новое задание»; ask — окно запроса назначающему
   /* Свой звук для события: персонажа (с наибольшей главой ≤ текущей) важнее общего. */
   function soundFor(game, ev, acc, chapter) { var x = soundEntry(game, ev, acc, chapter); return x ? x.file : ''; }
   /* П41: сама запись своего звука (loud, quiet) или null; громкий ли — soundLoud. */
@@ -2281,7 +2380,7 @@
 
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
-    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
+    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
     torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
@@ -2357,6 +2456,10 @@
         }
       }
       else if (a.type === 'app') route(a, 'app', { id: a.app });
+      else if (a.type === 'censor') {   // П60 (354, 405 (8)): общий ключ censor:all или censor:<персонаж>
+        var ct = a.to === 'self' || a.to == null ? (ctx.self ? [ctx.self] : ['all']) : Array.isArray(a.to) && a.to.length ? a.to : ['all'];
+        ct.forEach(function (id) { out.net.push({ t: 'set', key: 'censor:' + id, value: a.op === 'hold' ? { until: plus(Math.max(1, +a.sec || 60) * 1000), at: now } : { off: a.op !== 'on', at: now }, local: id === ctx.self || id === 'all' }); });
+      }
       else if (a.type === 'dep') route(a, 'depset', { dep: a.dep || '', op: a.op || 'calm' });   // П59
       // П56 (К4-г; 06, 176): запрос персонажу — ответ уходит событием (терминалу и правилам)
       else if (a.type === 'ask') route(a, 'ask', { id: a.id || String(a.title || '') + '|' + String(a.text || ''), title: a.title || '', text: a.text || '', yes: a.yes || '', no: a.no || '', evYes: a.evYes || '', evNo: a.evNo || '' });
@@ -2991,6 +3094,21 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П60 (К8): фильтр и особые задания
+    var cz = game.censor;
+    if (cz && cz.on) {
+      if (!censorWords(cz).length && !cz.curse) warn('Фильтр: включён, но списки пусты.');
+      censorRows(cz.pairs).concat(censorRows(cz.keys), [{ t: 'мат', a: answers(cz.curseText) }]).forEach(function (r) { r.a.forEach(function (x) { var f = censorFind(cz, x); if (f) err('Фильтр: ответ «' + x + '» сам срабатывает («' + f.hit + '») — будет по кругу.'); }); });
+      if (cz.curse && !answers(cz.curseText).length) warn('Фильтр: у грубых слов нет ответа — они не срабатывают.');
+    }
+    (game.tasks || []).forEach(function (t) {
+      if (!t.perf) return;
+      var nm = 'Задание «' + (t.title || '?') + '»';
+      if (!rowsOf(t.perfText).length) err(nm + ': нет текста, который надо произнести.');
+      if (t.perf === 'debate' && !rowsOf(t.perfText2).length) err(nm + ': нет фраз второго участника.');
+      if (t.perf === 'route' && !rowsOf(t.perfSys).length) warn(nm + ': нет списка систем.');
+      if (cz && cz.on) rowsOf(t.perfText).concat(rowsOf(t.perfText2)).forEach(function (x) { var f = censorFind(cz, x); if (f) warn(nm + ': в тексте есть то, на что срабатывает фильтр у стоящих рядом: «' + f.hit + '».'); });
+    });
     // П59 (К9): зависимости
     (game.deps || []).forEach(function (d) {
       var nm = 'Зависимость «' + d.name + '»';
@@ -3479,7 +3597,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

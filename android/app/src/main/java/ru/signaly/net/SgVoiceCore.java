@@ -65,6 +65,10 @@ public class SgVoiceCore {
   public volatile boolean vidable, vidFront = true;
   /** П25: модель загрузить заранее (мини-игры голосом), даже если голос выключен. */
   public volatile boolean preload;
+  /* ---------- П60 (К8; 06, 354, 405, 875): фильтр и «произнесите» — решает приложение: ему идёт всё услышанное ---------- */
+  /** fwd — каждую законченную фразу отдать приложению (said); cfgFree — распознавать свободно; extra — слова и фразы в грамматику. */
+  public volatile boolean fwd, cfgFree;
+  List<String> extra = new ArrayList<>();
   /** Сеансы: ключ состояния центра «spy:<я>:<шпион>» → {sid, spy, until}. */
   final Map<String, String[]> spies = new LinkedHashMap<>();
   final Map<String, Long> spyUntil = new LinkedHashMap<>();
@@ -272,6 +276,11 @@ public class SgVoiceCore {
     spyable = Boolean.TRUE.equals(o.get("spyable"));
     vidable = Boolean.TRUE.equals(o.get("vidable"));
     vidFront = !"back".equals(SgJson.s(o, "vidCam"));
+    fwd = Boolean.TRUE.equals(o.get("fwd"));   // П60
+    cfgFree = fwd && Boolean.TRUE.equals(o.get("free"));
+    List<String> ex = new ArrayList<>();
+    if (fwd) for (Object x : SgJson.a(o.get("words"))) { String w = norm(String.valueOf(x)); if (!w.isEmpty()) ex.add(w); }
+    extra = ex;
     preload = Boolean.TRUE.equals(o.get("preload"));   // П25: в пакете мини-игры — модель загрузить заранее
     Object mc = o.get("minConf");
     if (mc instanceof Number) minConf = ((Number) mc).doubleValue();
@@ -281,18 +290,24 @@ public class SgVoiceCore {
   public synchronized List<String> words() {
     LinkedHashSet<String> s = new LinkedHashSet<>();
     for (Phrase p : phrases) for (String w : p.words) if (!w.isEmpty()) s.add(w);
+    for (String e : extra) for (String w : e.split(" ")) s.add(w);   // П60
     return new ArrayList<>(s);
   }
 
-  public synchronized boolean empty() { return !free && !spyOn() && phrases.isEmpty() && !digits; }
+  public synchronized boolean empty() { return !free && !fwd && !spyOn() && phrases.isEmpty() && !digits; }
 
   /** Грамматика Vosk: фразы, цифры и [unk] (всё прочее — «непонятно», а не ближайшая фраза). */
   public synchronized String grammar() {
-    if (free || spyOn()) return null;   // П16: свободное распознавание — без грамматики; П25: и пока этот телефон слушают
+    if (free || cfgFree || spyOn()) return null;   // П16: свободное распознавание — без грамматики; П25: и пока этот телефон слушают
     LinkedHashSet<String> g = new LinkedHashSet<>();
     for (Phrase p : phrases) {
       StringBuilder b = new StringBuilder();
       for (String w : p.words) { if (b.length() > 0) b.append(' '); b.append(spell(w)); }
+      g.add(b.toString());
+    }
+    for (String e : extra) {   // П60: слова фильтра и того, что просят произнести
+      StringBuilder b = new StringBuilder();
+      for (String w : e.split(" ")) { if (b.length() > 0) b.append(' '); b.append(spell(w)); }
       g.add(b.toString());
     }
     if (digits) for (String[] d : DIGITS) g.add(d[0]);
@@ -337,6 +352,11 @@ public class SgVoiceCore {
       StringBuilder b = new StringBuilder();
       for (String x : w) if (!"[unk]".equals(x)) { if (b.length() > 0) b.append(' '); b.append(x); }
       spyText(b.toString(), false);
+    }
+    if (fwd) {
+      boolean any = false;
+      for (String x : w) if (!"[unk]".equals(x)) any = true;
+      if (any) out.toApp(SgJson.str(SgJson.map("t", "voice", "said", String.join(" ", w), "bg", bg, "at", stamp())));
     }
     String r = match(w, c, bg);
     heardAt = out.now();

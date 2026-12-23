@@ -341,7 +341,7 @@ await pA.evaluate(() => { const g = window.sgPlayer.P.game, b = g.accounts.find(
 ok(await waitFor(async () => pA.evaluate(() => window.sgPlayer.P.tasksDone().some((t) => t.id === 'tEx'))), 'отсканированы все — задание выполнено');
 await closeDlg(pA);
 console.log('Зависимости: ход, доза, фраза, высказаться, глава 3 (П59, К9)');
-await pA.evaluate(() => { window.SG_DEP_MIN = 1; window.sgPlayer.P.state.chapter = 1; window.sgPlayer.P.mine().stolen = {}; });
+await pA.evaluate(() => { window.SG_DEP_MIN = 1; window.sgPlayer.P.state.chapter = 1; window.sgPlayer.P.mine().stolen = {}; Object.assign(window.sgPlayer.game().deps[0], { lateFrom: 0, lateTo: 0 }); });
 await pB.evaluate(() => { window.SG_DEP_MIN = 1; });
 const depOf = (p, id) => p.evaluate((i) => window.sgPlayer.P.depList().find((d) => d.id === i), id);
 const depSend = (acc, dep, op) => pM.evaluate(([a, d, o]) => window.SGNet.msg(['acc:' + a], 'depset', { dep: d, op: o }), [acc, dep, op]);
