@@ -267,6 +267,20 @@ await scan(pA, 'QR-PANEL2', 'use');
 ok((await text(pA)) === 'Работает.', 'второй раз — обычный ответ');
 await scan(pB, 'QR-PANEL2', 'look'); await scan(pB, 'QR-PANEL2', 'use');
 ok((await text(pB)) === 'Работает.', 'сначала осмотрел — ловушки нет');
+// В1 (06, 864): глава 3 — ловушка от любого прибора, и «осмотреть»; прибор без своего ответа — как «осмотреть», измерение не тратит
+await pB.evaluate(() => { const G = window.sgPlayer.P.game, k = window.SG.byId(G.codes, 'kTrap'); G.codes.push(Object.assign({}, k, { id: 'kAny', code: 'QR-ANY', trapAny: true, trapText: 'Дым!', trapActions: [] }), Object.assign({}, k, { id: 'kAnyL', code: 'QR-ANY', app: 'look', trap: false, answer: 'Панель цела.' })); });
+await scan(pB, 'QR-ANY', 'look');
+ok(/Дым!/.test(await text(pB)), 'ловушка от любого прибора: первое же «осмотреть» — тоже');
+await scan(pB, 'QR-ANY', 'look');
+ok((await text(pB)) === 'Панель цела.', 'второй раз — обычный ответ «осмотреть»');
+const spent = () => pB.evaluate(() => window.sgPlayer.P.mine().appUses.pT || 0);
+const byTool = async (c) => { await closeDlg(pB); await pB.evaluate((x) => { const P = window.sgPlayer.P, a = window.SG.byId(P.game.apps, 'pT'); P.openApp(a); P.appScanned(x); }, c); await sleep(200); };
+const was = await spent();
+await byTool('QR-VALVE');
+ok((await text(pB)) === 'Вентиль блестит.' && (await spent()) === was, 'прибор без своего ответа на точке — как «осмотреть» (общий код), измерение цело: ' + await text(pB));
+await byTool('QR-STORE');
+ok(/room-unknown/.test(await cls(pB)) && (await spent()) === was, 'неизвестный отсек прибором — измерение цело');
+await closeDlg(pB); await back(pB);
 // красный лист
 await scan(pB, 'QR-SHEET', 'look');
 ok(/Сломанный вентилятор\.\s*ДАННЫЕ ПОВРЕЖДЕНЫ/.test(await text(pB)) && await waitFor(async () => ((await M.st(pB, 'sheet:kSheet')) || {}).st === 'bad'), 'красный лист, глава 1 — описание и «данные повреждены»');

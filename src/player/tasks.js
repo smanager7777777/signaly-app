@@ -233,7 +233,8 @@
   /* ---------- П48 (К6-б): запрос назначающему ---------- */
   function cfg() { return SG.infCfg(P.game); }
   function accName(id) { var a = SG.byId(P.game.accounts || [], id); return a ? (a.num ? a.num + ' · ' : '') + (a.name || '?') : '?'; }
-  function reqLeft(t, s) { var r = s['taskreq:' + t.id]; return r && r.at ? r.at + cfg().wait * 60000 - Net.now() : cfg().wait * 60000; }
+  function reqLeft(t, s) { if (SG.taskAuto(s, P.game.taskBoss)) return 0;   // В1 (06, 351, 604): назначающий в авторежиме — система решает сразу
+    var r = s['taskreq:' + t.id]; return r && r.at ? r.at + cfg().wait * 60000 - Net.now() : cfg().wait * 60000; }
   P.taskAsks = function () { return P.game && P.acc() && P.game.taskBoss === me() ? SG.taskRequests(P.game, stateMap(), P.state.chapter || 1) : []; };
   /* окно запроса: отметить picks кандидатов → «НАЗНАЧИТЬ»; «СВЕРНУТЬ» — плашка в ЗДН */
   var askWin = null, askTimer = 0;
@@ -331,7 +332,8 @@
         var at = Net.now();
         Net.set('taskreq:' + t.id, { at: at });
         // П49 (923): вызов назначающего — до решения системы
-        Net.set(callKey(t), { on: true, at: at, until: at + cfg().wait * 60000, title: txt('taskAsk'), text: t.title || '' });
+        // В1 (06, 351, 929): не звонить тому, кто в авторежиме или отдыхает в Рекреации
+        if (!SG.taskAuto(s, P.game.taskBoss) && !(P.resting && P.resting(P.game.taskBoss))) Net.set(callKey(t), { on: true, at: at, until: at + cfg().wait * 60000, title: txt('taskAsk'), text: t.title || '' });
       }
       else if (r && online && reqLeft(t, s) <= 0) assign(t, SG.taskChoice(P.game, t, s, ch, false, Net.now()).slice(0, t.picks), 'auto');
     });
@@ -368,7 +370,7 @@
   Net.on('welcome', function () { setTimeout(here, 500); setTimeout(busyWrite, 900); });
   function asks() {
     var req = autoTick();
-    if (!req.length || P.game.taskBoss !== me()) return;
+    if (!req.length || P.game.taskBoss !== me() || (P.autoMe && P.autoMe())) return;
     var s0 = stateMap();
     function ak(t) { return t.id + ((s0['taskasg:' + t.id] || {}).again ? '@again' : ''); }   // П51: повторный запрос — снова окно
     req.filter(function (t) { return !askSeen[ak(t)]; }).forEach(function (t) {

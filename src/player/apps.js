@@ -34,9 +34,10 @@
       // П55 (184; Т82-2 а): бейдж другого — передать (кнопка «ОТДАТЬ» или своего ответа на этот бейдж у предмета нет)
       var to = a.give ? SG.badgeAcc(P.game, code) : null;
       if (giving === a.id && !to) { P.sound('err'); $('scanlay-hint').textContent = 'НУЖЕН БЕЙДЖ ПОЛУЧАТЕЛЯ'; return; }
-      if (to && to.id !== P.state.account && (giving === a.id || r.kind === 'badge')) { giveAsk(a, to); return; }
-      // не считать: чужой QR, карточку бейджа, ответ «как осмотреть» (864); у пропадающего — и отказ
-      if (a.uses && r.kind !== 'wrong' && r.kind !== 'badge' && !(r.code && r.code.app !== a.id) && !(a.gone && !r.ok)) {
+      if (to && to.id !== P.state.account && (giving === a.id || r.kind === 'badge' || (r.code && r.code.app !== a.id))) { giveAsk(a, to); return; }
+      // не считать: чужой QR, карточку бейджа, отсек (заперт или просто описание), QR раньше своей главы, ответ «как осмотреть» (864);
+      // у пропадающего — и отказ (В1: запертый отсек и ранний QR раньше тратили измерение)
+      if (a.uses && r.kind === 'code' && r.code.app === a.id && !(a.gone && !r.ok)) {
         m.appUses[a.id] = (m.appUses[a.id] || 0) + 1;
         P.save();
         var nl = left(a);

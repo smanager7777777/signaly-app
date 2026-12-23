@@ -1116,7 +1116,7 @@
      roomSt — при каком статусе действует ('' — открыт и лучше; из подходящих берётся с самым высоким; locked, unknown — пока
      закрыт: например, ремонт двери). sheet: N — красный лист: до главы N к ответу — «данные повреждены»; скан пишет центру
      sheet:<id кода> = {at, ch, st: 'bad' | 'true'}. trap — ловушка: использовали, не осмотрев этот QR в этой главе, — trapText и
-     trapActions вместо ответа (один раз); trapAny — и любым прибором; trapWho — для кого. */
+     trapActions вместо ответа (один раз); trapAny — любым прибором, и «осмотреть» (В1; 864 — глава 3); trapWho — для кого. */
   var ROOM_ST = [['unknown', 'неизвестен'], ['locked', 'заблокирован'], ['open', 'открыт'], ['better', 'улучшен'], ['truth', 'правда']];
   function roomRank(st) { for (var i = 0; i < ROOM_ST.length; i++) if (ROOM_ST[i][0] === st) return i; return 2; }
   function normRoom(r) {
@@ -2792,8 +2792,9 @@
         }
       }
     }
-    // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора; П55 (06, 864): не настроен — как «осмотреть»
-    var apps = baseTool(app) ? [app, '', 'look'] : app ? [app, 'look'] : [app];
+    // П46 (06, 177): у основного предмета — сначала коды с ним, потом коды без прибора; П55 (06, 864): не настроен — как «осмотреть».
+    // В1: и у прочих приборов — тоже: «осмотреть» отвечает и кодом без прибора, значит, и они (раньше — «только для…»)
+    var apps = baseTool(app) ? [app, '', 'look'] : app ? [app, 'look', ''] : [app];
     // П57 (К5; 06, 411, 874): QR отсека или точки в нём — по статусу
     var room = (game.rooms || []).length ? roomOfCode(game, raw) : null, rst = room ? (state.rooms || {})[room.id] || roomStatus(room, null, state.chapter) : '', fit = {};
     if (room) {
@@ -2816,7 +2817,7 @@
       if (ok && !whenOk(game, code, state.vars, state.account)) return code.whenMode === 'wrong' ? { kind: 'wrong' } : { kind: 'code', code: code, ok: false, cond: false, variant: v };
       return { kind: 'code', code: code, ok: ok, variant: v };
     }
-    if (room && norm(room.code) === c && (!app || baseTool(app))) return { kind: 'room', room: room, st: rst };   // открыт, а ответа нет: описание отсека
+    if (room && norm(room.code) === c) return { kind: 'room', room: room, st: rst };   // открыт, а ответа нет: описание отсека (В1, 864: любым прибором)
     // П49 (Т81-12 а, 13 а): бейдж персонажа — без своего кода у прибора показывается карточка сотрудника (не вход)
     var ba = badgeAcc(game, raw);
     if (ba) return { kind: 'badge', account: ba };
@@ -2834,6 +2835,14 @@
       if (!pickVariant(c, state) && !allowed(c.who, state.account)) return false;
       return whenOk(game, c, state.vars || {}, state.account);
     }).map(function (c) { return { title: c.funcTitle, code: c.code || '', voice: c.voice || '' }; });
+  }
+
+  /* В1 (06, 864; глава 3): ловушка, которая срабатывает от любого прибора, — код с trapAny на этом QR, доступный персонажу */
+  function trapOf(game, state, raw) {
+    var c = norm(raw);
+    return c ? game.codes.filter(function (k) {
+      return k.trap && k.trapAny && norm(k.code) === c && (state.chapter || 1) >= k.chapter && (pickVariant(k, state) || allowed(k.who, state.account)) && whenOk(game, k, state.vars || {}, state.account);
+    })[0] || null : null;
   }
 
   /* Особый ответ персонажу: подходящий по «кому» и главе; конкретный персонаж важнее «всем», поздняя глава — ранней. */
@@ -4316,7 +4325,7 @@
     folderKey: folderKey,
     folderLevel: folderLevel,
     folderList: folderList,
-    allCodes: allCodes, badgeOf: badgeOf, badgeAcc: badgeAcc,
+    allCodes: allCodes, trapOf: trapOf, badgeOf: badgeOf, badgeAcc: badgeAcc,
     visibleBlocks: visibleBlocks,
     mPair: mPair,
     storyVoices: storyVoices,

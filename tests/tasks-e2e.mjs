@@ -362,6 +362,14 @@ const probs3 = await pA.evaluate(() => {
   G.rules.push({ id: 'rx', on: 'skew', side: 'low', acc: 'нет-такого', actions: [] });
   return window.SG.problems(window.SG.normalize(G), {}).map((p) => p.text);
 });
+// В1 (06, 351, 604, 929): назначающий в авторежиме — без вызова и окна, система решает сразу; в Рекреации — без вызова
+for (const p of [pA, pB, pC, pM]) await p.evaluate(() => { const P = window.sgPlayer.P; ['zAuto', 'zRest'].forEach((id) => P.game.tasks.push(window.SG.normTask({ id, title: id, who: ['aA', 'aB'], open: 'manual' }))); P.game.rest = Object.assign({}, P.game.rest, { on: true }); });
+await pM.evaluate(() => { const n = window.sgPlayer.net; n.set('auto:aC', true); n.set('taskopen:zAuto', { at: n.now() }); });
+ok(await waitFor(async () => ((await cst('taskasg:zAuto')) || {}).by === 'auto', 9000) && !(await cst('call:aC:task:zAuto')) && !(await pC.locator('#dlg.on .ask-cand').count()), 'назначающий в авторежиме: система назначила сразу, без вызова и окна');
+await pM.evaluate(() => { const n = window.sgPlayer.net; n.set('auto:aC', false); n.set('relax:aC', { until: n.now() + 60000 }); });
+await waitFor(async () => (await cst('auto:aC')) === false);
+await pM.evaluate(() => { const n = window.sgPlayer.net; n.set('taskopen:zRest', { at: n.now() }); });
+ok(await waitFor(async () => !!(await cst('taskreq:zRest')), 9000) && !(await sleep(700)) && !(await cst('call:aC:task:zRest')), 'назначающий отдыхает: запрос есть, вызова нет');
 ok(probs3.some((t) => /ID-MEDIC.*повторяется/.test(t)) && probs3.some((t) => /перекос.*персонажа нет|Правило.*персонажа нет/.test(t)), '«Проверка»: код совпадает с бейджем; правило перекоса — нет персонажа');
 
 ok(errors.length === 0, 'без ошибок страниц' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));

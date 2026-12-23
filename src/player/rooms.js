@@ -37,12 +37,15 @@
       } }, { label: 'НЕТ', cls: 'dim' }] });
   }
 
-  /* ---------- ловушка (864): использовали, не осмотрев этот QR в этой главе ---------- */
+  /* ---------- ловушка (864): использовали, не осмотрев этот QR в этой главе; trapAny — первое же сканирование любым прибором, и
+     «осмотреть» (глава 3), — В1: раньше «осмотреть» её снимало ---------- */
   function looked() { var m = P.mine(); if (!m.looked || typeof m.looked !== 'object') m.looked = {}; return m.looked; }
   P.trapScan = function (r, app, ap, raw) {
-    var c = r.kind === 'code' ? r.code : null, k = SG.norm(raw), ch = P.state.chapter || 1, L = looked();
-    if (app === 'look') { L[k] = ch; P.saveSoon(); return false; }
-    if (!c || !c.trap || !r.ok || L[k] === ch) return false;
+    var k = SG.norm(raw), ch = P.state.chapter || 1, L = looked(), any = app ? SG.trapOf(P.game, P.flatState(), raw) : null;
+    var c = any || (r.kind === 'code' ? r.code : null);
+    if (any && (any.trapWho || []).length && any.trapWho.indexOf(me()) < 0) { any = null; c = r.kind === 'code' ? r.code : null; }
+    if (app === 'look' && !(any && L[k] !== ch)) { L[k] = ch; P.saveSoon(); return false; }
+    if (!c || !c.trap || (!any && !r.ok) || L[k] === ch) return false;
     if ((c.trapWho || []).length && c.trapWho.indexOf(me()) < 0) return false;
     if (!c.trapAny && app !== 'use') return false;
     L[k] = ch;   // один раз: дальше QR отвечает как обычно
