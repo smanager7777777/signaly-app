@@ -940,6 +940,13 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 #depbar span{position:relative}
 #scanlay.dep-cam video{animation:depcam 1.1s steps(6) infinite}
 @keyframes depcam{0%{filter:blur(14px) contrast(1.6)}40%{filter:blur(7px) hue-rotate(40deg)}70%{filter:blur(18px) brightness(1.5)}100%{filter:blur(10px)}}
+/* П65 (К12-б): блок и тревога */
+#blkw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:86;background:#111;color:#c8c8c8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;overflow:auto}
+#blkw[hidden]{display:none}
+#blkw.alarm{background:#a00000;color:#fff;justify-content:flex-start;padding-top:12vh}
+#blkw.alarm .say-title{color:#fff;font-size:24px}
+#blkw.alarm .btn{border-color:#fff;color:#fff;max-width:380px}
+#blkw .btn{max-width:380px}
 /* П64 (К12-а): потасовка и сцена */
 #duelw,#scenew{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;overflow:auto}
 #duelw{z-index:88}

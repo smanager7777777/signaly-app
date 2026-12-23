@@ -94,6 +94,32 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П65 (К12-б)
+    robNone: 'НИЧЕГО НЕ НАШЛОСЬ',
+    alarmAsk: 'ПОДНЯТЬ ТРЕВОГУ?',
+    blkTitle: 'УСТРОЙСТВО ЗАБЛОКИРОВАНО',
+    blkText: 'ОБРАТИТЕСЬ К КАПИТАНУ',
+    blkBoth: 'ОБРАТИТЕСЬ К КАПИТАНУ ИЛИ К ВЛАДЕЛЬЦУ',
+    blkOwner: 'ОБРАТИТЕСЬ К ВЛАДЕЛЬЦУ',
+    blkCall: 'ПОПРОСИТЬ СНЯТЬ',
+    blkOther: 'устройство заблокировано',
+    blkMore: 'ПРОДЛИТЬ НАКАЗАНИЕ',
+    blkNothing: 'НИЧЕГО',
+    blkFree: 'ПОНЯТЬ И ПРОСТИТЬ',
+    blkNo: 'НЕ ПРОЩАТЬ',
+    blkDebt: 'БУДЕШЬ ДОЛЖЕН',
+    blkShame: 'ОБЪЯВИТЬ ВСЕМ',
+    debtAsk: 'СТАТЬ ДОЛЖНИКОМ?',
+    visitWait: 'ОЖИДАНИЕ ДОСТУПА…',
+    visitAsk: 'ДАТЬ ДОСТУП?',
+    visitRob: 'ОБЫСКАТЬ КОМНАТУ?',
+    bagEmpty: 'ПУСТО',
+    bagOpened: 'Кто-то это уже открывал.',
+    bagNoise: 'Рядом с вашими вещами кто-то шумит.',
+    tripGo: 'НАЧАТЬ ЭКСПЕДИЦИЮ',
+    tripReady: 'Готовы',
+    tripWrong: 'НЕ ТО МЕСТО',
+    tripMore: 'Нужно ещё участников:',
     // П64 (К12-а)
     duelOpp: 'СОПЕРНИК',
     duelFree: 'ВЫ ПРОХОДИТЕ ДАЛЬШЕ',
@@ -548,6 +574,9 @@
     g.line = normLine(g.line);   // П63 (К11)
     g.air = normAir(g.air);
     g.duel = normDuel(g.duel);   // П64 (К12-а)
+    g.theft = normTheft(g.theft);   // П65 (К12-б)
+    g.bags = (Array.isArray(g.bags) ? g.bags : []).map(normBag);
+    g.trips = (Array.isArray(g.trips) ? g.trips : []).map(normTrip);
     normSpyKinds(g);
     // П26 (Т37-6 А): порог движения «в руках» (м/с²; дрожание между замерами датчика)
     g.handsThr = +g.handsThr > 0 ? Math.min(2, +g.handsThr) : 0.08;
@@ -706,7 +735,7 @@
   }
   function sayOk(text, heard, strict) { var n = voiceNorm(text).split(' ').filter(Boolean).length; return n > 0 && sayMatch(text, heard).length >= Math.ceil(n * (strict || 70) / 100 - 1e-9); }
   /* П60: особые задания, которые ведёт приложение — tasks[].perf */
-  var TASK_PERF = [['', '— нет —'], ['speech', 'прочесть вслух'], ['anthem', 'спеть (засчитывается по последним словам)'], ['debate', 'двое по очереди: фразы и ходы'], ['route', 'сканировать и произносить: системы, потом персонажи'], ['slogan', 'лозунг: показать и спросить позже'], ['dark', 'произнести незаметно от других телефонов']];
+  var TASK_PERF = [['', '— нет —'], ['speech', 'прочесть вслух'], ['anthem', 'спеть (засчитывается по последним словам)'], ['debate', 'двое по очереди: фразы и ходы'], ['route', 'сканировать и произносить: системы, потом персонажи'], ['slogan', 'лозунг: показать и спросить позже'], ['dark', 'произнести незаметно от других телефонов'], ['visit', 'войти в чужой отсек: владелец даёт доступ']];
   function normPerf(t) {
     t.perf = TASK_PERF.some(function (x) { return x[0] === t.perf; }) ? t.perf : '';
     ['perfText', 'perfText2', 'perfSys'].forEach(function (k) { t[k] = String(t[k] || ''); });
@@ -740,6 +769,32 @@
   }
   /* что сказать, чтобы получить отсрочку: конец фразы, не больше трёх слов (185) */
   function depWords(text) { return voiceNorm(String(text || '').replace(/[*_#~]/g, '')).split(' ').filter(Boolean).slice(-3).join(' '); }
+  /* П65 (К12-б; 06, 546, 591, 621–623): кража — src/player/theft.js. Числа — по главам: «1, 3» — в главе 1 и дальше; минуты */
+  function normTheft(t) {
+    t = t && typeof t === 'object' ? t : {};
+    t.on = !!t.on; t.boss = String(t.boss || ''); t.noTexts = String(t.noTexts || '');
+    t.detectMin = nums(t.detectMin, [1, 3]); t.falseMin = nums(t.falseMin, [3, 5]); t.blockMin = nums(t.blockMin, [6, 10]); t.usedMin = nums(t.usedMin, [10, 15]); t.noiseMin = nums(t.noiseMin, [0.5, 2]);
+    t.moreMin = +t.moreMin > 0 ? +t.moreMin : 3; t.shameCh = Math.max(1, parseInt(t.shameCh, 10) || 2);
+    t.except = t.except && typeof t.except === 'object' && !Array.isArray(t.except) ? t.except : {};
+    return t;
+  }
+  /* багаж: находки по порядку — первая, которая подходит персонажу и главе; n — сколько всего отдаст коробка */
+  function normBag(b) {
+    b = b && typeof b === 'object' ? b : {};
+    b.id = b.id || uid('bg'); b.name = String(b.name || 'Багаж'); ['code', 'owner', 'text'].forEach(function (k) { b[k] = String(b[k] || ''); });
+    b.ch = Math.max(1, parseInt(b.ch, 10) || 1); b.n = Math.max(0, b.n == null || b.n === '' ? 4 : parseInt(b.n, 10) || 0);
+    b.items = (Array.isArray(b.items) ? b.items : []).map(function (x) { x = x && typeof x === 'object' ? x : {}; x.id = x.id || uid('bi'); x.who = Array.isArray(x.who) ? x.who : []; x.ch = Math.max(1, parseInt(x.ch, 10) || 1); x.text = String(x.text || ''); x.actions = Array.isArray(x.actions) ? x.actions : []; return x; });
+    return b;
+  }
+  /* экспедиция — src/player/trip.js */
+  function normTrip(t) {
+    t = t && typeof t === 'object' ? t : {};
+    t.id = t.id || uid('tr'); t.name = String(t.name || 'Экспедиция'); ['code', 'text', 'wrongText', 'line'].forEach(function (k) { t[k] = String(t[k] || ''); });
+    t.who = Array.isArray(t.who) ? t.who : [];
+    ['startActions', 'wrongActions', 'doneActions'].forEach(function (k) { t[k] = Array.isArray(t[k]) ? t[k] : []; });
+    t.points = (Array.isArray(t.points) ? t.points : []).map(function (p) { p = p && typeof p === 'object' ? p : {}; p.id = p.id || uid('tp'); ['code', 'title', 'text'].forEach(function (k) { p[k] = String(p[k] || ''); }); p.who = Array.isArray(p.who) ? p.who : []; p.need = Math.max(1, parseInt(p.need, 10) || 1); p.opt = !!p.opt; p.actions = Array.isArray(p.actions) ? p.actions : []; return p; });
+    return t;
+  }
   /* П64 (К12-а; 06, 187, 418, 863): потасовка, выстрел и сцена — ход в src/player/duel.js. goneImg — заставка, *Audio — записи жертвы;
      fallInfo, fallSynth — блоки, которые остаются у остальных; doseLeft — сколько доз остаётся на всех (-1 — не трогать) */
   function normDuel(d) {
@@ -3000,6 +3055,8 @@
         codeKey: 'code', comment: 'comment', where: 'where', app: c.app || '' });
     });
     if (game.cabinet && game.cabinet.on && game.cabinet.code) out.push({ key: 'cab', kind: 'cabinet', code: game.cabinet.code, label: game.cabinet.name, group: 'Отсеки', obj: game.cabinet, codeKey: 'code', comment: 'comment', where: 'where' });   // П58
+    (game.bags || []).forEach(function (b) { if (b.code) out.push({ key: 'g' + b.id, kind: 'bag', code: b.code, label: b.name, group: 'Сцены', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });   // П65
+    (game.trips || []).forEach(function (b) { if (b.code) out.push({ key: 't' + b.id, kind: 'trip', code: b.code, label: b.name, group: 'Сцены', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });
     (game.boxes || []).forEach(function (b) { if (b.code) out.push({ key: 'x' + b.id, kind: 'box', code: b.code, label: b.name, group: 'Отсеки', obj: b, codeKey: 'code', comment: 'comment', where: 'where' }); });
     (game.rooms || []).forEach(function (r) {   // П57
       if (r.code) out.push({ key: 'r' + r.id, kind: 'room', code: r.code, label: r.name, group: 'Отсеки', obj: r, codeKey: 'code', comment: 'comment', where: 'where' });
@@ -3241,6 +3298,14 @@
       if (!sp.checkCode && !sp.checkSettings) warn('Шпионаж: жертве негде проверить линию (нет кода и строки в настройках)');
     }
     taskProblems(game, err, warn);
+    // П65 (К12-б)
+    if (game.theft && game.theft.on && !byId(game.accounts, game.theft.boss)) warn('Кражи: не выбран капитан — снять блок с нарушителя сможет только пульт.');
+    (game.bags || []).forEach(function (b) { if (!b.code) warn('Багаж «' + b.name + '»: нет QR.'); });
+    (game.trips || []).forEach(function (t) {
+      if (!t.code) err('Экспедиция «' + t.name + '»: нет QR входа.');
+      if (!t.points.some(function (p) { return !p.opt; })) err('Экспедиция «' + t.name + '»: нет обязательных точек — кончится сразу.');
+      t.points.forEach(function (p) { if (!p.code) err('Экспедиция «' + t.name + '»: у точки «' + (p.title || '?') + '» нет QR.'); });
+    });
     // П63 (К11): горячая линия
     if (game.line && game.line.on) {
       if (!game.line.code) err('Горячая линия: нет номера.');
@@ -3257,6 +3322,7 @@
     (game.tasks || []).forEach(function (t) {
       if (!t.perf) return;
       var nm = 'Задание «' + (t.title || '?') + '»';
+      if (t.perf === 'visit') { if (!byId(game.rooms || [], t.perfSys)) err(nm + ': не выбран отсек.'); return; }
       if (!rowsOf(t.perfText).length) err(nm + ': нет текста, который надо произнести.');
       if (t.perf === 'debate' && !rowsOf(t.perfText2).length) err(nm + ': нет фраз второго участника.');
       if (t.perf === 'route' && !rowsOf(t.perfSys).length) warn(nm + ': нет списка систем.');
@@ -3752,7 +3818,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normTheft: normTheft, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

@@ -21,7 +21,7 @@
   P.perfOn = function () { return !!running || !!debMine(); };
 
   /* кнопка в окне задания (tasks.js) */
-  P.perfBtn = function (t) { return t.perf && t.perf !== 'slogan' && open().some(function (x) { return x.id === t.id; }) ? { label: T('perfGo'), fn: function () { P.perfStart(t.id); } } : null; };
+  P.perfBtn = function (t) { return t.perf && t.perf !== 'slogan' && t.perf !== 'visit' && open().some(function (x) { return x.id === t.id; }) ? { label: T('perfGo'), fn: function () { P.perfStart(t.id); } } : null; };
   P.perfStart = function (id) {
     var t = open().filter(function (x) { return x.id === id; })[0];
     if (!t) return;

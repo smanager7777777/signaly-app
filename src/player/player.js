@@ -960,6 +960,8 @@
     if (!game) return;
     app = app || '';
     if (!app && acc() && P.lineCode && P.lineCode(raw)) return true;   // П63: номер горячей линии
+    if (source === 'scan' && acc() && P.tripScan && P.tripScan(raw)) return true;   // П65: экспедиция — QR значат другое
+    if (acc() && P.theftScan && P.theftScan(raw, app)) return true;   // П65: своя каюта после взлома, экран заблокированного, багаж
     var r = SG.resolveCode(game, flatState(), raw, app);
     var T = game.texts;
     var ap = SG.toolOf(game, app);

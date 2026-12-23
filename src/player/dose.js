@@ -145,6 +145,7 @@
     if (stock(cab) < 1) return;
     P.doActions([{ type: 'term', name: cab.var, op: 'add', value: -1 }, { type: 'term', name: r.var, op: 'add', value: 1, accs: [me()] }]);
     stolen()[r.id] = (stolen()[r.id] || 0) + 1;
+    if (P.hook) P.hook('loot', '@cabinet', r.id);   // П65
     P.saveSoon();
     P.later(function () { P.notice(T('itemGot'), r.name); });
   }

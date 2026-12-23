@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись',
       tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
@@ -1473,6 +1474,43 @@
       lineEd(g),
       h('div', { class: 'card' }, h('h3', { text: '«Дебаты»: слово-сигнал' }), h('div', { class: 'grid2' }, fld('Начало слова', c, 'alertWord'), fld('Надпись на красном', c, 'alertText')))];
   }
+  /* ---------- П65 (К12-б): кражи, багаж, экспедиции ---------- */
+  function theftEd(g) {
+    var t = g.theft = SG.normTheft(g.theft);
+    function nm(label, k, hint) { var o = { v: t[k].join(', ') }; return fld(label, o, 'v', { hint: hint, after: function () { t[k] = o.v; SG.normTheft(t); changed(); } }); }
+    var owners = g.accounts.filter(function (a) { return (g.rooms || []).some(function (r) { return r.owner === a.id; }) || (g.cabinet && g.cabinet.medic === a.id); });
+    return h('div', { class: 'card theft-card' }, h('h3', { text: 'Кража из чужой каюты и шкафчика' }), check('Есть', t, 'on', render),
+      t.on ? h('div', {}, h('div', { class: 'hint', text: 'Минуты — по главам через запятую: «1, 3» — в главе 1 одна, дальше три.' }),
+        h('div', { class: 'grid3' }, fld('Кто снимает блок (капитан)', t, 'boss', { options: [['', '— нет —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })) }), nm('Владелец застанет, если вошёл раньше, минут', 'detectMin'), nm('Ложное подозрение — блок', 'falseMin')),
+        h('div', { class: 'grid3' }, nm('Виновному — блок', 'blockMin'), nm('Украл и употребил — блок', 'usedMin'), nm('Владельцу багажа — «шум» через', 'noiseMin')),
+        h('div', { class: 'grid2' }, fld('«Продлить наказание», минут', t, 'moreMin', { type: 'number' }), fld('Порицание и долг — с главы', t, 'shameCh', { type: 'number' })),
+        fld('Отмена тревоги — надписи (каждая с новой строки)', t, 'noTexts', { area: true, rows: 4 }),
+        owners.map(function (a) { if (!Array.isArray(t.except[a.id])) t.except[a.id] = []; return h('div', { class: 'f' }, h('label', { text: a.name + ': кого не предлагать случайным' }), whoEditor(t.except[a.id], '')); })) : null);
+  }
+  function bagsEd(g) {
+    return h('div', { class: 'card bags-card' }, h('h3', { text: 'Багаж' }), g.bags.map(function (b, i) {
+      SG.normBag(b);
+      return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', b, 'name'), fld('QR', b, 'code', { button: randBtn(b, 'code', 6) }), fld('Чей', b, 'owner', { options: [['', 'общий']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })) })),
+        h('div', { class: 'grid3' }, fld('С главы', b, 'ch', { type: 'number' }), fld('Находок на всех', b, 'n', { type: 'number' }), fld('«Осмотреть»', b, 'text')),
+        b.items.map(function (x, j) { return h('div', { class: 'card' }, h('div', { class: 'grid2' }, fld('Что нашёл', x, 'text'), fld('С главы', x, 'ch', { type: 'number' })), h('div', { class: 'f' }, h('label', { text: 'Кому попадётся (никто не отмечен — любому)' }), whoEditor(x.who, '')), actionsEditor(x.actions, true),
+          h('button', { class: 'small danger', text: 'Убрать находку', on: { click: function () { b.items.splice(j, 1); changed(); render(); } } })); }),
+        h('button', { class: 'small', text: '+ Находка', on: { click: function () { b.items.push({}); SG.normBag(b); changed(); render(); } } }), h('button', { class: 'small danger', text: 'Удалить багаж', on: { click: function () { g.bags.splice(i, 1); changed(); render(); } } }));
+    }), h('button', { text: '+ Багаж', on: { click: function () { g.bags.push(SG.normBag({ code: randomCode(6) })); changed(); render(); } } }));
+  }
+  function tripsEd(g) {
+    return h('div', { class: 'card trips-card' }, h('h3', { text: 'Экспедиции' }), g.trips.map(function (t, i) {
+      SG.normTrip(t);
+      return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', t, 'name'), fld('QR входа', t, 'code', { button: randBtn(t, 'code', 6) }), fld('Строка вверху экрана', t, 'line', { placeholder: t.name })),
+        fld('Текст у входа', t, 'text', { area: true, rows: 2 }), h('div', { class: 'f' }, h('label', { text: 'Участники (никто не отмечен — все); начнётся, когда готовы все' }), whoEditor(t.who, '')),
+        t.points.map(function (p, j) { return h('div', { class: 'card' }, h('div', { class: 'grid3' }, fld('Точка', p, 'title'), fld('QR (можно тот же, что у другого места)', p, 'code'), fld('Сколько человек вместе (за 10 с)', p, 'need', { type: 'number' })),
+          fld('Что видит', p, 'text', { area: true, rows: 2 }), h('div', { class: 'f' }, h('label', { text: 'Для кого (никто не отмечен — для всех)' }), whoEditor(p.who, '')), check('Необязательная', p, 'opt'), actionsEditor(p.actions, true),
+          h('button', { class: 'small danger', text: 'Убрать точку', on: { click: function () { t.points.splice(j, 1); changed(); render(); } } })); }),
+        h('button', { class: 'small', text: '+ Точка', on: { click: function () { t.points.push({}); SG.normTrip(t); changed(); render(); } } }),
+        fld('Чужой QR — текст', t, 'wrongText', { placeholder: g.texts.tripWrong }), h('div', { class: 'f' }, h('label', { text: 'Чужой QR — действия' }), actionsEditor(t.wrongActions, true)),
+        h('div', { class: 'f' }, h('label', { text: 'Началась — действия' }), actionsEditor(t.startActions, true)), h('div', { class: 'f' }, h('label', { text: 'Закончилась — действия' }), actionsEditor(t.doneActions, true)),
+        h('button', { class: 'small danger', text: 'Удалить экспедицию', on: { click: function () { g.trips.splice(i, 1); changed(); render(); } } }));
+    }), h('button', { text: '+ Экспедиция', on: { click: function () { g.trips.push(SG.normTrip({ code: randomCode(6) })); changed(); render(); } } }));
+  }
   /* ---------- П64 (К12): сцены ---------- */
   function pScenes() {
     var g = P.game, d = g.duel = SG.normDuel(g.duel);
@@ -1488,7 +1526,8 @@
           d.scene ? h('div', {}, h('div', { class: 'grid2' }, num('Музыка, минут', 'fallMin'), num('Заставка и тишина, секунд', 'goneSec')), h('div', { class: 'grid2' }, num('«Не доставлено», минут', 'deadMin'), num('Возвращение: без уведомлений, секунд', 'backSec')),
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
             med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
-            h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null)];
+            h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
+      theftEd(g), bagsEd(g), tripsEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
@@ -1509,11 +1548,11 @@
   function perfEd(t) {
     var k = t.perf;
     return h('div', { class: 'card perf-card' }, h('h3', { text: 'Голосом' }), fld('Как выполняется', t, 'perf', { options: SG.TASK_PERF, after: render }),
-      k ? fld(k === 'debate' ? 'Фразы того, кому назначено (каждая с новой строки)' : k === 'route' ? 'Лозунги по порядку (каждый с новой строки)' : 'Текст', t, 'perfText', { area: true, rows: k === 'speech' || k === 'anthem' || k === 'debate' || k === 'route' ? 8 : 2 }) : null,
+      k === 'visit' ? fld('Отсек (владелец разрешит — выполнено)', t, 'perfSys', { options: [['', '— не выбран —']].concat((P.game.rooms || []).filter(function (r) { return r.owner; }).map(function (r) { return [r.id, r.name]; })) }) : k ? fld(k === 'debate' ? 'Фразы того, кому назначено (каждая с новой строки)' : k === 'route' ? 'Лозунги по порядку (каждый с новой строки)' : 'Текст', t, 'perfText', { area: true, rows: k === 'speech' || k === 'anthem' || k === 'debate' || k === 'route' ? 8 : 2 }) : null,
       k === 'anthem' ? fld('Сколько последних слов засчитать', t, 'perfTail', { type: 'number' }) : null,
       k === 'debate' ? h('div', {}, fld('Фразы напарника', t, 'perfText2', { area: true, rows: 8 }), fld('Ход, минут', t, 'perfMin', { type: 'number' })) : null,
       k === 'route' ? fld('Системы по порядку', t, 'perfSys', { area: true, rows: 6, hint: '«название | QR», каждая с новой строки. Потом — бейджи всех остальных.' }) : null,
-      k && k !== 'slogan' ? fld('Сколько % слов хватит (0 — как у игры)', t, 'perfStrict', { type: 'number' }) : null);
+      k && k !== 'slogan' && k !== 'visit' ? fld('Сколько % слов хватит (0 — как у игры)', t, 'perfStrict', { type: 'number' }) : null);
   }
   /* ---------- П59 (К9; 06, 185, 303, 355–360, 422): зависимости ---------- */
   function pDeps() {

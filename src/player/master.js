@@ -844,6 +844,8 @@
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
     if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
     if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
+    if ((g.trips || []).length && P.tripCard) box.appendChild(P.tripCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П65
+    if (g.theft && g.theft.on && P.theftCard) box.appendChild(P.theftCard({ h: h, card: card, btn: btn, need: need, done: done }));
     if (g.duel && g.duel.on && P.duelCard) box.appendChild(P.duelCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П64 (К12)
     if (g.temp && g.temp.on) box.appendChild(tempCard());   // П61 (К10)
     if (g.censor && g.censor.on && P.censorCard) box.appendChild(P.censorCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П60 (К8)

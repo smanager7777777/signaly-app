@@ -35,7 +35,8 @@
     if (Net.url && !Net.up && downAt && Date.now() - downAt > (window.SG_LINK_MS || LINK_MS)) return txt('noLink');
     var i = P.interOn();
     if (i) return SG.chapterFlow(P.game, i.n).inter.title || txt('pauseLine');
-    return P.pauseOn() ? txt('pauseLine') : '';
+    var tr = P.tripNow && P.tripNow();   // П65 (882): строка экспедиции
+    return P.pauseOn() ? txt('pauseLine') : tr ? tr.line || tr.name : '';
   };
   function sync() {
     if (!P.game || !P.state) return;
