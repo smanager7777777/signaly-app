@@ -154,7 +154,19 @@
     stealing = null;
     if (res === 'ok' && P.game.cabinet) loot(P.game.cabinet, resOf(s.res));
   });
+  /* П64 (863): хранилище-синтезатор — сколько отдать; складывается в общую переменную box.var, которую показывает терминал */
+  function synth(box) {
+    var r = resOf(box.res), n = r ? count(r) : 0;
+    P.sound('key');
+    if (!r || !n) { P.sound('err'); P.dialog({ title: box.name, warn: true, cls: 'instr', text: (r ? r.name + ': 0' : T('empty')) }); return; }
+    var bt = [], k;
+    function give(k) { return function () { if (!online() || count(r) < k) return; for (var i = 0; i < k; i++) spendStolen(r); P.doActions([{ type: 'term', name: r.var, op: 'add', value: -k, accs: [me()] }, { type: 'term', name: box.var, op: 'add', value: k }]); P.sound('ok'); }; }
+    for (k = 1; k <= Math.min(n, 6); k++) bt.push({ label: String(k), fn: give(k) });
+    if (n > 6) bt.push({ label: 'ВСЕ (' + n + ')', fn: give(n) });
+    P.dialog({ title: T('synthGive'), cls: 'instr synth-win', text: r.name + ' ×' + n, buttons: bt.concat([{ label: 'ОТМЕНА', cls: 'dim' }]) });
+  }
   function boxOpen(box, app) {
+    if (box.var && app !== 'look') { synth(box); return; }
     var l = (P.game.res || []).map(function (r) { return { r: r, n: Math.max(0, +S()['box:' + box.id + ':' + r.id] || 0) }; }).filter(function (x) { return x.n > 0; });
     P.sound('key');
     if (app !== 'use' || !l.length) { P.dialog({ title: box.name, cls: 'instr', text: app === 'use' ? T('empty') : box.text || T('lookNone') }); return; }

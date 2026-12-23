@@ -37,13 +37,14 @@ export const SETS = {
   // П36 (Т48-9 а): прежний mech-e2e (~4 мин) — 5 частей по механикам; общая подготовка — tests/mech-common.mjs
   'mech-hack': { cmd: 'node tests/mech-hack.mjs playwright SHOTS', sec: 40, net: true },
   'mech-codes': { cmd: 'node tests/mech-codes.mjs playwright SHOTS', sec: 60, net: true },
+  'mech-scene': { cmd: 'node tests/mech-scene.mjs playwright SHOTS', sec: 40, net: true },   // П64
   'mech-voice': { cmd: 'node tests/mech-voice.mjs playwright SHOTS', sec: 40, net: true },   // П60
   'mech-games': { cmd: 'node tests/mech-games.mjs playwright SHOTS', sec: 45, net: true },
   'mech-camera': { cmd: 'node tests/mech-camera.mjs playwright SHOTS', sec: 90, net: true },
   'mech-spy': { cmd: 'node tests/mech-spy.mjs playwright SHOTS', sec: 110, net: true },
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
-export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes', 'mech-voice'];
+export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes', 'mech-voice', 'mech-scene'];
 const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
 const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'net-e2e', 'raw-fields'];
 
@@ -64,6 +65,7 @@ export const RULES = [
   [/^src\/player\/(hack|temp)\.js$/, ['mech-hack', 'mech-spy']],
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
   [/^src\/player\/(censor|ideo|voice|line|radio)\.js$/, ['mech-voice', 'mech-codes', 'vox-e2e']],   // П60
+  [/^src\/player\/duel\.js$/, ['mech-scene']],   // П64 (К12)
   [/^src\/player\/(btns|rooms|dose|dep)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
   [/^src\/player\/master\.js$/, ['net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
   [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»

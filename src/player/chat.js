@@ -397,6 +397,7 @@
   function sendChat(ch, text, photo, o) {
     o = o || {};
     if (!Net.url) { P.dialog({ title: P.game.texts.offline, warn: true, text: 'Телефон не подключён к сети.' }); return false; }
+    if (P.isDead && /^acc:/.test(ch) && P.isDead(ch.slice(4))) { P.sound('err'); P.dialog({ title: P.game.texts.notSent, warn: true, text: '' }); return false; }   // П64 (418)
     var to = ch === 'all' ? ['all'] : [ch];
     var body = { text: text || '' };
     if (/^grp:/.test(ch)) {

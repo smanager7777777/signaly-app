@@ -8,9 +8,10 @@
 
   /* ---------- очередь показа (Т18-2 А): новое ждёт закрытия открытого окна; авария и сбой — поверх (свои слои) ---------- */
   var queue = [];
-  function busy() { return $('dlg').classList.contains('on'); }
+  function busy() { return $('dlg').classList.contains('on') || !!(P.hushOn && P.hushOn()); }   // П64: во время сцены уведомления ждут
   function later(fn) { if (busy()) queue.push(fn); else fn(); }
   P.later = later;
+  P.flushLater = function () { if (!busy() && queue.length) queue.shift()(); };   // П64
   P.on('closed', function () {
     setTimeout(function () { if (!busy() && queue.length) queue.shift()(); }, 60);
   });

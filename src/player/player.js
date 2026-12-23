@@ -1279,6 +1279,7 @@
   /* П13 (Т4-3): общие переменные — состояние центра «var:имя»; на телефоне — копия state.vars, «{{имя}}» в текстах. */
   function fillVars(text) { return game ? SG.fillVars(text, game, state && state.vars, state && state.account) : text; }
   P.fillVars = fillVars;
+  P.openBlock = openBlock;   // П64
   var varsPaint = 0;
   function onState(key, value) {
     if (!game) return;

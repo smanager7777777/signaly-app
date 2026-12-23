@@ -94,6 +94,26 @@
     cabNone: 'Пока никому.',
     cabLeft: 'Осталось:',
     cabGive: 'ВЫДАТЬ?',
+    // П64 (К12-а)
+    duelOpp: 'СОПЕРНИК',
+    duelFree: 'ВЫ ПРОХОДИТЕ ДАЛЬШЕ',
+    duelOut: 'ВЫ ВЫБЫЛИ',
+    duelNext: 'ПОБЕДА. ЖДИТЕ СЛЕДУЮЩЕГО',
+    duelDraw: 'НИЧЬЯ',
+    duelWon: 'ВЫ ВЫИГРАЛИ',
+    duelLost: 'ВЫ ПРОИГРАЛИ',
+    duelGive: 'ОТДАЙТЕ ПРЕДМЕТ',
+    duelTake: 'ВЫ ПОБЕДИЛИ',
+    duelGot: 'ПОЛУЧЕНО',
+    duelPick: 'ВЫБЕРИТЕ ЦЕЛИ',
+    duelFire: 'ОГОНЬ',
+    sceneInfo: 'СВЕДЕНИЯ',
+    sceneSynth: 'СИНТЕЗАТОР',
+    sceneCut: 'СЦЕНА УДАЛЕНА',
+    sceneLeave: 'ВЫЙДИТЕ В ДРУГУЮ КОМНАТУ',
+    sceneBack: 'ПЕРЕЗАГРУЗКА ПРОФИЛЯ',
+    notSent: 'НЕ ДОСТАВЛЕНО',
+    synthGive: 'СКОЛЬКО ОТДАТЬ?',
     // П63 (К11)
     lineAsk: 'ГОВОРИТЕ',
     lineOk: 'ВАС СЛЫШАТ',
@@ -527,6 +547,7 @@
     g.temp = normTemp(g.temp);   // П61 (К10)
     g.line = normLine(g.line);   // П63 (К11)
     g.air = normAir(g.air);
+    g.duel = normDuel(g.duel);   // П64 (К12-а)
     normSpyKinds(g);
     // П26 (Т37-6 А): порог движения «в руках» (м/с²; дрожание между замерами датчика)
     g.handsThr = +g.handsThr > 0 ? Math.min(2, +g.handsThr) : 0.08;
@@ -608,6 +629,7 @@
     r.id = r.id || uid('rs'); r.name = String(r.name || 'Вещество'); r.var = String(r.var || '');
     ['desc', 'voice', 'takeText', 'denyText'].forEach(function (k) { r[k] = String(r[k] || ''); });
     r.takeActions = Array.isArray(r.takeActions) ? r.takeActions : [];
+    r.keep = !!r.keep;                                // П64 (863): сцена «остаётся N доз» это вещество не трогает
     r.any = !!r.any;                                  // П59 (360 (4)): снимает любую тягу
     r.calmMin = Math.max(0, +r.calmMin || 0);         // свой срок покоя, мин (0 — как у зависимости)
     r.denyCh = Math.max(0, parseInt(r.denyCh, 10) || 0);
@@ -718,7 +740,49 @@
   }
   /* что сказать, чтобы получить отсрочку: конец фразы, не больше трёх слов (185) */
   function depWords(text) { return voiceNorm(String(text || '').replace(/[*_#~]/g, '')).split(' ').filter(Boolean).slice(-3).join(' '); }
-  function normBox(b) { b = b && typeof b === 'object' ? b : {}; b.id = b.id || uid('bx'); b.name = String(b.name || 'Ящик'); b.code = String(b.code || ''); b.text = String(b.text || ''); return b; }
+  /* П64 (К12-а; 06, 187, 418, 863): потасовка, выстрел и сцена — ход в src/player/duel.js. goneImg — заставка, *Audio — записи жертвы;
+     fallInfo, fallSynth — блоки, которые остаются у остальных; doseLeft — сколько доз остаётся на всех (-1 — не трогать) */
+  function normDuel(d) {
+    d = d && typeof d === 'object' ? d : {};
+    function n(k, def, lo) { d[k] = d[k] == null || d[k] === '' || !isFinite(+d[k]) ? def : Math.max(lo, +d[k]); }
+    d.on = !!d.on; d.scene = d.scene !== false;
+    n('pickSec', 5, 1); n('restSec', 15, 1); n('lives', 2, 1); n('maxDraw', 10, 1); n('minPick', 2, 1); n('fallMin', 13, 0); n('goneSec', 60, 0); n('deadMin', 4, 0); n('backSec', 60, 0); n('doseLeft', 5, -1);
+    ['cheat', 'goneImg', 'fallAudio', 'deadAudio', 'fallInfo', 'fallSynth', 'backColor'].forEach(function (k) { d[k] = String(d[k] || ''); });
+    return d;
+  }
+  function shuffle(l, rnd) { l = l.slice(); for (var i = l.length - 1; i > 0; i--) { var j = Math.floor((rnd || Math.random)() * (i + 1)), x = l[i]; l[i] = l[j]; l[j] = x; } return l; }
+  function duelPairs(list) { var l = shuffle(list), p = []; while (l.length > 1) p.push([l.pop(), l.pop()]); return { pairs: p, free: l[0] || '' }; }
+  var BEATS = { r: 's', s: 'p', p: 'r' };
+  /* ход пары y: ca, cb — выборы; o: {cheat, final, lives, maxDraw}. В финале части 1 и 3 (по счёту проигранных) мошенник проигрывает */
+  function duelTurn(y, ca, cb, o) {
+    var r = Object.assign({}, y), part = y.la + y.lb;
+    if (o.final && (part === 0 || part === 2)) { if (o.cheat === y.a) ca = BEATS[cb]; else if (o.cheat === y.b) cb = BEATS[ca]; }
+    var w = ca === cb ? '-' : BEATS[ca] === cb ? y.a : y.b;
+    r.res = { ca: ca, cb: cb, w: w }; r.t = y.t + 1;
+    if (w === '-') { r.dr = y.dr + 1; if (r.dr > o.maxDraw) r.win = '-'; }
+    else { r.dr = 0; if (w === y.a) r.lb++; else r.la++; if (r.la >= o.lives) r.win = y.b; else if (r.lb >= o.lives) r.win = y.a; }
+    return r;
+  }
+  /* 187: отметил себя — в себя; отметил мошенника — в него; иначе — случайно */
+  function duelVictim(list, by, cheat, rnd) { return list.indexOf(by) >= 0 ? by : cheat && list.indexOf(cheat) >= 0 ? cheat : list[Math.floor((rnd == null ? Math.random() : rnd) * list.length)]; }
+  /* 863: после сцены на всех — total доз: сначала сохраняются вещества не из шкафчика, потом — из него; не хватает — остаток в шкафчике.
+     По одной на персонажа, тем, у кого нет зависимости от этого вещества; жертве — нет. Вещество с отметкой keep не трогается. */
+  function doseReset(game, vals, total, victim, rnd) {
+    var acts = [], left = total, accs = shuffle(game.accounts.filter(function (a) { return !a.tester && a.id !== victim; }).map(function (a) { return a.id; }), rnd), main = game.cabinet && game.cabinet.on ? game.cabinet.res : '', busy = {};
+    function cnt(r, id) { return Math.max(0, Math.floor(+varValue(game, vals, r.var, id) || 0)); }
+    var list = (game.res || []).filter(function (r) { return !r.keep && r.var; }).sort(function (a, b) { return (a.id === main ? 1 : 0) - (b.id === main ? 1 : 0); });
+    list.forEach(function (r) {
+      var have = game.accounts.reduce(function (s, a) { return s + cnt(r, a.id); }, 0), n = Math.min(have, left), who = {};
+      left -= n;
+      var ok = accs.filter(function (id) { return !(game.deps || []).some(function (d) { return d.acc === id && d.res.indexOf(r.id) >= 0; }); });
+      if (!ok.length) ok = accs;
+      for (var i = 0; i < n && ok.length; i++) { ok.sort(function (a, b) { return (busy[a] || 0) - (busy[b] || 0); }); var id = ok[0]; busy[id] = (busy[id] || 0) + 1; who[id] = (who[id] || 0) + 1; }
+      game.accounts.forEach(function (a) { if (cnt(r, a.id) !== (who[a.id] || 0)) acts.push({ type: 'term', name: r.var, op: '=', value: who[a.id] || 0, accs: [a.id] }); });
+    });
+    if (main && game.cabinet.var) acts.push({ type: 'term', name: game.cabinet.var, op: '=', value: Math.max(0, left) });
+    return acts;
+  }
+  function normBox(b) { b = b && typeof b === 'object' ? b : {}; b.id = b.id || uid('bx'); b.name = String(b.name || 'Ящик'); b.code = String(b.code || ''); b.text = String(b.text || ''); b.var = String(b.var || ''); b.res = String(b.res || ''); return b; }
   function normCabinet(c) {
     c = c && typeof c === 'object' ? c : {};
     c.on = !!c.on; c.name = String(c.name || 'Шкафчик');
@@ -2458,7 +2522,7 @@
 
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
-    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', temp: 'Временный перехват', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
+    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', duel: 'Потасовка', temp: 'Временный перехват', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
     torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
@@ -2534,6 +2598,7 @@
         }
       }
       else if (a.type === 'app') route(a, 'app', { id: a.app });
+      else if (a.type === 'duel') out.net.push({ t: 'set', key: 'duelreq', value: { at: now, to: Array.isArray(a.to) ? a.to : [] }, local: true });   // П64
       else if (a.type === 'temp') {   // П61: открыть персонажам / больше не открывать никому
         if (a.op === 'stop') out.net.push({ t: 'set', key: 'temp:stop', value: { at: now }, local: true });
         else (a.to === 'self' || a.to == null ? (ctx.self ? [ctx.self] : tempWho(game)) : Array.isArray(a.to) && a.to.length ? a.to : tempWho(game)).forEach(function (id) { out.net.push({ t: 'set', key: 'temp:' + id, value: { at: now }, local: id === ctx.self }); });
@@ -3529,6 +3594,7 @@
     if (game.textSample) used[game.textSample] = true;
     game.accounts.forEach(function (a) { if (a.firewallImg) used[a.firewallImg] = true; });   // П62
     (game.deps || []).forEach(function (d) { [d.whisper].concat(d.voices || []).forEach(function (f) { if (f) used[f] = true; }); });   // П59
+    if (game.duel) ['goneImg', 'fallAudio', 'deadAudio'].forEach(function (k) { if (game.duel[k]) used[game.duel[k]] = true; });   // П64
     var r = game.radio;
     if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
     return used;
@@ -3686,7 +3752,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

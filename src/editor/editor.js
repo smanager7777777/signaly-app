@@ -445,7 +445,7 @@
   /* ---------- вкладки ---------- */
   var TABS = [
     ['general', 'Общее'], ['chapters', 'Главы и стили'], ['accounts', 'Аккаунты'], ['header', 'Шапка и меню'], ['blocks', 'Блоки данных'],
-    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['deps', 'Зависимости'], ['censor', 'Фильтр'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
+    ['codes', 'Коды'], ['voice', 'Голос'], ['apps', 'Приборы'], ['rooms', 'Отсеки'], ['res', 'Вещества'], ['deps', 'Зависимости'], ['censor', 'Фильтр'], ['scenes', 'Сцены'], ['events', 'Сеть и события'], ['tasks', 'Задания'], ['games', 'Мини-игры'], ['table', 'Таблица кодов'], ['media', 'Медиа'], ['check', 'Проверка'], ['qr', 'QR-коды'], ['sstv', 'SSTV (звук для терминала)'], ['preview', 'Предпросмотр']
   ];
   function renderNav() {
     var nav = $('nav');
@@ -468,7 +468,7 @@
     var p = $('panel');
     var keepScroll = p.scrollTop;
     p.innerHTML = '';
-    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, deps: pDeps, censor: pCensor, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
+    var f = { general: pGeneral, chapters: pChapters, accounts: pAccounts, header: pHeader, blocks: pBlocks, codes: pCodes, voice: pVoice, apps: pApps, rooms: pRooms, res: pRes, deps: pDeps, censor: pCensor, scenes: pScenes, events: pEvents, tasks: pTasks, games: pGames, table: pTable, media: pMedia,
       check: pCheck, qr: pQr, sstv: pSstv, preview: pPreview }[ui.tab];
     add(p, f());
     if (ui.tab !== 'preview') p.scrollTop = keepScroll;
@@ -488,6 +488,7 @@
       pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
       interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       lookNone: 'Основной предмет: на QR нет ответа или он ещё не открыт', askYes: 'Запрос: кнопка «да»', askNo: 'Запрос: кнопка «нет»',
+      duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись',
       tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
       sayTitle: 'Голос: произнесите', sayHint: 'Голос: не расслышано', sayKbd: 'Голос: ввести текстом', perfGo: 'Задание голосом: начать', perfScan: 'Задание голосом: наведите на', perfNoMate: 'Дебаты: нет напарника', perfTurn: 'Дебаты: ваш ход', perfWait: 'Дебаты: ход напарника', perfSys: 'Счёт: систем', perfAcc: 'Счёт: персонажей', perfDup: 'Бейдж уже засчитан', perfCheck: 'Незаметное задание: проверка', perfHeard: 'Незаметное задание: услышали', sloganAsk: 'Лозунг: запрос', sloganFail: 'Лозунг: провал (экран закрыт)',
@@ -1137,6 +1138,7 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
+        case 'duel': return [h('div', { class: 'hint', text: 'Начать потасовку. Кто участвует — ниже (никто не отмечен — все, кроме авторежима).' }), toEd(a)];
         case 'temp': return [selF('Что сделать', a, 'op', [['open', 'открыть'], ['stop', 'больше никому не открывать']], function () { render(); }), a.op === 'stop' ? null : toEd(a)];
         case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
         case 'dep': return [selF('Зависимость', a, 'dep', [['', 'все у персонажа']].concat((g.deps || []).map(function (x) { return [x.id, x.name]; }))), selF('Что сделать', a, 'op', [['calm', 'снять (как доза)'], ['start', 'начать сейчас'], ['hold', 'приостановить'], ['go', 'продолжить'], ['off', 'выключить совсем']]), toEd(a)];
@@ -1213,6 +1215,7 @@
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
         if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
         if (a.type === 'dep') a.op = 'calm';
+        if (a.type === 'duel') a.to = [];
         if (a.type === 'temp') { a.op = 'open'; a.to = []; }
         if (a.type === 'censor') { a.op = 'off'; a.to = []; }
         if (a.type === 'chapter') a.n = 2;
@@ -1470,6 +1473,23 @@
       lineEd(g),
       h('div', { class: 'card' }, h('h3', { text: '«Дебаты»: слово-сигнал' }), h('div', { class: 'grid2' }, fld('Начало слова', c, 'alertWord'), fld('Надпись на красном', c, 'alertText')))];
   }
+  /* ---------- П64 (К12): сцены ---------- */
+  function pScenes() {
+    var g = P.game, d = g.duel = SG.normDuel(g.duel);
+    function num(label, k, hint) { return fld(label, d, k, { type: 'number', hint: hint, after: function () { SG.normDuel(d); } }); }
+    function med(label, k, t) { return h('div', { class: 'f' }, h('label', { text: label }), mediaSelect({ type: t, get file() { return d[k]; }, set file(v) { d[k] = v || ''; } }, render)); }
+    var accs = [['', '— нет —']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), bl = [['', '— нет —']].concat(g.blocks.map(function (b) { return [b.id, b.title || '?']; }));
+    return [h('h1', { text: 'Сцены' }),
+      h('div', { class: 'card duel-card' }, h('h3', { text: 'Потасовка: камень, ножницы, бумага' }), check('Есть', d, 'on', render),
+        d.on ? h('div', {}, h('div', { class: 'hint', text: 'Начинают действие «Потасовка» или пульт. Пары случайные, проигравший выбывает; победитель выбирает цели.' }),
+          h('div', { class: 'grid3' }, num('Выбор, секунд', 'pickSec'), num('Смена соперника, секунд', 'restSec'), num('Проигрышей до выбывания', 'lives')),
+          h('div', { class: 'grid3' }, num('Ничьих подряд — выбывают оба, больше', 'maxDraw'), num('Целей — не меньше', 'minPick'), fld('Видит выбор соперника, но в финале проигрывает', d, 'cheat', { options: accs })),
+          check('После выстрела — сцена', d, 'scene', render),
+          d.scene ? h('div', {}, h('div', { class: 'grid2' }, num('Музыка, минут', 'fallMin'), num('Заставка и тишина, секунд', 'goneSec')), h('div', { class: 'grid2' }, num('«Не доставлено», минут', 'deadMin'), num('Возвращение: без уведомлений, секунд', 'backSec')),
+            h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
+            med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
+            h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null)];
+  }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
     var l = g.line = SG.normLine(g.line), a = g.air = SG.normAir(g.air);
@@ -1555,7 +1575,7 @@
             h('div', { class: 'grid2' }, fld('Название', r, 'name', { after: drawList }), fld('Сколько у персонажа (личная переменная)', r, 'var', { options: vars(true), after: drawList })),
             fld('Описание («?»)', r, 'desc', { area: true, rows: 2 }), fld('Голосовая команда (без имени)', r, 'voice'),
             fld('Принял — текст', r, 'takeText'), h('div', { class: 'f' }, h('label', { text: 'Принял — действия (его телефон)' }), actionsEditor(r.takeActions, true)),
-            check('Снимает любую тягу', r, 'any'), fld('Сколько минут покоя (0 — как у зависимости)', r, 'calmMin', { type: 'number', after: function () { r.calmMin = Math.max(0, +r.calmMin || 0); } }),
+            check('После сцены «остаётся N доз» не трогать', r, 'keep'), check('Снимает любую тягу', r, 'any'), fld('Сколько минут покоя (0 — как у зависимости)', r, 'calmMin', { type: 'number', after: function () { r.calmMin = Math.max(0, +r.calmMin || 0); } }),
             h('div', { class: 'grid2' }, fld('Не действует, начиная с главы (0 — нет)', r, 'denyCh', { type: 'number', after: function () { r.denyCh = Math.max(0, parseInt(r.denyCh, 10) || 0); } }),
               r.denyCh ? fld('Через сколько минут сказать', r, 'denyMin', { type: 'number', after: function () { r.denyMin = Math.max(0, +r.denyMin || 0); } }) : h('div')),
             r.denyCh ? fld('Что сказать', r, 'denyText', { placeholder: g.texts.doseDeny }) : null)];
@@ -1569,7 +1589,7 @@
           h('div', { class: 'f' }, h('label', { text: 'Проникновение — действия' }), actionsEditor(cab.breakActions, true))) : null),
       h('div', { class: 'card box-card' }, h('h3', { text: 'Ящики — спрятать и взять' }), g.boxes.map(function (b, i) {
         SG.normBox(b);
-        return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', b, 'name'), fld('QR', b, 'code', { button: randBtn(b, 'code', 6) }), fld('«Осмотреть»', b, 'text')),
+        return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', b, 'name'), fld('QR', b, 'code', { button: randBtn(b, 'code', 6) }), fld('«Осмотреть»', b, 'text')), h('div', { class: 'grid2' }, fld('Принимает дозы для терминала: в общую переменную', b, 'var', { options: vars(false) }), fld('Какое вещество', b, 'res', { options: [['', '— нет —']].concat(g.res.map(function (r) { return [r.id, r.name]; })) })),
           h('button', { class: 'small danger', text: 'Удалить', on: { click: function () { g.boxes.splice(i, 1); changed(); render(); } } }));
       }), h('button', { text: '+ Ящик', on: { click: function () { g.boxes.push(SG.normBox({ code: randomCode(6) })); changed(); render(); } } }))];
   }

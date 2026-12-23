@@ -303,6 +303,7 @@
   P.sound = function (kind, opt) {
     opt = opt || {};
     // П32 (06, 185): первое чтение сюжетного файла — прочие звуки вибрацией
+    if (kind !== 'key' && P.hushOn && P.hushOn()) return;   // П64 (418)
     if (kind !== 'key' && P.storyQuiet && P.storyQuiet()) { if (navigator.vibrate) navigator.vibrate(60); return; }
     if (!P.sounds() || (kind !== 'key' && P.autoMe && P.autoMe())) return;   // П54 (351): авторежим — молча
     if (LOUD[kind]) {
@@ -450,6 +451,7 @@
   /* ---------- уведомления (Е) ---------- */
   P.notice = function (title, text, o) {
     if (P.autoMe && P.autoMe()) return;   // П54 (351)
+    if (P.hushOn && P.hushOn()) { P.later(function () { P.notice(title, text, o); }); return; }   // П64
     if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     var snd = o && typeof o.sound === 'string' ? o.sound : 'note';   // П38 (Т49-6 б): своё событие звука окна ('remind'); '' — без звука
     if (snd) P.sound(snd);
