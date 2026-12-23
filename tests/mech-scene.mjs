@@ -254,4 +254,41 @@ ok(await waitFor(async () => /покой — 33 %.*тревога — 40 %.*Сп
 await pB.locator('#psyw .btn').click();
 ok(await waitFor(async () => (await psy(pB)) === ''), 'закрыл');
 
+
+console.log('Речь с телефонов, строка вверху, голосование, журнал (П67; 06, 367, 884, 885, 888)');
+for (const p of PAGES) { await p.evaluate(() => {
+  const g = window.sgPlayer.P.game, S = window.SG;
+  g.speeches = [S.normSpeech({ id: 'sp1', name: 'Проба', files: ['win.mp3', 'ev.mp3', 'win.mp3'], sec: 0.4, spread: 0.2 })];
+  g.votes.push({ id: 'vW', name: 'В', title: 'ЧТО ВКЛЮЧИТЬ?', options: ['Раз', 'Два', 'Три'], seconds: 30, to: ['aA'], win: true, quiet: true });
+  window.SG_JR_MS = 1500;
+}); await closeDlg(p); }
+const sp = await pA.evaluate(() => { const S = window.SG, g = window.sgPlayer.P.game, x = g.speeches[0], a = S.speechPlan(g, x, 1000, {}), b = S.speechPlan(g, x, 1000, {}); return { same: JSON.stringify(a) === JSON.stringify(b), who: new Set(a.map((q) => q.acc)).size, up: a.every((q, j) => !j || (q.at - a[j - 1].at >= 400 && q.at - a[j - 1].at <= 600)) }; });
+ok(sp.same && sp.who === 3 && sp.up, 'план речи — одинаковый у всех, куски — с разных телефонов, по очереди');
+for (const p of [pA, pB]) await p.evaluate(() => { const S0 = window.sgPlayer.P.game.accounts; window.sgPlayer.P.game.accounts.forEach((a) => { if (a.id !== 'aA' && a.id !== 'aB') a.tester = true; }); return S0.length; });
+await pA.evaluate(() => window.sgPlayer.P.doActions([{ type: 'speech', speech: 'sp1' }]));
+ok(await waitFor(() => pA.evaluate(() => window.sgPlayer.P.speechOn() && window.sgPlayer.P.hushOn())), 'речь идёт — уведомления ждут');
+const played = async () => [...(await pA.evaluate(() => window.sgPlayer.P.speechPlayed || [])), ...(await pB.evaluate(() => window.sgPlayer.P.speechPlayed || []))].sort().join();
+ok(await waitFor(async () => (await played()) === '0,1,2', 8000), 'все куски прозвучали, каждый — один раз');
+ok(await waitFor(() => pA.evaluate(() => !window.sgPlayer.P.hushOn())), 'кончилась — уведомления снова идут');
+const dl = (p) => p.evaluate(() => document.querySelector('#dayline').textContent);
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'topline', text: 'ТЕРМИНАЛ ЗАНЯТ' }]));
+ok(await waitFor(async () => (await dl(pA)) === 'ТЕРМИНАЛ ЗАНЯТ'), 'строка вверху — с центра');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'topline', text: '' }, { type: 'countdown', on: true, seconds: 180, title: 'ОТСЕК', line: true }]));
+ok(await waitFor(async () => /^ОТСЕК 2:5\d$/.test(await dl(pA))) && !(await pA.locator('#banners .cd').count()), 'отсчёт — строкой, без плашки');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'countdown', on: false }]));
+await pM.evaluate(() => { const v = window.SG.expandActions(window.sgPlayer.P.game, [{ type: 'vote', vote: 'vW' }], { self: null, now: window.SGNet.now(), vars: {} }).net[0]; window.SGNet.set('vote', v.value); });
+ok(await waitFor(async () => (await title(pA)) === 'ГОЛОСОВАНИЕ' && (await pA.locator('#dlg .dlg-btns .btn').count()) === 4), 'голосование — окно сразу');
+await closeDlg(pA);
+await pM.evaluate(() => window.SGNet.set('vote', Object.assign({}, window.SGNet.state.vote, { on: false })));
+await sleep(500);
+ok(!(await pA.locator('#dlg.on').count()), 'итог — не на телефоне');
+await pA.evaluate(() => { const P = window.sgPlayer.P; P.jrWatch(); P.mine().seen.push('bst1'); P.jrWatch(); P.jr('прочёл', 'bst1'); });
+const lg = await pM.evaluate(async () => {
+  const P = window.sgPlayer.P, B = P.logCard({ h: (t, a, ...k) => ({ a, k }), card: (t, ...k) => k, btn: (t, f) => f, need: () => true, done: () => {}, stamp: () => 'x', save: () => {} });
+  B.find((x) => typeof x === 'function')(); await new Promise((r) => setTimeout(r, 2200)); return P.lastLog;
+});
+ok(/=== Инженер Тест ===/.test(lg.text) && /открыл «Журнал смены 1»/.test(lg.text) && /прочёл «Журнал смены 1»/.test(lg.text) && /Чего не увидел никто/.test(lg.text), 'журнал: для чтения');
+const lj = JSON.parse(lg.json);
+ok(lj.v === 1 && lj.events.aA.length > 1 && lj.accounts.length >= 8, 'журнал: для разбора');
+
 await M.finish('СЦЕНЫ');

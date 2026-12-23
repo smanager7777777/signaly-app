@@ -508,6 +508,7 @@
       a.title = a.title || '';
       a.text = a.text || '';
       ['red', 'full', 'siren', 'vibrate', 'torch', 'jam'].forEach(function (k) { if (a[k] == null) a[k] = true; });
+      a.sirenSec = a.sirenSec == null || a.sirenSec === '' ? 10 : Math.max(0, +a.sirenSec || 0);   // П67 (192): сирена на телефоне, с; 0 — пока авария
     });
     g.glitches = Array.isArray(g.glitches) ? g.glitches : [];
     g.glitches.forEach(function (x) {
@@ -588,6 +589,7 @@
     g.duel = normDuel(g.duel);   // П64 (К12-а)
     g.theft = normTheft(g.theft);   // П65 (К12-б)
     g.rest = normRest(g.rest);   // П66 (К12-в)
+    g.speeches = (Array.isArray(g.speeches) ? g.speeches : []).map(normSpeech);   // П67 (К13)
     g.psy = (Array.isArray(g.psy) ? g.psy : []).map(normPsy);
     g.bags = (Array.isArray(g.bags) ? g.bags : []).map(normBag);
     g.trips = (Array.isArray(g.trips) ? g.trips : []).map(normTrip);
@@ -783,6 +785,49 @@
   }
   /* что сказать, чтобы получить отсрочку: конец фразы, не больше трёх слов (185) */
   function depWords(text) { return voiceNorm(String(text || '').replace(/[*_#~]/g, '')).split(' ').filter(Boolean).slice(-3).join(' '); }
+  /* П67 (К13; 06, 367, 884): речь по кускам — src/player/speech.js; sec — сколько звучит кусок (самый длинный), spread — разнос, с */
+  function normSpeech(x) {
+    x = x && typeof x === 'object' ? x : {};
+    x.id = x.id || uid('sp'); x.name = String(x.name || 'Речь'); x.files = Array.isArray(x.files) ? x.files.filter(Boolean) : [];
+    x.sec = +x.sec > 0 ? +x.sec : 5; x.spread = x.spread == null || x.spread === '' ? 2 : Math.max(0, +x.spread || 0);
+    return x;
+  }
+  /* одинаковый на всех телефонах «случайный» порядок: зерно — время начала */
+  function seeded(n) { var a = (Math.floor(+n || 1) % 2147483646) + 1; return function () { a = a * 16807 % 2147483647; return (a - 1) / 2147483646; }; }
+  function speechPlan(game, x, at, st) {
+    var rnd = seeded(at), who = shuffle(game.accounts.filter(function (a) { return !a.tester && !(st || {})['auto:' + a.id]; }).map(function (a) { return a.id; }).sort(), rnd), t = +at + 2000;
+    if (!who.length) return [];
+    return x.files.map(function (f, i) { var q = { i: i, file: f, acc: who[i % who.length], at: Math.round(t) }; t += (x.sec + rnd() * x.spread) * 1000; return q; });
+  }
+  /* П67 (888): журнал игры — текст для мастера и данные для разбора. all — {персонаж: [{t, c, k, i, x}]} */
+  function gameLog(game, all, st) {
+    var ch0 = {}, L = [game.title || 'СИГНАЛЫ', ''];
+    Object.keys(all).forEach(function (a) { all[a].forEach(function (e) { if (!ch0[e.c] || e.t < ch0[e.c]) ch0[e.c] = e.t; }); });
+    function nm(e) { var b = byId(game.blocks, e.i) || byId(game.tasks || [], e.i) || byId(game.res || [], e.i) || byId(game.games || [], e.i) || byId(game.rooms || [], e.i); return b ? '«' + (b.title || b.name || e.i) + '»' : e.i || ''; }
+    function hm(ms) { var m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }
+    game.accounts.forEach(function (a) {
+      var l = all[a.id];
+      if (a.tester && !l) return;
+      L.push('=== ' + (a.name || a.id) + (l ? '' : ' — телефон не ответил') + ' ===');
+      var c = 0, open = {}, read = {};
+      (l || []).forEach(function (e) {
+        if (e.c !== c) { c = e.c; L.push('Глава ' + c); }
+        if (e.k === 'глава') return;
+        var ex = '';
+        if (e.k === 'открыл') open[e.i] = e.t;
+        if (e.k === 'прочёл') { read[e.i] = 1; if (open[e.i]) ex = ' (' + Math.max(1, Math.round((e.t - open[e.i]) / 60000)) + ' мин)'; }
+        L.push('  ' + hm(e.t - ch0[e.c]) + '  ' + e.k + ' ' + nm(e) + ex + (e.x != null ? ' — ' + e.x : ''));
+      });
+      var left = Object.keys(open).filter(function (id) { var b = byId(game.blocks, id); return b && b.story && !read[id]; });
+      if (left.length) L.push('  Открыл, но не дочитал: ' + left.map(function (id) { return nm({ i: id }); }).join(', '));
+      L.push('');
+    });
+    var seen = {};
+    Object.keys(all).forEach(function (a) { all[a].forEach(function (e) { if (e.i) seen[e.i] = 1; }); });
+    var miss = game.blocks.filter(function (b) { return b.story && !seen[b.id]; }).map(function (b) { return '«' + b.title + '»'; }), tm = (game.tasks || []).filter(function (t) { return !Object.keys(all).some(function (a) { return all[a].some(function (e) { return e.k === 'выполнил' && e.i === t.id; }); }); }).map(function (t) { return '«' + t.title + '»'; });
+    L.push('=== Чего не увидел никто ===', '  Файлы: ' + (miss.join(', ') || 'всё открыто'), '  Задания не выполнены: ' + (tm.join(', ') || 'все выполнены'));
+    return { text: L.join('\r\n'), data: { v: 1, title: game.title || '', chapters: ch0, accounts: game.accounts.map(function (a) { return { id: a.id, name: a.name }; }), events: all, state: st || {} } };
+  }
   /* П66 (К12-в; 06, 412, 799): Рекреация — src/player/rest.js */
   function normRest(r) {
     r = r && typeof r === 'object' ? r : {};
@@ -2625,7 +2670,7 @@
 
   /* ---------- действия (у кодов, правил, на пульте мастера) ---------- */
   var ACTIONS = {
-    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', duel: 'Потасовка', temp: 'Временный перехват', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
+    open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', duel: 'Потасовка', speech: 'Речь с телефонов', topline: 'Строка вверху экрана', temp: 'Временный перехват', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
     torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
@@ -2701,6 +2746,8 @@
         }
       }
       else if (a.type === 'app') route(a, 'app', { id: a.app });
+      else if (a.type === 'speech') out.net.push({ t: 'set', key: 'speech', value: a.on === false ? null : { id: a.speech || '', at: now }, local: true });   // П67
+      else if (a.type === 'topline') out.net.push({ t: 'set', key: 'topline', value: a.text ? { text: a.text, until: +a.seconds > 0 ? plus(+a.seconds * 1000) : 0 } : null, local: true });
       else if (a.type === 'duel') out.net.push({ t: 'set', key: 'duelreq', value: { at: now, to: Array.isArray(a.to) ? a.to : [] }, local: true });   // П64
       else if (a.type === 'temp') {   // П61: открыть персонажам / больше не открывать никому
         if (a.op === 'stop') out.net.push({ t: 'set', key: 'temp:stop', value: { at: now }, local: true });
@@ -2747,7 +2794,7 @@
       else if (a.type === 'alarm') {
         var al = byId(game.alarms, a.alarm) || {};
         var v = a.on === false ? { on: false, at: now } : { on: true, id: al.id || a.alarm, title: al.title || game.texts.alarm, text: al.text || '',
-          red: al.red !== false, full: al.full !== false, siren: al.siren !== false, vibrate: al.vibrate !== false, torch: al.torch !== false, jam: al.jam !== false, at: now };
+          red: al.red !== false, full: al.full !== false, siren: al.siren !== false, vibrate: al.vibrate !== false, torch: al.torch !== false, jam: al.jam !== false, sirenSec: al.sirenSec == null ? 10 : al.sirenSec, at: now };
         // П20 (Т20-3 А): «только этому телефону» (a.one) — авария у того, кто ввёл код (у кого сработало, у выбранных a.accs)
         if (a.one) {
           var ids1 = (a.accs || []).length ? a.accs : ctx.hit ? [ctx.hit] : ctx.self ? [ctx.self] : [];
@@ -2778,7 +2825,7 @@
       else if (a.type === 'event') out.net.push({ t: 'msg', to: ['role:terminal'], kind: 'event', body: { name: a.name } });
       else if (a.type === 'countdown') {
         out.net.push({ t: 'set', key: 'countdown', local: true, value: a.on === false ? { on: false } :
-          { on: true, title: a.title || '', until: plus((+a.seconds || 60) * 1000), at: now } });
+          { on: true, title: a.title || '', until: plus((+a.seconds || 60) * 1000), at: now, line: !!a.line } });
       } else if (a.type === 'vote') {
         var vt = byId(game.votes, a.vote);
         if (vt) out.net = out.net.concat(voteMessages(vt, now));
@@ -2930,7 +2977,7 @@
   function voteMessages(v, now) {
     var id = v.id + '-' + (typeof now === 'number' ? now : '{{now}}');
     var until = typeof now === 'number' ? now + v.seconds * 1000 : '{{now+' + v.seconds * 1000 + '}}';
-    var body = { on: true, id: id, title: v.title || v.name, options: v.options.slice(), until: until, to: v.to.slice(), term: v.term || '' };
+    var body = { on: true, id: id, title: v.title || v.name, options: v.options.slice(), until: until, to: v.to.slice(), term: v.term || '', win: !!v.win, quiet: !!v.quiet };   // П67 (885): win — окно сразу, quiet — итог только на терминале
     var closed = Object.assign({}, body, { on: false });
     return [{ t: 'set', key: 'vote', value: body },
       { t: 'set', key: 'vote', value: closed, delay: v.seconds * 1000 },
@@ -3719,6 +3766,7 @@
     if (game.textSample) used[game.textSample] = true;
     game.accounts.forEach(function (a) { if (a.firewallImg) used[a.firewallImg] = true; });   // П62
     (game.deps || []).forEach(function (d) { [d.whisper].concat(d.voices || []).forEach(function (f) { if (f) used[f] = true; }); });   // П59
+    (game.speeches || []).forEach(function (x) { x.files.forEach(function (f) { used[f] = true; }); });   // П67
     if (game.rest) game.rest.music.forEach(function (m) { if (m.file) used[m.file] = true; });   // П66
     (game.psy || []).forEach(function (t) { t.steps.forEach(function (q) { if (q.pic) used[q.pic] = true; if (q.flash) used[q.flash] = true; }); });
     if (game.duel) ['goneImg', 'fallAudio', 'deadAudio'].forEach(function (k) { if (game.duel[k]) used[game.duel[k]] = true; });   // П64
@@ -3879,7 +3927,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normSpeech: normSpeech, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

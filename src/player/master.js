@@ -619,10 +619,11 @@
     return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes());
   }
   /* Сохранить состояние файлом: в APK — в «Загрузки», в браузере — скачиванием. */
-  function saveState(text) {
-    var name = 'signaly-sostoyanie-' + stamp() + '.json';
+  function saveState(text, nm) {
+    var name = nm || 'signaly-sostoyanie-' + stamp() + '.json';
     if (plugin && plugin.saveFile) {
       plugin.saveFile({ name: name, text: text }).then(function (r) {
+        if (nm) { done('СОХРАНЕНО: ' + name); return; }
         P.dialog({ title: 'СОСТОЯНИЕ ВЫГРУЖЕНО', text: 'Файл: ' + r.where + '. Его можно загрузить на любом телефоне (пульт → «Загрузить состояние из файла»).' });
       }).catch(function (e) { P.dialog({ title: 'НЕ ЗАПИСАНО', warn: true, text: String(e.message || e) }); });
       return;
@@ -844,6 +845,7 @@
     if ((g.tasks || []).length) box.appendChild(tasksCard(g));
     if (g.taskBoss && (g.tasks || []).length) box.appendChild(influenceCard(g));   // П48 (Т72-35 а)
     if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
+    if (P.logCard) box.appendChild(P.logCard({ h: h, card: card, btn: btn, need: need, done: done, stamp: stamp, save: function (n, t) { saveState(t, n); } }));   // П67 (888)
     if ((g.trips || []).length && P.tripCard) box.appendChild(P.tripCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П65
     if (g.theft && g.theft.on && P.theftCard) box.appendChild(P.theftCard({ h: h, card: card, btn: btn, need: need, done: done }));
     if (g.duel && g.duel.on && P.duelCard) box.appendChild(P.duelCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П64 (К12)

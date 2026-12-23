@@ -298,6 +298,7 @@
       else pattern(FALLBACK[kind] || kind, function (f1, f2, dur, type, vol, at) { beep(f1, f2, dur, type, Math.min(0.3, (vol || 0.05) * 2.4), at, true); });
     } catch (e) { /* без звука */ }
   }
+  P.loudFile = function (url) { loudPlay('note', url); };   // П67 (367): кусок речи — из динамика
   /* opt (П41): loud — громко, из динамика (действие «Короткий сигнал», Т61-3 в); quiet — на ползунке «Тихий» (06, 828).
      Свой звук из пакета: его loud / quiet (SG.soundLoud: без поля громкий только «мини-игра: провал»); у действия — важнее. */
   P.sound = function (kind, opt) {
@@ -507,6 +508,8 @@
     o.connect(g); g.connect(c.destination);
     o.start(); l.start();
     siren = { o: o, l: l };
+    var my = siren, ss = alarm && alarm.sirenSec != null ? +alarm.sirenSec : 10;   // П67 (192): на телефонах — только sirenSec с
+    if (ss > 0) setTimeout(function () { if (siren === my) { sirenStop(); siren = { o: { stop: function () {} }, l: { stop: function () {} } }; } }, ss * 1000);
   }
   function sirenStop() { if (siren) { try { siren.o.stop(); siren.l.stop(); } catch (e) { /* уже */ } siren = null; } }
 
@@ -631,7 +634,7 @@
       a.addEventListener('click', function () { hidden = false; $('alarm').classList.add('on'); });
       box.appendChild(a);
     }
-    if (countdown) {
+    if (countdown && !countdown.line) {
       var c = document.createElement('div');
       c.className = 'banner cd';
       c.innerHTML = '<span class="t"></span><span class="v"></span>';
@@ -674,13 +677,13 @@
   function voteState(v) {
     var prev = vote;
     vote = v && v.on ? v : null;
-    if (!vote && prev && v && v.id === prev.id && P.acc() && (!v.to || !v.to.length || v.to.indexOf(P.state.account) >= 0)) {
+    if (!vote && prev && v && v.id === prev.id && !v.quiet && P.acc() && (!v.to || !v.to.length || v.to.indexOf(P.state.account) >= 0)) {
       var n = tally(v), best = Math.max.apply(null, n.concat([0]));
       var win = v.options.filter(function (o, i) { return n[i] === best && best > 0; });
       P.dialog({ title: 'ИТОГ ГОЛОСОВАНИЯ', text: '**' + (v.title || '') + '**\n\n' + v.options.map(function (o, i) { return o + ': ' + n[i]; }).join('\n') +
         (win.length ? '\n\nВыбрано: **' + win.join(', ') + '**' : '') });
     }
-    if (vote && voteForMe() && (!prev || prev.id !== vote.id)) { P.sound('note'); if (navigator.vibrate) navigator.vibrate([100, 50, 100]); }
+    if (vote && voteForMe() && (!prev || prev.id !== vote.id)) { P.sound('note'); if (navigator.vibrate) navigator.vibrate([100, 50, 100]); if (vote.win) P.later(function () { if (vote && myVote() == null) voteDialog(); }); }
     banners();
   }
   function voteDialog() {

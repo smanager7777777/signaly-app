@@ -627,6 +627,7 @@ public class SgNetService extends Service {
 
   /* ---------- аварийный режим ---------- */
   static AudioTrack siren;
+  static long sirenSec = 10;   // П67 (06, 192): сирена на телефоне — столько секунд (0 — пока авария)
   static int savedVolume = -1;
   static boolean torchOn, torchRun;
   static String torchId;
@@ -640,6 +641,7 @@ public class SgNetService extends Service {
     if (on && key.equals(alarmKey)) return;
     if (!on && alarmKey == null) return;
     alarmKey = key;
+    sirenSec = on && v.containsKey("sirenSec") ? SgJson.l(v, "sirenSec", 10) : 10;
     if (on) main.post(() -> alarmOn(!v.containsKey("siren") || SgJson.b(v, "siren"), !v.containsKey("vibrate") || SgJson.b(v, "vibrate"),
       !v.containsKey("torch") || SgJson.b(v, "torch"), SgJson.s(v, "title"), SgJson.s(v, "text"), !v.containsKey("full") || SgJson.b(v, "full")));
     else main.post(SgNetService::alarmOff);
@@ -723,6 +725,7 @@ public class SgNetService extends Service {
     toSpeaker(am, tr);
     tr.play();
     siren = tr;
+    if (sirenSec > 0) main.postDelayed(() -> { if (siren == tr) try { tr.pause(); } catch (IllegalStateException ignored) { /* уже */ } }, sirenSec * 1000);
   }
 
   /** П40 (06, 540 (2)): громкие сигналы — из динамика телефона, а не в наушники (если Android позволяет выбрать устройство). */

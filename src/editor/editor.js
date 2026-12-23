@@ -1157,7 +1157,9 @@
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Его получает терминал и правила (вкладка «Сеть и события» → «Правила»).' })];
         case 'countdown': if (a.on == null) a.on = true;
           return [selF('Что сделать', a, 'on', [[true, 'запустить'], [false, 'остановить']], function () { a.on = a.on === 'true' || a.on === true; }),
-            txt('Секунд', a, 'seconds', '600'), txt('Надпись', a, 'title', 'ДО ОТКАЗА СИСТЕМ')];
+            txt('Секунд', a, 'seconds', '600'), txt('Надпись', a, 'title', 'ДО ОТКАЗА СИСТЕМ'), check('Строкой вверху, а не плашкой', a, 'line')];
+        case 'speech': return [selF('Речь', a, 'speech', (g.speeches || []).map(function (x) { return [x.id, x.name]; }))];
+        case 'topline': return [txt('Текст (пусто — убрать строку)', a, 'text'), txt('Сколько секунд (0 — пока не уберут)', a, 'seconds', '0')];
         case 'vote': return [selF('Голосование', a, 'vote', g.votes.map(function (x) { return [x.id, x.name]; }))];
         // П16 (основа 2): вспышка и короткий сигнал
         case 'torch': return [txt('Сколько раз мигнуть', a, 'n', '3'), toEd(a),
@@ -1218,6 +1220,7 @@
         if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
         if (a.type === 'dep') a.op = 'calm';
         if (a.type === 'duel') a.to = [];
+        if (a.type === 'speech' && g.speeches[0]) a.speech = g.speeches[0].id;
         if (a.type === 'temp') { a.op = 'open'; a.to = []; }
         if (a.type === 'censor') { a.op = 'off'; a.to = []; }
         if (a.type === 'chapter') a.n = 2;
@@ -1488,6 +1491,16 @@
         fld('Отмена тревоги — надписи (каждая с новой строки)', t, 'noTexts', { area: true, rows: 4 }),
         owners.map(function (a) { if (!Array.isArray(t.except[a.id])) t.except[a.id] = []; return h('div', { class: 'f' }, h('label', { text: a.name + ': кого не предлагать случайным' }), whoEditor(t.except[a.id], '')); })) : null);
   }
+  /* П67 (К13): речь с телефонов */
+  function speechEd(g) {
+    return h('div', { class: 'card speech-card' }, h('h3', { text: 'Речь с телефонов' }), h('div', { class: 'hint', text: 'Записи звучат по очереди, каждая — с другого телефона, громко. Запускает действие «Речь с телефонов».' }), g.speeches.map(function (x, i) {
+      SG.normSpeech(x);
+      return h('div', { class: 'item-ed' }, h('div', { class: 'grid3' }, fld('Название', x, 'name'), fld('Самый длинный кусок, секунд', x, 'sec', { type: 'number' }), fld('Разнос между кусками до, секунд', x, 'spread', { type: 'number' })),
+        x.files.map(function (f, j) { return mediaSelect({ type: 'audio', get file() { return x.files[j]; }, set file(v) { if (v) x.files[j] = v; else x.files.splice(j, 1); } }, render); }),
+        mediaSelect({ type: 'audio', get file() { return ''; }, set file(v) { if (v) x.files.push(v); } }, render),
+        h('button', { class: 'small danger', text: 'Удалить речь', on: { click: function () { g.speeches.splice(i, 1); changed(); render(); } } }));
+    }), h('button', { text: '+ Речь', on: { click: function () { g.speeches.push(SG.normSpeech({})); changed(); render(); } } }));
+  }
   /* П66 (К12-в): Рекреация и тесты */
   function restEd(g) {
     var r = g.rest = SG.normRest(g.rest);
@@ -1554,7 +1567,7 @@
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
             med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g)];
+      theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
@@ -2279,7 +2292,7 @@
         form: function (a, drawList) {
           return [moveDel(g.alarms, a, null), h('div', { class: 'card' },
             fld('Название (для мастера)', a, 'name', { after: drawList }), fld('Заголовок на экране', a, 'title'), fld('Текст', a, 'text', { area: true, rows: 3 }),
-            h('div', { class: 'grid3' }, check('Красное оформление', a, 'red'), check('Окно на весь экран', a, 'full'), check('Сирена', a, 'siren'),
+            h('div', { class: 'grid3' }, check('Красное оформление', a, 'red'), check('Окно на весь экран', a, 'full'), check('Сирена', a, 'siren'), fld('Сирена на телефоне, секунд (0 — всё время)', a, 'sirenSec', { type: 'number' }),
               check('Вибрация', a, 'vibrate'), check('Фонарик мигает', a, 'torch'), check('Помехи в связи', a, 'jam')),
             h('div', { class: 'inline' },
               h('button', { text: '+ Код включения', on: { click: function () { var c = newCode(''); c.note = 'авария: ' + a.name; c.actions.push({ type: 'alarm', alarm: a.id, on: true }); ui.sel.codes = c.id; ui.tab = 'codes'; changed(); render(); } } }),
@@ -2394,6 +2407,7 @@
               fld('Сколько секунд идёт', v, 'seconds', { type: 'number', after: function () { v.seconds = Math.max(15, parseInt(v.seconds, 10) || 120); } }),
               fld('Повторять каждые … минут', v, 'every', { type: 'number', after: function () { v.every = Math.max(0, parseInt(v.every, 10) || 0); drawList(); }, hint: '0 — только с пульта или кодом.' })),
             v.every ? h('div', { class: 'f' }, h('label', { text: 'Повторять только в главах (ничего не отмечено — во всех)' }), chs) : null,
+            check('Окно выбора — сразу у всех', v, 'win'), check('Итог — только на терминале', v, 'quiet'),
             fld('Переменная терминала для итога', v, 'term', { hint: 'Терминал получит итог (сетевой модуль движка).' }),
             h('div', { class: 'f' }, h('label', { text: 'Кто голосует' }), whoEditor(v.to, '')))];
         } })];

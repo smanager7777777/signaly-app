@@ -36,7 +36,7 @@
     var i = P.interOn();
     if (i) return SG.chapterFlow(P.game, i.n).inter.title || txt('pauseLine');
     var tr = P.tripNow && P.tripNow();   // П65 (882): строка экспедиции
-    return P.pauseOn() ? txt('pauseLine') : P.restLine && P.restLine() ? P.restLine() : tr ? tr.line || tr.name : '';
+    return P.pauseOn() ? txt('pauseLine') : P.topLine && P.topLine() ? P.topLine() : P.restLine && P.restLine() ? P.restLine() : tr ? tr.line || tr.name : '';
   };
   function sync() {
     if (!P.game || !P.state) return;
