@@ -75,6 +75,7 @@ public class SgNetService extends Service {
   /** П19: буфер для страницы — номер и доставка под одним замком (порядок не путается между потоками). */
   static final ru.signaly.net.SgInbox inbox = new ru.signaly.net.SgInbox(600);
   static volatile boolean foreground = true;
+  static volatile boolean autoMe;   // П54 (06, 351): за этого персонажа играет авторежим — ни шторки, ни сирены
   static volatile Sink sink;
   static { inbox.sink = (idx, text) -> { Sink s = sink; if (s != null) s.onText(idx, text); }; }
   static volatile boolean linkUp;
@@ -397,6 +398,7 @@ public class SgNetService extends Service {
       Map<String, Object> body = SgJson.m(o.get("body"));
       Map<String, Object> from = SgJson.m(o.get("from"));
       String kind = SgJson.s(o, "kind");
+      if (autoMe) return;
       if (SgJson.b(body, "hands") && !SgPhone.inHands()) return;   // П25 (06, 149): «тем, у кого в руках»
       if ("notify".equals(kind)) {
         note(SgCenter.fillVars(SgJson.s(body, "title"), vars), SgCenter.fillVars(SgJson.s(body, "text"), vars));
@@ -413,6 +415,7 @@ public class SgNetService extends Service {
       }
     } else if ("state".equals(t)) {
       if (calls.state(SgJson.s(o, "key"), o.get("value"))) callUpdate();   // П49 (923): вызов
+      if (myAcc != null && ("auto:" + myAcc).equals(SgJson.s(o, "key"))) { autoMe = isAuto(o.get("value")); alarmPick(); }
       if ("alarm".equals(SgJson.s(o, "key"))) { alarmAll = SgJson.m(o.get("value")); alarmPick(); }
       // П20 (Т20-3 А): авария одному телефону — состояние центра «alarm@<персонаж>»; своя перебивает общую
       if (myAcc != null && ("alarm@" + myAcc).equals(SgJson.s(o, "key"))) { alarmMine = SgJson.m(o.get("value")); alarmPick(); }
@@ -424,6 +427,7 @@ public class SgNetService extends Service {
       Map<String, Object> st = SgJson.m(o.get("state"));
       vars.clear();
       if (st != null) for (Map.Entry<String, Object> e : st.entrySet()) if (e.getKey().startsWith("var:")) vars.put(e.getKey(), e.getValue());
+      autoMe = st != null && myAcc != null && isAuto(st.get("auto:" + myAcc));
       alarmAll = st == null ? null : SgJson.m(st.get("alarm"));
       alarmMine = st == null || myAcc == null ? null : SgJson.m(st.get("alarm@" + myAcc));
       alarmPick();
@@ -434,6 +438,8 @@ public class SgNetService extends Service {
       main.postDelayed(SgNetService::sendStat, 1500);
     }
   }
+
+  static boolean isAuto(Object v) { return v != null && !Boolean.FALSE.equals(v); }
 
   static boolean toMe(List<Object> to) {
     for (Object x : to) {
@@ -626,7 +632,7 @@ public class SgNetService extends Service {
   static String torchId;
   static String alarmKey;
   static Map<String, Object> alarmAll, alarmMine;
-  static void alarmPick() { alarmState(alarmMine != null && SgJson.b(alarmMine, "on") ? alarmMine : alarmAll); }
+  static void alarmPick() { alarmState(autoMe ? null : alarmMine != null && SgJson.b(alarmMine, "on") ? alarmMine : alarmAll); }
 
   static void alarmState(Map<String, Object> v) {
     boolean on = v != null && SgJson.b(v, "on");

@@ -221,6 +221,106 @@
     var left = Math.max(0, Math.round((r.at + wait - Net.now()) / 1000));
     return ' · ЗАПРОС: ' + (left ? 'ОСТАЛОСЬ ' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2) : 'РЕШАЕТ СИСТЕМА');
   }
+  /* ---------- П54 (К7; 06, 351, 859, 868, 887, 933): ход главы ---------- */
+  /* глава n для всех; начали заново — отметки её дня и интерлюдии снимаются */
+  function chapterGo(g, n) {
+    var N = Net.state || {};
+    ['daydone:' + n, 'daylimit:' + n, 'interdone:' + n].forEach(function (k) { if (N[k] != null) Net.set(k, null); });
+    Object.keys(N).forEach(function (k) { if ((/^(dayend:|idle:)/.test(k) && N[k] && N[k].ch === n) || (/^interready:/.test(k) && N[k] && N[k].n === n)) Net.set(k, null); });
+    if (N.inter) Net.set('inter', null);
+    Net.set('chapter', { n: n, at: Net.now(), force: true });
+  }
+  function hm(ms) { var t = Math.max(0, Math.floor(ms / 60000)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
+  function flowCard(g) {
+    var s = Net.state || {}, c = s.chapter || {}, n = c.n || P.state.chapter || 1, f = SG.chapterFlow(g, n), rows = [], btns = [];
+    var dd = !!s['daydone:' + n], i = SG.interNow(s, n), id = !!s['interdone:' + n], next = n < g.chapters.length;
+    if (i) {
+      var w = SG.interWaiting(g, s, n), gone = Net.now() - i.at;
+      rows.push('ИНТЕРЛЮДИЯ идёт ' + hm(gone) + (f.inter.autoMin ? ' из ' + hm(f.inter.autoMin * 60000) : '') + (gone < f.inter.btnMin * 60000 ? '. Кнопка у игроков — с ' + hm(f.inter.btnMin * 60000) : '. Ждём: ' + (w.map(accNum).join(' ') || '—')) + '.');
+      btns.push(btn('Закончить интерлюдию', function () { ask('ЗАКОНЧИТЬ ИНТЕРЛЮДИЮ?', 'Сработают правила «интерлюдия окончена»' + (f.inter.dark ? '; экраны телефонов станут чёрными до новой главы.' : '.'), 'Закончить', function () { Net.set('interdone:' + n, true); }); }));
+    } else if (id) rows.push('ИНТЕРЛЮДИЯ ОКОНЧЕНА.' + (next ? ' Дальше — «' + g.chapters[n].name + '».' : ''));
+    else if (dd) {
+      rows.push('ДЕНЬ ЗАВЕРШЁН' + (s['daylimit:' + n] ? ' — по пределу главы' : '') + (f.pause ? '. Пауза: часы главы стоят.' : '.'));
+      if (f.inter.on) btns.push(btn('Начать интерлюдию', function () { ask('НАЧАТЬ ИНТЕРЛЮДИЮ?', 'У всех — экран интерлюдии и темы для разговора; через ' + f.inter.btnMin + ' мин — кнопка.', 'Начать', function () { Net.set('inter', { n: n, at: Net.now() }); }); }));
+    } else {
+      rows.push(c.at ? 'Идёт ' + hm(Net.now() - c.at) + (f.limit ? ' из ' + hm(f.limit * 60000) : '') + '.' : 'Глава с пульта ещё не начата — часы не идут.');
+      if (f.limit && c.at) btns.push(btn('Перемотать к пределу', function () {
+        ask('ПЕРЕМОТАТЬ К ПРЕДЕЛУ?', 'Всё, что назначено на время этой главы («не позже», напоминания, события), сработает сейчас, и день закончится. Отменить нельзя.', 'Перемотать', function () {
+          Net.send({ t: 'admin', op: 'chapterEnd' });
+        });
+      }, 'dim'));
+    }
+    if ((dd || id) && next) btns.push(btn('Начать «' + g.chapters[n].name + '»', function () { ask('НАЧАТЬ НОВУЮ ГЛАВУ?', 'Все телефоны перейдут в «' + g.chapters[n].name + '».', 'Начать', function () { chapterGo(g, n + 1); }); }));
+    var late = c.at ? g.accounts.filter(function (a) { return !SG.taskAuto(s, a.id) && s['chgo:' + a.id] !== n; }) : [];
+    return card('ХОД ГЛАВЫ — ' + (g.chapters[n - 1] || {}).name, h('div', { class: 'cflow' }, rows.map(function (t) { return h('p', { class: 'cf-t', text: t }); })), btns,
+      late.length ? h('p', { class: 'hint warn cf-late', text: 'Ещё не начали главу: ' + late.map(function (a) { return a.name || '?'; }).join(', ') + ' — начнут сами, как будет связь.' }) : null);
+  }
+  function accNum(id) { var a = SG.byId(P.game.accounts, id); return (a && (a.num || a.name)) || '?'; }
+  function ask(title, text, yes, fn) {
+    if (!need()) return;
+    P.dialog({ title: title, text: text, buttons: [{ label: yes, fn: function () { fn(); done(); } }, { label: 'Отмена', cls: 'dim' }] });
+  }
+  /* сколько мс телефон персонажа неподвижен или без связи (933, 868); −1 — неизвестно (не входил, датчика нет) */
+  var handsAt = {};
+  Net.on('peers', function () {
+    (Net.peers || []).forEach(function (p) {
+      if (!p.acc || !p.hands) return;
+      var k = JSON.stringify(p.hands), h0 = handsAt[p.acc];
+      if (!h0 || h0.k !== k) handsAt[p.acc] = { k: k, move: p.hands.on ? Date.now() : p.hands.ago >= 0 ? Date.now() - p.hands.ago : h0 ? h0.move : 0 };
+      else if (p.hands.on && p.online) h0.move = Date.now();
+    });
+  });
+  function silent(id) {
+    var ps = (Net.peers || []).filter(function (p) { return p.acc === id && p.role !== 'terminal'; }), c = (Net.state || {}).chapter || {}, base = c.at || 0;
+    if (!ps.length) return -1;
+    var last = Math.max.apply(null, ps.map(function (p) {
+      if (!p.online) return p.last || 0;
+      var x = handsAt[id];
+      return !p.hands ? Net.now() : p.hands.on ? Net.now() : x && x.move ? x.move + Net.offset : Net.now();
+    }));
+    return Math.max(0, Net.now() - Math.max(last, base));
+  }
+  P.masterSilent = silent;   // проверки
+  var askedAway = {};
+  function awayTick() {
+    var g = P.game, s = Net.state || {};
+    if (!g || !P.state || !P.state.masterDev || !Net.url || !Net.up || !(g.tasks || []).length) return;
+    var n = (s.chapter && s.chapter.n) || 0, cfg = SG.awayCfg(g);
+    if (!n || s['daydone:' + n] || SG.interNow(s, n)) { askedAway = {}; return; }   // на паузе телефоны лежат у всех
+    g.accounts.forEach(function (a) {
+      var ms = silent(a.id);
+      if (SG.taskAuto(s, a.id) || ms < 0) return;
+      if (cfg.self > 0 && ms >= cfg.self * 60000) {
+        Net.set('auto:' + a.id, { on: true, at: Net.now(), self: true });
+        P.sound('note');
+        P.later(function () { P.dialog({ title: 'АВТОРЕЖИМ ВКЛЮЧЁН', text: (a.name || '?') + ': телефон неподвижен или без связи ' + Math.floor(ms / 60000) + ' мин. Если игрок здесь — «ГЛАВА» → «ДЕНЬ И АВТОРЕЖИМ» → «АВТО: ВКЛ» → «Вернуть сейчас».' }); });
+        return;
+      }
+      if (!(cfg.ask > 0) || ms < cfg.ask * 60000) { if (ms < 60000) delete askedAway[a.id]; return; }
+      if (askedAway[a.id]) return;
+      askedAway[a.id] = 1;
+      P.sound('note');
+      P.later(function () {
+        if (SG.taskAuto(Net.state, a.id)) return;
+        P.dialog({ title: 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: (a.name || '?') + ': телефон неподвижен или без связи ' + Math.floor(ms / 60000) + ' мин.' + (cfg.self > 0 ? ' Не ответите — через ' + Math.max(1, Math.round(cfg.self - ms / 60000)) + ' мин включится сам.' : ''), buttons: [
+          { label: 'Включить', fn: function () { Net.set('auto:' + a.id, { on: true, at: Net.now() }); done('АВТОРЕЖИМ ВКЛЮЧЁН'); } }, { label: 'Нет, играет', cls: 'dim' }] });
+      });
+    });
+  }
+  setInterval(awayTick, 5000);
+  P.awayTick = awayTick;   // проверки
+  /* «Связь экстра» (206, 887): сообщение игрока вне игры — окном; ответ — ему же */
+  function extraIn(o) {
+    var b = o.body || {}, who = (b.num ? b.num + ' · ' : '') + (b.name || accName(b.acc));
+    if (Net.now() - (+o.at || 0) > 30 * 60000) return;   // старое (повтор журнала)
+    P.sound(b.help ? 'err' : 'note');
+    if (navigator.vibrate) navigator.vibrate(b.help ? [400, 150, 400, 150, 400] : 200);
+    P.later(function () { P.dialog({ title: (b.help ? '⚠ ' : '') + who, warn: !!b.help, text: b.text || '', buttons: [{ label: 'ОТВЕТИТЬ', fn: function () { extraReply(b.acc, who); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] }); });
+  }
+  function extraReply(acc, who) {
+    var ta = h('textarea', { class: 'cin extra-reply', rows: 3 });
+    P.dialog({ title: who, html: ta, buttons: [{ label: 'ОТПРАВИТЬ', fn: function () { if (!ta.value.trim() || !need()) return; Net.msg(['acc:' + acc], 'extra', { text: ta.value.trim() }); done(); } }, { label: 'Отмена', cls: 'dim' }] });
+  }
   /* П50 (К6-в; 06, 351, 530, 604, 748, 861; Т72-16 б, Т72-44 б): кто свободен («все дела сделаны»), кто нажал «конец дня»,
      авторежим (auto:<персонаж> — его задания выполняются сразу, в выборе его нет; игрокам и терминалу не видно), «за всех» */
   function dayCard(g) {
@@ -243,9 +343,16 @@
         }, 'dim cday-end')),
         h('td', {}, btn(au ? 'АВТО: ВКЛ' : 'АВТО: ВЫКЛ', function () {
           if (!need()) return;
-          P.dialog({ title: au ? 'ВЫКЛЮЧИТЬ АВТОРЕЖИМ?' : 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: au ? (a.name || '?') + ' снова получает задания как обычно.' :
-            'Задания «' + (a.name || '?') + '» будут выполняться сразу, как назначены; в выборе кандидатов его не будет. Игроки этого не видят.', buttons: [
-            { label: au ? 'Выключить' : 'Включить', fn: function () { Net.set('auto:' + a.id, !au); done(au ? 'АВТОРЕЖИМ ВЫКЛЮЧЕН' : 'АВТОРЕЖИМ ВКЛЮЧЁН'); } }, { label: 'Отмена', cls: 'dim' }] });
+          // П54 (06, 351): вернуть игрока — с начала следующей главы; включили по ошибке — сразу
+          if (au) {
+            var back = ch < g.chapters.length, av = s['auto:' + a.id];
+            P.dialog({ title: 'ВЕРНУТЬ ИГРОКА?', text: (a.name || '?') + (av && av.back ? ' вернётся с начала главы ' + av.back + '.' : ' — за него играет авторежим.') + ' Обычно возвращают с начала следующей главы: его задания этой главы уже выполнены.', buttons: [
+              back ? { label: 'С главы ' + (ch + 1), fn: function () { Net.set('auto:' + a.id, { on: true, at: Net.now(), back: ch + 1 }); done('ВЕРНЁТСЯ С ГЛАВЫ ' + (ch + 1)); } } : null,
+              { label: 'Вернуть сейчас', cls: back ? 'dim' : '', fn: function () { Net.set('auto:' + a.id, false); done('АВТОРЕЖИМ ВЫКЛЮЧЕН'); } }, { label: 'Отмена', cls: 'dim' }] });
+            return;
+          }
+          P.dialog({ title: 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: 'Задания «' + (a.name || '?') + '» будут выполняться сразу, как назначены; в выборе кандидатов его не будет. Игроки этого не видят.', buttons: [
+            { label: 'Включить', fn: function () { Net.set('auto:' + a.id, { on: true, at: Net.now() }); done('АВТОРЕЖИМ ВКЛЮЧЁН'); } }, { label: 'Отмена', cls: 'dim' }] });
         }, au ? '' : 'dim')));
     });
     var wait = SG.dayWaiting(g, s, ch).map(function (id) { var a = SG.byId(g.accounts, id); return a ? String(a.num || a.name || '?') : '?'; });
@@ -350,8 +457,9 @@
   Net.on('welcome', function () { Object.keys(Net.state || {}).forEach(function (k) { revLog(k, Net.state[k]); }); });
   P.on('msg', function (o) {
     // П53 (Т86-15 б): сообщение мастеру (чат с Руководителем, заметка) — точка у ПЕРЕПИСКИ
+    if (P.state && P.state.masterDev && o.kind === 'extra') { dotOn('log'); extraIn(o); }   // П54
     if (P.state && P.state.masterDev && (o.kind === 'report' || (o.kind === 'chat' && (o.to || []).indexOf('acc:@boss') >= 0)) && !(o.from && o.from.role === 'master')) dotOn('log');
-    if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new') {
+    if (o.kind === 'chat' || o.kind === 'notify' || o.kind === 'vote-close' || o.kind === 'event' || o.kind === 'report' || o.kind === 'game' || o.kind === 'new' || o.kind === 'extra') {
       log.push(o);
       if (log.length > 500) log.shift();
       if (tab === 'log' && $('console').classList.contains('on')) render();
@@ -365,10 +473,13 @@
   Net.on('state', function (k) {   // П47; П52: задания, влияние — вкладка ЗАДАНИЯ, день — ГЛАВА (только своя карточка: выбор главы не сбивать)
     if (!$('console').classList.contains('on') || typing()) return;
     if (tab === 'tasks' && /^(task(open|asg|drop)?:|thanks$)/.test(k)) render();
-    if (tab === 'chapter' && /^(task(open|asg)?:|idle:|auto:|dayend:|daydone:|dayleft:|rest:)/.test(k)) dayRefresh();
+    if (tab === 'chapter' && /^(task(open|asg)?:|idle:|auto:|dayend:|daydone:|dayleft:|rest:|inter$|interdone:|interready:|chgo:|chapter$)/.test(k)) dayRefresh();
   });
   setInterval(function () { if ($('console').classList.contains('on') && tab === 'chapter' && !typing() && Object.keys(Net.state || {}).some(function (k) { return /^rest:/.test(k); })) dayRefresh(); }, 15000);   // П53: минуты ожидания
-  function dayRefresh() { var b = $('cday-box'); if (b && P.game) { b.innerHTML = ''; b.appendChild(dayCard(P.game)); } }
+  function flowRefresh() { var b = $('cflow-box'); if (b && P.game) { b.innerHTML = ''; b.appendChild(flowCard(P.game)); } }
+  function dayRefresh() {
+    flowRefresh();
+    var b = $('cday-box'); if (b && P.game) { b.innerHTML = ''; b.appendChild(dayCard(P.game)); } }
   // П16: проба голоса — что услышал каждый телефон (центр шлёт только мастеру)
   var heardLog = [];
   Net.on('heard', function (o) {
@@ -707,11 +818,12 @@
       btn('Перевести все телефоны', function () {
         if (!need()) return;
         var n = +ch.value;
-        P.dialog({ title: 'ГЛАВА ДЛЯ ВСЕХ?', text: 'Все телефоны перейдут в «' + g.chapters[n - 1].name + '» (и назад тоже).', buttons: [
-          { label: 'Да', fn: function () { Net.set('chapter', { n: n, at: Net.now(), force: true }); form.ch = 0; done(); } }, { label: 'Отмена', cls: 'dim' }] });
+        P.dialog({ title: 'ГЛАВА ДЛЯ ВСЕХ?', text: 'Все телефоны перейдут в «' + g.chapters[n - 1].name + '» (и назад тоже).' + (SG.chapterFlow(g, n).wipe ? ' Переписка и системные события прошлой главы у игроков сотрутся.' : ''), buttons: [
+          { label: 'Да', fn: function () { chapterGo(g, n); form.ch = 0; done(); } }, { label: 'Отмена', cls: 'dim' }] });
       }),
       h('p', { class: 'hint', text: 'Запасной путь — QR перехода с терминала: он меняет главу только на отсканировавшем телефоне.' })));
 
+    box.appendChild(h('div', { id: 'cflow-box' }, flowCard(g)));   // П54 (К7)
     if ((g.tasks || []).length) box.appendChild(h('div', { id: 'cday-box' }, dayCard(g)));   // П50 (К6-в)
     countdownCard(box);
     voteCard(box);
@@ -925,6 +1037,7 @@
       var d = new Date((o.at || Date.now()) - Net.offset);
       var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
         o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'reveal' ? '[раскрыт файл] «' + (b.title || b.id || '') + '»' + (b.auto ? ' — сразу после прочтения' : '') : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
+        o.kind === 'extra' ? '[ВНЕ ИГРЫ] ' + (b.text || '') :
         o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :
         o.kind === 'game' ? '[мини-игра] ' + (b.name || '') + ': ' + (b.fork ? 'исход «' + (b.branchName || '') + '»' : (b.res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ') + (b.branches && b.branches.length ? ' («' + b.branches.join('», «') + '»)' : '')) :
         '[итог голосования] ' + (b.id || '');

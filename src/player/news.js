@@ -54,6 +54,7 @@
   /* ---------- архив событий (Т21-8 А): открытые — в «Данных», папка «События» или своя; «не сохранять» — нет ---------- */
   /* П45 (Т67-3 а, Т67-4 б): в архиве — и id события (ev), «объявление цикла» (cycle), «редакция того же» (revOf);
      seen — сразу прочитанным (реклама, показанная в строке, — Т67-5 а). */
+  P.lateKeep = function (b) { if (b.img || b.video || b.mp3 || b.ticker) archive(b); };   // П54: пропущенное без связи — только в архив
   function archive(b, seen) {
     if (!P.acc() || b.save === false) return;
     var m = P.mine();
@@ -80,6 +81,7 @@
   function visible() {
     var c = cfg(), st = P.state;
     if (!st || !st.account) return false;
+    if (P.dayLine && P.dayLine()) return false;   // П54: на её месте — плашка
     if (P.storyOpenNow && P.storyOpenNow()) return false;   // П32 (06, 178): при чтении сюжетного файла строки нет
     if ((st.chapter || 1) < (c.chapter || 1)) return false;
     return !(c.who || []).length || c.who.indexOf(st.account) >= 0;

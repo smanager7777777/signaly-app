@@ -138,12 +138,15 @@
     if (meta) meta.content = t.bg;
   }
   function glitch() {
+    if (autoMe()) return;
     var g = $('glitch');
     g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
     clearTimeout(glitch.t);
     glitch.t = setTimeout(function () { g.classList.remove('on'); }, 1500);
     if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
   }
+  /* П54 (06, 351): за персонажа играет авторежим — ни сбоев, ни звуков */
+  function autoMe() { return !!(P.autoMe && P.autoMe()); }
 
   /* ---------- экраны ---------- */
   function show(id) {
@@ -580,6 +583,7 @@
       top.appendChild(b);
     });
     box.appendChild(top);
+    if (P.dayTop) P.dayTop(box);   // П54 (К7): интерлюдия — темы и кнопка
     // П50 (К6-в; 530, 748, 861; Т72-38…40 а): «все дела сделаны» — строка; «конец дня» — строка-кнопка (нажал — кого ждём)
     if (P.taskIdleOn && P.taskIdleOn()) {
       var il = document.createElement('p');
@@ -1024,6 +1028,7 @@
     setTimeout(function () {
       route();
       if (!acc()) return;
+      if (P.chapterScreen && P.chapterScreen(ch, n)) return;   // П54 (887, 687): только экран главы
       var fr = SG.visibleBlocks(game, flatState()).filter(function (b) { return !b.hidden && mine().seen.indexOf(b.id) < 0; });
       dialog({ title: game.texts.chapter + ': ' + ch.name, text: ch.message || '', blocks: fr });
     }, 500);
@@ -1209,6 +1214,7 @@
     if (!game) return;
     hook('msg', o);
     if (!o.local && !toMe(o.to)) return;          // мастерский телефон видит всё, но выполняет только своё
+    if (P.lateMsg && P.lateMsg(o)) return;        // П54 (199): давно прошедшее — не догонять
     var b = byName(o.kind, o.body || {});
     if (b.hands && !o.local && P.inHands && !P.inHands()) return;   // П25 (06, 149): «тем, у кого в руках»
     var m = state.account ? mine() : null;

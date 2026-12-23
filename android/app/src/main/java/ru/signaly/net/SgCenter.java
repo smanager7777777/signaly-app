@@ -383,6 +383,8 @@ public class SgCenter implements SgWs.Handler {
         else if (r.get("min") instanceof Number && v < ((Number) r.get("min")).doubleValue()) { value = r.get("min"); side = "min"; }
       }
     }
+    // П54 (К7; 859): новая глава (или эта же заново) — таймеры «от начала главы» прежней снимаются
+    if ("chapter".equals(key) && value != null && !SgJson.str(value).equals(SgJson.str(state.get(key)))) { if (timers.values().removeIf(x -> m(x) != null && m(x).containsKey("ch"))) tv++; }
     if (value == null) state.remove(key);
     else state.put(key, value);
     dirty = true;
@@ -655,6 +657,18 @@ public class SgCenter implements SgWs.Handler {
 
   boolean autoOff() { return Boolean.FALSE.equals(state.get("auto")); }
 
+  /** П54 (К7; 859): пауза после конца дня — глава с паузой (правило {on:'pause', list}) и daydone:<глава> = true. */
+  boolean paused() {
+    long n = chapterNow();
+    if (!Boolean.TRUE.equals(state.get("daydone:" + n))) return false;
+    for (Object x : a(rules.get("list"))) {
+      Map<String, Object> r = m(x);
+      if (r == null || !"pause".equals(s(r, "on"))) continue;
+      for (Object y : a(r.get("list"))) if (y instanceof Number && ((Number) y).longValue() == n) return true;
+    }
+    return false;
+  }
+
   long chapterNow() { return l(m(state.get("chapter")), "n", 1); }
 
   boolean inChapters(Object chapters) {
@@ -689,6 +703,7 @@ public class SgCenter implements SgWs.Handler {
       } else {
         if (!key.equals(s(r, "key"))) continue;
         if (r.containsKey("n") && l(m(value), "n", -1) != l(r, "n", -2)) continue;
+        if ("chapter".equals(key) && r.containsKey("n")) { emit(a(r.get("emit")), l(r, "n", 0)); continue; }   // П54: отложенное — по часам главы
       }
       emit(a(r.get("emit")));
     }
@@ -704,19 +719,24 @@ public class SgCenter implements SgWs.Handler {
     dirty = true;
   }
 
-  void emit(List<Object> items) {
+  void emit(List<Object> items) { emit(items, 0); }
+
+  /** ch > 0 — отложенное сообщение «по часам главы ch»: на паузе ждёт, со сменой главы снимается (П54, К7). */
+  void emit(List<Object> items, long ch) {
     long t = now();
     for (Object x : items) {
       Map<String, Object> it = m(SgJson.copy(x));
       if (it == null) continue;
-      fill(it, t);
       long delay = l(it, "delay", 0);
+      if (delay <= 0) fill(it, t);   // П54: у отложенного {{now}} — время, когда сработает, а не когда поставлено
       if (delay > 0) {
         it.remove("delay");
         List<Object> one = new ArrayList<>();
         one.add(it);
         String id = "d" + (++timerN) + "-" + t;
-        timers.put(id, map("id", id, "at", t + delay, "emit", one));
+        Map<String, Object> tm = map("id", id, "at", t + delay, "emit", one);
+        if (ch > 0) tm.put("ch", ch);
+        timers.put(id, tm);
         tv++;
         continue;
       }
@@ -765,6 +785,17 @@ public class SgCenter implements SgWs.Handler {
       return;
     }
     if ("restore".equals(op)) { restore(m(o.get("data"))); return; }
+    if ("chapterEnd".equals(op)) {
+      // П54 (859): «Перемотать к пределу» — всё отложенное по часам этой главы срабатывает сейчас, по порядку времени
+      long n = chapterNow();
+      List<Map<String, Object>> due = new ArrayList<>();
+      for (Object x : timers.values()) { Map<String, Object> tm = m(x); if (tm != null && l(tm, "ch", 0) == n) due.add(tm); }
+      due.sort((p, q) -> Long.compare(l(p, "at", 0), l(q, "at", 0)));
+      for (Map<String, Object> tm : due) { timers.remove(s(tm, "id")); tv++; }
+      for (Map<String, Object> tm : due) emit(a(tm.get("emit")));
+      dirty = true;
+      return;
+    }
     if ("reset".equals(op)) {
       epoch = newEpoch();
       seq = 0;
@@ -807,9 +838,10 @@ public class SgCenter implements SgWs.Handler {
         try {
           long t = now();
           List<Map<String, Object>> due = new ArrayList<>();
+          boolean hold = paused();   // П54: на паузе часы главы стоят
           for (Object x : new ArrayList<>(timers.values())) {
             Map<String, Object> tm = m(x);
-            if (tm != null && l(tm, "at", 0) <= t) due.add(tm);
+            if (tm != null && l(tm, "at", 0) <= t && !(tm.containsKey("ch") && hold)) due.add(tm);
           }
           for (Object x : new ArrayList<>(later.values())) {
             Map<String, Object> it = m(x);
@@ -827,7 +859,8 @@ public class SgCenter implements SgWs.Handler {
               while (at <= t) at += every;
               tm.put("at", at);
             } else { timers.remove(s(tm, "id")); tv++; }
-            if (b(tm, "auto") && (autoOff() || !inChapters(tm.get("chapters")))) continue;
+            if (b(tm, "auto") && (autoOff() || hold || !inChapters(tm.get("chapters")))) continue;
+            if (tm.containsKey("ch") && l(tm, "ch", 0) != chapterNow()) continue;
             emit(a(tm.get("emit")));
           }
           if (t - winAt >= 1000 && !wins.isEmpty()) { winAt = t; for (String k : new ArrayList<>(wins.keySet())) winUpdate(k, t); }   // П20: окна остывают

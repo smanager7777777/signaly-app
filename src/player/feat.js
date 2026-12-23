@@ -304,7 +304,7 @@
     opt = opt || {};
     // П32 (06, 185): первое чтение сюжетного файла — прочие звуки вибрацией
     if (kind !== 'key' && P.storyQuiet && P.storyQuiet()) { if (navigator.vibrate) navigator.vibrate(60); return; }
-    if (!P.sounds()) return;
+    if (!P.sounds() || (kind !== 'key' && P.autoMe && P.autoMe())) return;   // П54 (351): авторежим — молча
     if (LOUD[kind]) {
       if (plugin && plugin.loud) { plugin.loud({ kind: kind }).catch(function () { beep(180, 140, 0.22, 'sawtooth', 0.12, 0, true); }); P.lastSound = kind; return; }
       P.lastSound = kind;
@@ -425,6 +425,7 @@
     var acts = ['spy', 'hack'].filter(function (t) { var b = document.querySelector('#tabs button[data-tab=' + t + ']'); return b && !b.hidden; })
       .map(function (t) { return { act: t, label: document.querySelector('#tabs button[data-tab=' + t + ']').textContent, fn: function () { P.openProg(t); } }; })
       .concat(P.acc() && P.revealOpen ? [{ act: 'reveal', label: 'РАСКРЫТИЕ', fn: P.revealOpen }] : [])   // П45 (Т67-9 а; 06, 675): у всех
+      .concat(P.acc() && P.extraOpen ? [{ act: 'extra', label: (g.texts && g.texts.extraTitle) || SG.DEFAULT_TEXTS.extraTitle, fn: P.extraOpen }] : [])   // П54 (06, 887)
       .concat((P.settingsMore ? P.settingsMore() : []).map(function (b, i) { return { act: 'more' + i, label: b.label, fn: b.fn }; }));
     if (acts.length) setHead(box, 'ПРОГРАММЫ');
     acts.forEach(function (a) {
@@ -448,6 +449,7 @@
 
   /* ---------- уведомления (Е) ---------- */
   P.notice = function (title, text, o) {
+    if (P.autoMe && P.autoMe()) return;   // П54 (351)
     if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     var snd = o && typeof o.sound === 'string' ? o.sound : 'note';   // П38 (Т49-6 б): своё событие звука окна ('remind'); '' — без звука
     if (snd) P.sound(snd);
@@ -472,6 +474,7 @@
   var alarm = null, siren = null, alarmAll = null, alarmMine = null;
   function alarmApply(v) {
     var was = alarm && alarm.on;
+    if (P.autoMe && P.autoMe()) v = null;   // П54 (351)
     alarm = v && v.on ? v : null;
     var on = !!alarm;
     document.body.classList.toggle('alarm-on', on && alarm.red !== false);

@@ -484,7 +484,9 @@
       offerSec: 'ЗДН: группа «ждут ответа»', offerYes: 'Кнопка «принять»', offerNo: 'Кнопка «отказаться»', dayBtn: 'ЗДН: строка и кнопка конца дня',
       dayAsk: 'Экран конца дня: вопрос', dayHold: 'Экран конца дня: подсказка у кнопки', dayWait: 'Конец дня: кого ждём (перед номерами)', ideoReward: 'Окно «выполнено»: подпись награды особого задания', thanksTitle: '«Благодарность»: заголовок (если не задан в «Заданиях»)', thanksBtn: '«Благодарность»: кнопка',
       dayRest: 'ЗДН: сейчас свободен, на главу ещё что-то придёт', taskOrder: 'Окно задания после отказа всех (без выбора)', taskAgain: 'Окно назначающего: отказались все',
-      taskOrderSys: 'Окно задания после отказа всех, если выбрала система', dayForced: 'Окно: день завершён мастером за персонажа',
+      taskOrderSys: 'Окно задания после отказа всех, если выбрала система',
+      pauseLine: 'Плашка после конца дня (пауза)', noLink: 'Плашка: нет связи с центром', lateTitle: 'Окно: пропущенные уведомления, когда связь вернулась', interTopics: 'Интерлюдия: темы для разговора',
+      interBtn: 'Интерлюдия: кнопка', interWait: 'Интерлюдия: кого ждём (перед номерами)', rebootTitle: 'Начало главы: выбор цвета', extraTitle: 'Настройки: чат с мастером вне игры', extraHelp: 'Чат с мастером: кнопка «нужна помощь»', dayForced: 'Окно: день завершён мастером за персонажа',
       dayDone: 'Конец дня: все завершили'
     };
     return [h('h1', { text: 'Общее' }),
@@ -608,6 +610,7 @@
               idx > 0 ? fld('Сообщение при переходе', c, 'message', { area: true, rows: 3, placeholder: 'Необязательно. Появится в окне после смены главы.' }) : null,
               fld('Помехи в «Связи» и уведомлениях', c, 'jam', { options: [[0, 'нет'], [1, 'слабые (часть букв искажена)'], [2, 'сильные'], [3, 'почти ничего не разобрать']], after: function () { c.jam = +c.jam; },
                 hint: 'Во время аварии с отметкой «глушить связь» помехи не меньше «сильных».' })),
+            flowCard(c, idx),
             h('div', { class: 'card' }, h('h3', { text: 'Цвета персонажей в этой главе' }),
               h('div', { class: 'hint', style: 'margin-bottom:6px', text: 'Из каких цветов игроки выбирают («Хотите сменить цвет?», первый вход, кнопка ◐). Ничего не отмечено — из всех. Так гамма сужается к общей от главы к главе.' }),
               h('div', { class: 'checks' }, g.palette.map(function (p) {
@@ -797,6 +800,7 @@
           return [moveDel(g.accounts, a, h('button', { text: 'Посмотреть глазами игрока', on: { click: function () { ui.pv.account = a.id; ui.tab = 'preview'; render(); } } })),
             h('div', { class: 'card' }, h('h3', { text: 'Персонаж' }),
               h('div', { class: 'grid2' }, fld('Имя (в шапке приложения)', a, 'name', { after: drawList }), fld('Профессия', a, 'profession', { after: drawList })),
+              namesEd(a),
               fld('Номер на терминале', a, 'num', { hint: 'Номер сотрудника в таблице кодов терминала Twine («Коды» → «Сотрудники»). По нему терминал шлёт этому персонажу уведомления, сбои и открывает блоки; «тому, кто ввёл код» — тоже по нему. Пусто — терминал персонажа не различает.' }),
               fld('Код входа', a, 'login', { button: randBtn(a, 'login', 6), hint: 'Его вводит мастер в начале игры. Можно напечатать как QR (вкладка «QR-коды»).' }),
               // П49 (06, 180, 310; Т81-12 а, Т81-13 а): личный QR бейджа — не вход; сканер показывает карточку сотрудника, прибор — свой код
@@ -1427,6 +1431,7 @@
                 fld('С главы', a, 'chapter', { options: chapterOptions(), number: true }),
                 h('div', { class: 'f' }, h('label', { text: 'Как появляется' }), check('Сразу (без кода)', a, 'start', render),
                   check('Скрытый: открывается только кодом (сразу на экране), после выхода не виден', a, 'hidden'))),
+              fld('Пропадает после главы', a, 'till', { options: [[0, 'нет — остаётся']].concat(chapterOptions()), after: function () { a.till = +a.till || 0; } }),
               !a.start ? h('div', { class: 'f' }, h('label', { text: 'Коды открытия' }),
                 openers.length ? h('div', {}, openers.map(function (c) { return h('button', { class: 'small', style: 'margin:0 6px 6px 0', text: c.code + (c.note ? ' — ' + c.note : ''), on: { click: function () { ui.sel.codes = c.id; ui.tab = 'codes'; render(); } } }); }))
                   : h('div', { class: 'hint', text: 'Пока нет.' }),
@@ -1539,6 +1544,60 @@
               actionsEditor(t.actions, true, t.mode === 'team' || (t.mode === 'one' && t.picks > 1) ? 'Всем участникам задания (иначе — только выполнившему)' : false, false, true))];
         } })];
   }
+  /* П54 (06, 206, 244): другое имя с главы N */
+  function namesEd(a) {
+    var g = P.game;
+    a.names = a.names || {};
+    return h('div', { class: 'grid3 names-ed' }, g.chapters.slice(1).map(function (c, i) {
+      var inp = h('input', { type: 'text', value: a.names[i + 2] || '', placeholder: 'как раньше' });
+      inp.addEventListener('input', function () { if (inp.value.trim()) a.names[i + 2] = inp.value.trim(); else delete a.names[i + 2]; changed(); });
+      return h('div', { class: 'f' }, h('label', { text: 'Имя с главы «' + c.name + '»' }), inp);
+    }));
+  }
+  /* П54 (К7; 06, 199, 206, 859, 868, 887): ход главы — предел, пауза, интерлюдия, экран, что в начале */
+  function flowCard(c, idx) {
+    var g = P.game, last = idx >= g.chapters.length - 1, box = h('div', { class: 'card flow-card' });
+    function draw() {
+      box.innerHTML = '';
+      c.inter = SG.normInter(c.inter);
+      var I = c.inter;
+      function mins(label, o, key, hint) { return fld(label, o, key, { type: 'number', hint: hint, after: function () { o[key] = Math.max(0, +o[key] || 0); } }); }
+      function lines(label, get, set, hint) {
+        var ta = h('textarea', { rows: 4, value: get().join('\n'), placeholder: 'по одной в строке' });
+        ta.addEventListener('input', function () { set(ta.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean)); changed(); });
+        return h('div', { class: 'f' }, h('label', { text: label }), ta, hint ? h('div', { class: 'hint', text: hint }) : null);
+      }
+      var who = h('select', { class: 'inter-who' }, g.accounts.map(function (a) { return h('option', { value: a.id, text: (a.name || '?') + (I.who[a.id] && I.who[a.id].length ? ' (' + I.who[a.id].length + ')' : '') }); })), own = h('div', {});
+      function drawOwn() {
+        own.innerHTML = '';
+        if (who.value) own.appendChild(lines('Свои темы персонажа', function () { return I.who[who.value] || []; }, function (l) { if (l.length) I.who[who.value] = l; else delete I.who[who.value]; }));
+      }
+      who.addEventListener('input', drawOwn);
+      drawOwn();
+      [h('h3', { text: 'Ход главы на телефонах' }),
+        h('div', { class: 'grid2' },
+          fld('Экран в начале главы', c, 'screen', { options: SG.SCREENS, hint: 'Цвет на весь телефон, крупно — название главы, ниже — вторая строка; вместо окна «переход».' }),
+          fld('Вторая строка экрана', c, 'sub')),
+        idx > 0 ? check('В начале главы стереть переписку и системные события прошлой (файлы, заметки и снимки остаются)', c, 'wipe') : null,
+        check('В начале главы предложить каждому выбрать цвет (60 с; не выбрал — цвет главы)', c, 'reboot'),
+        mins('Предел главы, минут (0 — нет)', c, 'limit', 'От начала главы с пульта. Дошло до предела — день кончается сам: невыполненные задания закрываются, как в конце главы, непрочитанные файлы остаются новыми. Всё «не позже» должно успеть раньше.'),
+        check('После конца дня — пауза до следующей главы: плашка вместо бегущей строки, серый вид, часы главы стоят', c, 'pause'),
+        h('div', { class: 'grid2' }, fld('Окно в конце дня — заголовок', c, 'endTitle'), h('div')),
+        fld('Окно в конце дня — текст', c, 'endText', { area: true, rows: 3, hint: 'Пусто — без окна, только плашка («Общее» → надписи).' }),
+        last ? null : check('Интерлюдия перед следующей главой (начинает мастер на пульте)', I, 'on', draw)
+      ].concat(last || !I.on ? [] : [
+        h('div', { class: 'grid2' }, fld('Название (экран и плашка)', I, 'title'), fld('Вторая строка', I, 'sub')),
+        h('div', { class: 'grid3' }, fld('Экран', I, 'screen', { options: SG.SCREENS.slice(1).concat([['', 'без экрана']]) }),
+          mins('Кнопка через, мин', I, 'btnMin'), mins('Сама кончается через, мин', I, 'autoMin', '0 — только когда нажали все или мастер.')),
+        lines('Темы для разговора — всем', function () { return I.topics; }, function (l) { I.topics = l; }),
+        h('div', { class: 'f' }, h('label', { text: 'Персонаж' }), who), own,
+        check('После интерлюдии экраны телефонов чёрные до новой главы', I, 'dark'),
+        h('div', { class: 'hint', text: 'Что происходит, когда интерлюдия окончена (речь, звук, глава), — правило «интерлюдия окончена» в «Сеть и события».' })
+      ]).forEach(function (x) { if (x) box.appendChild(x); });
+    }
+    draw();
+    return box;
+  }
   /* П48 (К6-б; 06, 348, 352, 595, 599; Т72-31…35 а): кто назначает задания «одному» и числа влияния */
   function bossCard(g) {
     g.influence = SG.infCfg(g);
@@ -1555,6 +1614,11 @@
         num('«Все дела сделаны» через, мин', 'idle', 'Выполнены все задания персонажа на главу и прочитаны все его файлы: окно и кнопка конца дня. Пока не нажал — общие задания с выбором «принять / отказаться», нажал — не приходят.'),
         num('Конец дня: держать кнопку, с', 'hold'),
         num('«Ждёт N мин» на пульте через, мин', 'rest', 'Сейчас персонажу делать нечего, но на главу ещё что-то придёт. 0 — не показывать.')),
+      (function () {
+        g.away = SG.awayCfg(g);
+        function m(label, key, hint) { return fld(label, g.away, key, { type: 'number', hint: hint, after: function () { g.away[key] = Math.max(0, +g.away[key] || 0); } }); }
+        return h('div', { class: 'grid2' }, m('Авторежим: предложить мастеру через, мин', 'ask', 'Телефон персонажа неподвижен или без связи столько минут. 0 — не предлагать.'), m('Авторежим: включить самому через, мин', 'self', '0 — только мастер.'));
+      })(),
       h('div', { class: 'hint', text: 'Перекос: в запросах можно выбрать только «нижних» (если их хватает). Влияние — в момент назначения, только по общим заданиям (кандидатов больше, чем назначить), за главу задания.' }));
   }
   /* П51 (К6-г; 06, 537, 620, 927; Т83-23 б): награды особых заданий и «Благодарность» */
@@ -1938,7 +2002,7 @@
           }));
           return [moveDel(g.rules, r, null), h('div', { class: 'card' },
             fld('Название (для мастера)', r, 'name', { after: drawList }),
-            fld('Когда', r, 'on', { options: [['event', 'событие (терминал или код)'], ['chapter', 'через N минут от начала главы'], ['every', 'каждые N минут'], ['var', 'общая переменная (когда условие станет верным)'], ['limit', 'общая переменная упёрлась в предел'], ['skew', 'перекос влияния (задания, Капитан)'], ['dayend', 'день завершён (все нажали «конец дня»)'], ['phone', 'на самом телефоне: встряхнули, перевернули, экран… (выполняет телефон)']], after: function () { if (r.on === 'limit') { r.side = r.side || 'max'; r.var = r.var || (g.shared[0] ? g.shared[0].name : ''); } if (r.on === 'phone') { r.sensor = r.sensor || 'shake'; r.seconds = r.seconds || 0; r.every = r.every || 0; r.who = r.who || []; } drawList(); render(); } }),
+            fld('Когда', r, 'on', { options: [['event', 'событие (терминал или код)'], ['chapter', 'через N минут от начала главы'], ['every', 'каждые N минут'], ['var', 'общая переменная (когда условие станет верным)'], ['limit', 'общая переменная упёрлась в предел'], ['skew', 'перекос влияния (задания, Капитан)'], ['dayend', 'день завершён (все нажали «конец дня» или предел главы)'], ['interend', 'интерлюдия окончена'], ['phone', 'на самом телефоне: встряхнули, перевернули, экран… (выполняет телефон)']], after: function () { if (r.on === 'limit') { r.side = r.side || 'max'; r.var = r.var || (g.shared[0] ? g.shared[0].name : ''); } if (r.on === 'phone') { r.sensor = r.sensor || 'shake'; r.seconds = r.seconds || 0; r.every = r.every || 0; r.who = r.who || []; } drawList(); render(); } }),
             // П16 (основа 2): событие телефона — выполняет сам телефон (тому, «кто ввёл» — этому телефону)
             r.on === 'phone' ? h('div', {},
               h('div', { class: 'grid3' },
@@ -1958,14 +2022,15 @@
               r.side ? fld('Персонаж', r, 'acc', { options: [['', 'любой (у каждого своё)']].concat(g.accounts.map(function (a) { return [a.id, a.name || '?']; })), after: drawList,
                 hint: 'Действия «тому, у кого сработало» — этому персонажу (например, поломка, которую чинит только обделённый).' }) : h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Порог и «верхние» — «Задания» → «Назначение и влияние». Считается за текущую главу.' })) : null,
             // П50 (К6-в; 748, 861): все нажали «конец дня» (кроме авторежима) или мастер — «Завершить день за всех»
-            r.on === 'dayend' ? h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Срабатывает один раз в главе, когда все персонажи (кроме тех, кто в авторежиме) удержали кнопку конца дня в ЗДН или мастер нажал на пульте «Завершить день за всех». Например: объявление, переход главы.' }) : null,
+            r.on === 'dayend' ? h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Срабатывает один раз в главе, когда все персонажи (кроме тех, кто в авторежиме) удержали кнопку конца дня в ЗДН или мастер нажал на пульте «Завершить день за всех», или вышел предел главы. Например: объявление, переход главы.' }) : null,
             r.on === 'var' ? h('div', { class: 'grid3' },
               fld('Переменная', r, 'var', { options: [['', '—']].concat(g.shared.map(function (v) { return [v.name, (v.label || v.name) + ' ($' + v.name + ')']; })), after: drawList }),
               fld('Условие', r, 'op', { options: [['=', '='], ['!=', '≠'], ['>', '>'], ['>=', '≥'], ['<', '<'], ['<=', '≤']], after: drawList }),
               fld('Значение', r, 'value', { after: drawList })) : null,
             r.on === 'event' ? fld('Название события', r, 'event', { placeholder: 'например: reactor_breach', after: drawList, hint: 'Терминал (после доработки движка) или код с действием «Событие» присылают это название.' }) : null,
             r.on === 'chapter' ? fld('Глава', r, 'chapter', { options: chapterOptions(), number: true, after: drawList }) : null,
-            r.on === 'chapter' || r.on === 'every' ? fld('Минут', r, 'minutes', { type: 'number', after: function () { r.minutes = Math.max(0, +r.minutes || 0); drawList(); } }) : null,
+            r.on === 'interend' ? h('div', { class: 'hint', text: 'Все нажали кнопку интерлюдии, вышло её время или мастер закончил с пульта. «Минут» — подождать ещё столько.' }) : null,
+            r.on === 'chapter' || r.on === 'every' || r.on === 'interend' ? fld('Минут', r, 'minutes', { type: 'number', after: function () { r.minutes = Math.max(0, +r.minutes || 0); drawList(); } }) : null,
             r.on !== 'chapter' ? h('div', { class: 'f' }, h('label', { text: 'Только в главах (ничего не отмечено — во всех)' }), chs) : null),
             h('div', { class: 'card' }, h('h3', { text: 'Действия' }), actionsEditor(r.actions, r.on === 'phone', false, r.on === 'skew' && !!r.side))];   // П16: на телефоне — «этому телефону»
         } })];

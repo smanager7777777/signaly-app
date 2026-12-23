@@ -76,6 +76,17 @@
     // П53 (06, 947): повторное назначение выбрала система; день завершён мастером за персонажа (тексты автора — в пакете)
     taskOrderSys: 'НАЗНАЧЕНО АВТОМАТИЧЕСКИ',
     dayForced: 'ВАШ ДЕНЬ ЗАВЕРШЁН',
+    // П54 (К7; 06, 859, 887; Т72-14 а, 45 а, 47 а): плашка на паузе, связь потеряна дольше 2 мин, сводка пропущенного,
+    // интерлюдия (темы, кнопка), выбор цвета в начале главы, чат с мастером вне игры (тексты автора — в пакете)
+    pauseLine: 'ДЕНЬ ОКОНЧЕН',
+    noLink: 'НЕТ СВЯЗИ С ЦЕНТРОМ',
+    lateTitle: 'ДАННЫЕ ОБНОВЛЕНЫ',
+    interTopics: 'О ЧЁМ ПОГОВОРИТЬ',
+    interBtn: 'ПРОДОЛЖИТЬ',
+    interWait: 'ЖДЁМ:',
+    rebootTitle: 'ВЫБЕРИТЕ ЦВЕТ',
+    extraTitle: 'МАСТЕР ИГРЫ',
+    extraHelp: 'НУЖНА ПОМОЩЬ',
     // П51 (К6-г; 06, 537, 620, 927): награда за особое задание и «Благодарность»
     ideoReward: 'ОСОБАЯ НАГРАДА',
     thanksTitle: 'БЛАГОДАРНОСТЬ',
@@ -235,6 +246,7 @@
       c.remind2Mp3 = typeof c.remind2Mp3 === 'string' ? c.remind2Mp3.trim() : '';
       c.remind2More = storyVoices({ remind2More: c.remind2More }).filter(function (f) { return f !== c.remind2Mp3; });
       c.remind2Pick = c.remind2Pick === 'seq' || c.remind2Pick === 'random' ? c.remind2Pick : '';
+      normFlow(c, i, g.chapters.length);
     });
     g.accounts = Array.isArray(g.accounts) ? g.accounts : [];
     g.accounts.forEach(function (a) {
@@ -246,6 +258,8 @@
       a.login = String(a.login == null ? '' : a.login);
       // П49 (06, 180, 310; Т81-12 а, Т81-13 а): личный QR бейджа — короткий код персонажа, не код входа; пусто — из id
       a.badge = String(a.badge == null ? '' : a.badge).trim() || badgeOf(a.id);
+      // П54 (06, 206, 244): имя с главы N — {номер главы: имя} (действует до следующей указанной главы)
+      a.names = a.names && typeof a.names === 'object' && !Array.isArray(a.names) ? a.names : {};
       a.items = Array.isArray(a.items) ? a.items : [];
       a.comment = a.comment || '';
       a.where = a.where || '';
@@ -506,6 +520,83 @@
   }
   var TASK_OPEN = [['', 'с начала главы (и после заданий из списка)'], ['event', 'по событию'],
     ['manual', 'действием «Задание → открыть» (код, правило, пульт)']];
+  /* ---------- П54 (К7; 06, 199, 206, 244, 351, 859, 868, 887, 933, 938): ход главы ----------
+     Глава: limit — минут до конца дня (0 — без предела): центр сам пишет daylimit:<глава> = {at} и daydone:<глава> = true (мастер
+     — «Перемотать к пределу»); невыполненное закрывается, как в конце главы (кроме того, что открылось после). pause — день
+     завершён (daydone: предел, все нажали или мастер) → пауза до следующей главы: плашка (texts.pauseLine), серый вид, окно
+     endTitle / endText; таймеры «от начала главы» и «каждые N минут» у центра стоят. inter — интерлюдия после главы: начинает
+     мастер (inter = {n, at}): экран, темы (общие topics и свои who[персонаж]), через btnMin мин — кнопка (interready:<персонаж>
+     = {n, at}); нажали все (кроме авторежима) или прошло autoMin мин — interdone:<глава> = true (правило «интерлюдия окончена»),
+     dark — экран чёрный до новой главы. screen — экран главы на весь телефон (white, black, red, blue или свой цвет; '' —
+     окно, как раньше), sub — вторая строка. wipe — в начале этой главы стереть переписку и системные события. reboot — в начале
+     предложить цвет на 60 с (не выбрал — цвет главы). */
+  var SCREENS = [['', 'окно, как обычно'], ['white', 'белый'], ['black', 'чёрный'], ['red', 'красный'], ['blue', 'синий']];
+  var SCREEN_HEX = { white: '#f4f4f0', black: '#000000', red: '#b3121d', blue: '#0d2a6b' };
+  function normInter(x) {
+    x = x && typeof x === 'object' ? x : {};
+    function mins(v, d) { v = +v; return isFinite(v) && v >= 0 ? v : d; }
+    var who = {};
+    Object.keys(x.who && typeof x.who === 'object' ? x.who : {}).forEach(function (k) { if (Array.isArray(x.who[k])) who[k] = x.who[k].map(String).filter(function (s) { return s.trim(); }); });
+    return { on: !!x.on, title: String(x.title || ''), sub: String(x.sub || ''), screen: x.screen == null ? 'black' : String(x.screen),
+      topics: (Array.isArray(x.topics) ? x.topics : []).map(String).filter(function (s) { return s.trim(); }), who: who,
+      btnMin: mins(x.btnMin == null || x.btnMin === '' ? 10 : x.btnMin, 10), autoMin: mins(x.autoMin == null || x.autoMin === '' ? 25 : x.autoMin, 25), dark: x.dark == null || !!x.dark };
+  }
+  function normFlow(c, i, n) {
+    c.limit = Math.max(0, +c.limit || 0);
+    c.pause = c.pause == null ? i < n - 1 : !!c.pause;
+    c.endTitle = String(c.endTitle || ''); c.endText = String(c.endText || '');
+    c.screen = String(c.screen || ''); c.sub = String(c.sub || '');
+    c.wipe = c.wipe == null ? i > 0 : !!c.wipe;
+    c.reboot = !!c.reboot;
+    c.inter = normInter(c.inter);
+    return c;
+  }
+  /* глава n с умолчаниями (пакет без normalize — 14, ошибка 24) */
+  function chapterFlow(game, n) {
+    var l = (game && game.chapters) || [], c = l[(n || 1) - 1];
+    return c ? normFlow(Object.assign({}, c), n - 1, l.length) : normFlow({ pause: false, wipe: false }, 0, 1);
+  }
+  function screenColor(v) {
+    var bg = SCREEN_HEX[v] || hexOk(v);
+    if (!bg) return null;
+    var c = rgbOf(bg);
+    return { bg: bg, text: c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 110 || v === 'red' ? '#000000' : '#ffffff' };   // 687: на белом и красном — чёрный
+  }
+  function dayPaused(game, st, n) { return !!(st && st['daydone:' + (n || 1)]) && chapterFlow(game, n).pause; }
+  function interNow(st, n) { var v = (st || {}).inter; return v && v.n === (n || 1) && !(st || {})['interdone:' + v.n] ? v : null; }
+  function interDark(game, st, n) { return !!(st || {})['interdone:' + (n || 1)] && chapterFlow(game, n).inter.dark; }
+  function interTopics(game, n, acc) { var x = chapterFlow(game, n).inter; return (x.who[acc] || []).concat(x.topics); }
+  function interWaiting(game, st, n) {
+    return accIds(game).filter(function (id) { var v = (st || {})['interready:' + id]; return !taskAuto(st, id) && !(v && v.n === (n || 1)); });
+  }
+  /* невыполненное на пределе главы: как в конце главы, но открывшееся после предела (вечернее) не трогать */
+  function taskLimitKeys(game, st, chapter) {
+    var ch = chapter || 1, l = (st || {})['daylimit:' + ch], end, out = {};
+    if (!l) return out;
+    end = taskEndKeys(game, st, ch + 1);
+    (game.tasks || []).forEach(function (t) {
+      var o = st['taskopen:' + t.id];
+      if (o ? +o.at > +l.at : tn(t).opt && !taskIsOpen(game, t, st, '')) return;   // «необязательное», которое не открылось, — может прийти вечером
+      Object.keys(end).forEach(function (k) { if (k === 'task:' + t.id || k.indexOf('task:' + t.id + '@') === 0) out[k] = end[k]; });
+    });
+    return out;
+  }
+  /* имена по главам: рабочая копия игры — a.name меняется на месте (исходное — a.name0) */
+  function applyNames(game, n) {
+    (game.accounts || []).forEach(function (a) {
+      var o = a.names || {}, best = 0;
+      if (a.name0 == null && !Object.keys(o).length) return;
+      if (a.name0 == null) a.name0 = a.name;
+      Object.keys(o).forEach(function (k) { if (+k > best && +k <= (n || 1) && String(o[k]).trim()) best = +k; });
+      a.name = best ? String(o[best]).trim() : a.name0;
+    });
+  }
+  /* авторежим: предлагать после ask мин неподвижности телефона (933), включать самому — после self мин (868); 0 — нет */
+  function awayCfg(game) {
+    var x = (game && game.away) || {};
+    function m(v, d) { v = v === '' || v == null ? d : +v; return isFinite(v) && v >= 0 ? v : d; }
+    return { ask: m(x.ask, 15), self: m(x.self, 20) };
+  }
   function normTask(t) {
     t.id = t.id || uid('t');
     t.title = String(t.title || 'Задание');
@@ -1987,6 +2078,7 @@
     opened = opened || [];
     return game.apps.filter(function (a) {
       if (!allowed(a.who, accId)) return false;
+      if (a.till > 0 && (chapter || 1) > a.till) return false;   // П54 (199): «ненужный» прибор — до конца главы till
       if (opened.indexOf(a.id) >= 0) return true;
       return a.start && (chapter || 1) >= a.chapter;
     });
@@ -2021,7 +2113,7 @@
     });
     // П25 (06, 149): служба следит, в руках ли телефон, если это где-то нужно (адресат «в руках», взлом)
     out.thr = game.handsThr || 0.08;   // П26
-    out.hands = hackInGame(game) || JSON.stringify(game.rules.concat(game.codes)).indexOf('"to":"hands"') >= 0 || (game.rules || []).some(function (r) { return r.sensor === 'hands'; });
+    out.hands = hackInGame(game) || (awayCfg(game).ask > 0 && (game.tasks || []).length > 0) || JSON.stringify(game.rules.concat(game.codes)).indexOf('"to":"hands"') >= 0 || (game.rules || []).some(function (r) { return r.sensor === 'hands'; });
     return out;
   }
 
@@ -2157,6 +2249,7 @@
     if (!ref) return '';
     var l = ref.replace(/^#/, '').toLowerCase(), A = game.accounts || [];
     var a = A.filter(function (x) { return x.id === ref; })[0] || A.filter(function (x) { return x.num && String(x.num).toLowerCase() === l; })[0] ||
+      A.filter(function (x) { return (x.name0 || '').toLowerCase() === l; })[0] ||
       A.filter(function (x) { return (x.name || '').toLowerCase() === l; })[0] || A.filter(function (x) { return (x.profession || '').toLowerCase() === l; })[0];
     return a ? a.id : '';
   }
@@ -2321,6 +2414,10 @@
       else if (r.on === 'dayend') (game.chapters || []).forEach(function (c, i) {
         list.push({ id: r.id + '@' + (i + 1), on: 'state', key: 'daydone:' + (i + 1), test: { op: '=', value: true }, init: false, chapters: r.chapters, emit: emit(r.actions) });
       });
+      // П54 (К7; 859): интерлюдия окончена — нажали все или вышло время
+      else if (r.on === 'interend') (game.chapters || []).forEach(function (c, i) {
+        list.push({ id: r.id + '@' + (i + 1), on: 'state', key: 'interdone:' + (i + 1), test: { op: '=', value: true }, init: false, chapters: r.chapters, emit: delayAll(emit(r.actions), (+r.minutes || 0) * 60000) });
+      });
       else if (r.on === 'limit' && r.var) pvAccs(sharedVar(game, r.var), r.acc).forEach(function (id) {
         list.push({ id: id ? r.id + '@' + id : r.id, on: 'limit', key: 'var:' + r.var + (id ? '@' + id : ''), side: r.side || 'max', chapters: r.chapters, emit: emit(r.actions, id) });
       });
@@ -2355,6 +2452,15 @@
     }
     function pvAccs(sv, only) { return sv && sv.personal ? (only ? [only] : accIds(game)) : ['']; }
     function watch(part, min) { var k = part + ':' + min; if (!watched[k]) watched[k] = { id: 'win-' + k, on: 'win', key: 'var:' + part, min: min, emit: [] }; }
+    // П54 (К7; 859, 938): предел главы — день кончается сам; на паузе таймеры главы у центра стоят
+    var pausedCh = [];
+    (game.chapters || []).forEach(function (c, i) {
+      var f = chapterFlow(game, i + 1);
+      if (f.pause) pausedCh.push(i + 1);
+      if (f.limit > 0) list.push({ id: 'chl-' + (i + 1), on: 'state', key: 'chapter', n: i + 1,
+        emit: delayAll([{ t: 'set', key: 'daylimit:' + (i + 1), value: { at: '{{now}}' } }, { t: 'set', key: 'daydone:' + (i + 1), value: true }], f.limit * 60000) });
+    });
+    if (pausedCh.length) list.push({ id: 'pause', on: 'pause', list: pausedCh, emit: [] });
     // П47 (К6-а): задания — открыть по событию / через N мин от начала главы; выполнено по событию
     (game.tasks || []).map(tn).forEach(function (t) {
       var ok = { t: 'set', key: 'taskopen:' + t.id, value: { at: '{{now}}' } }, chs = [];
@@ -2696,6 +2802,17 @@
       if (pre[t.file]) err('Радио: «' + (t.name || t.file) + '» — запись файла «' + pre[t.file] + '», выданного до игры: в эфир она не попадёт. Уберите её из передач.');
     });
     var its = T.filter(function (t) { return t.ideo; }), th = ideo.thanks;
+    // П54 (К7): предел главы и «не позже»; интерлюдия
+    (game.chapters || []).forEach(function (c, i) {
+      var f = chapterFlow(game, i + 1), nm = 'Глава «' + (c.name || i + 1) + '»';
+      if (f.limit > 0) {
+        T.forEach(function (t) { if (t.chapter === i + 1 && t.openMin > f.limit) err(nm + ': «не позже» у задания «' + t.title + '» (' + t.openMin + ' мин) — после предела главы (' + f.limit + ' мин).'); });
+        (game.blocks || []).forEach(function (b) { if (b.story && (b.chapter || 1) === i + 1 && b.openMin > f.limit) err(nm + ': «не позже» у файла «' + (b.title || '?') + '» — после предела главы.'); });
+      }
+      if (f.inter.on && !f.pause) warn(nm + ': интерлюдия есть, а паузы после дня нет — начинать её придётся сразу после «день завершён».');
+      if (f.inter.on && f.inter.autoMin > 0 && f.inter.autoMin < f.inter.btnMin) warn(nm + ', интерлюдия: сама кончается (' + f.inter.autoMin + ' мин) раньше, чем появится кнопка (' + f.inter.btnMin + ' мин).');
+      if (f.inter.on && !accIds(game).some(function (id) { return interTopics(game, i + 1, id).length; })) warn(nm + ', интерлюдия: нет ни одной темы для разговора.');
+    });
     // П52 (Т85-2 б): награда — у самого задания; прежние награды по счёту — предупреждение
     its.forEach(function (t) { if (!t.actions.length && t.id !== th.task) warn('Особое задание «' + t.title + '»: награды нет (действия награды у задания пусты).'); });
     if (ideo.first.length || ideo.rest.length || ideo.restText) warn('Особые задания: заданы прежние награды «за первое / за следующее» — они выдаются сверх наград самих заданий. Перенесите их в награды заданий и удалите.');
@@ -3077,7 +3194,8 @@
     taskStatus: taskStatus, taskAssignee: taskAssignee, taskAssignees: taskAssignees, taskParts: taskParts, taskShared: taskShared,
     taskInfluence: taskInfluence, taskLowList: taskLowList, taskSkewKeys: taskSkewKeys, taskOnline: taskOnline, HERE_MS: HERE_MS, taskLoad: taskLoad, taskRequests: taskRequests, taskChoice: taskChoice, TASK_INF: TASK_INF,
     TASK_END: TASK_END, taskOffered: taskOffered, taskRefused: taskRefused, taskAuto: taskAuto, taskKeysOf: taskKeysOf, taskStubKeys: taskStubKeys,
-    taskEndKeys: taskEndKeys, taskAutoKeys: taskAutoKeys, dayTasks: dayTasks, dayFiles: dayFiles, dayHas: dayHas, dayEnded: dayEnded, dayForced: dayForced, dayWaiting: dayWaiting, taskDayKeys: taskDayKeys, taskDropKeys: taskDropKeys, taskShare: taskShare, taskPeople: taskPeople, isShare: isShare,
+    taskEndKeys: taskEndKeys, taskAutoKeys: taskAutoKeys, dayTasks: dayTasks, dayFiles: dayFiles, dayHas: dayHas, SCREENS: SCREENS, chapterFlow: chapterFlow, screenColor: screenColor, dayPaused: dayPaused, interNow: interNow, interDark: interDark, interTopics: interTopics,
+    interWaiting: interWaiting, taskLimitKeys: taskLimitKeys, applyNames: applyNames, awayCfg: awayCfg, normInter: normInter, dayEnded: dayEnded, dayForced: dayForced, dayWaiting: dayWaiting, taskDayKeys: taskDayKeys, taskDropKeys: taskDropKeys, taskShare: taskShare, taskPeople: taskPeople, isShare: isShare,
     taskMine: taskMine, taskIn: taskIn, taskLast: taskLast, taskReward: taskReward, taskAvail: taskAvail, taskNoneKeys: taskNoneKeys, taskRefuse: taskRefuse, normIdeo: normIdeo, ideoCfg: ideoCfg, ideoFirst: ideoFirst, ideoWho: ideoWho,
     thanksWinner: thanksWinner, preFiles: preFiles, isTaskClosed: isClosed, infCfg: infCfg, taskRewarder: taskRewarder, taskShown: taskShown, taskIsOpen: taskIsOpen,
     normCode: normCode,

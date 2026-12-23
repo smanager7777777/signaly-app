@@ -39,6 +39,7 @@
   }
   function store(o) {
     if (!P.acc()) return;
+    if (P.oldChapter && P.oldChapter(o)) return;   // П54 (199): переписка прошлой главы стёрта
     var m = P.mine();
     var b = o.body || {};
     if (o.id && m.chat.some(function (x) { return x.id === o.id; })) {

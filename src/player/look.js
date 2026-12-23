@@ -12,6 +12,7 @@
   P.curHex = function () {
     var g = P.game;
     if (!g) return '#33ff66';
+    if (P.greyOn && P.greyOn()) return P.greyTheme().text;   // П54 (859): пауза и интерлюдия — серым
     return SG.themeFor(g, P.acc(), P.state.chapter, P.acc() ? my() : {}).text;
   };
   /* Каким цветом сообщения этого персонажа увидят другие ('' — их собственным). */
@@ -22,6 +23,7 @@
   };
   P.themeNow = function () {
     var g = P.game;
+    if (P.greyOn && P.greyOn()) return P.greyTheme();
     return SG.themeFor(g, P.acc(), P.state.chapter, P.acc() ? my() : {});
   };
   function setColor(id, by) {

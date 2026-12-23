@@ -36,7 +36,7 @@
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
 
   // ключи центра, которые читают задания (П50: + taskans, idle, auto, dayend, daydone, busy)
-  var KEYS = /^(task(open|asg|req|skew|ans|drop|mate|share)?:|sharegot:|here:|call:|idle:|auto:|dayend:|daydone:|busy:|ideo:|thanks$)/;
+  var KEYS = /^(task(open|asg|req|skew|ans|drop|mate|share)?:|sharegot:|daylimit:|here:|call:|idle:|auto:|dayend:|daydone:|busy:|ideo:|thanks$)/;
   function m() { return P.mine(); }
   function st(k) { var x = m(); if (!x[k] || typeof x[k] !== 'object' || Array.isArray(x[k])) x[k] = {}; return x[k]; }
   function me() { return P.state && P.state.account; }
@@ -364,12 +364,18 @@
     var N = Net.state || {}, at = Net.now();
     Object.keys(map).forEach(function (k) { if (!SG.isTaskClosed(N[k])) Net.set(k, Object.assign({ at: at }, map[k])); });
   }
+  /* П54 (06, 351): вернуть игрока — только с начала главы back: auto:<персонаж> = {on, back} */
+  function autoBack(s, ch) {
+    Object.keys(s).forEach(function (k) { var v = s[k]; if (/^auto:/.test(k) && v && v.back && ch >= v.back) Net.set(k, false); });
+  }
   function closeAll() {
     if (!P.game || !P.acc() || !online() || !T().length) return;
     var s = stateMap(), ch = P.state.chapter || 1;
     putKeys(SG.taskDropKeys(P.game, s));   // П53: снятое событием — раньше остальных
     putKeys(SG.taskStubKeys(P.game, s));
     putKeys(SG.taskEndKeys(P.game, s, ch));
+    putKeys(SG.taskLimitKeys(P.game, s, ch));   // П54 (938): предел главы
+    autoBack(s, ch);
     putKeys(SG.taskAutoKeys(P.game, s, ch));
     putKeys(SG.taskDayKeys(P.game, s, ch));   // П53 (06, 947 (1)): завершил мастер
     putKeys(SG.taskNoneKeys(P.game, s, ch));   // П51 (Т83-8 б)
@@ -387,7 +393,7 @@
   };
   /* П52 (06, 938 (2)): сейчас делать нечего (нет текущих, выбора и пришедших непрочитанных файлов), но на главу ещё что-то придёт */
   P.dayRest = function () {
-    if (!P.game || !P.acc() || !T().length || SG.dayEnded(stateMap(), me(), P.state.chapter || 1)) return false;
+    if (!P.game || !P.acc() || !T().length || SG.dayEnded(stateMap(), me(), P.state.chapter || 1) || stateMap()['daydone:' + (P.state.chapter || 1)]) return false;
     var l = P.dayLeft();
     if (!l.t.length && !l.f.length) return false;
     if (list('now').length || list('offer').length || (P.storyPending && P.storyPending())) return false;
@@ -401,6 +407,7 @@
     if (!P.game || !P.acc() || !T().length) return;
     leftWrite();
     restWrite();
+    if (stateMap()['daydone:' + (P.state.chapter || 1)]) { idleSince = 0; return; }   // П54: день уже завершён
     if (busyNow()) { idleSince = 0; return; }
     if (!idleSince) idleSince = Date.now();
     var ch = P.state.chapter || 1, long = Date.now() - idleSince >= cfg().idle * 60000, v = idleMine();
@@ -632,7 +639,7 @@
   var later = 0;
   function soon() { clearTimeout(later); later = setTimeout(sync, 80); }
   Net.on('state', function (key) {
-    if (/^(task(open|asg|req|skew|ans|drop|mate|share)?:|sharegot:|idle:|auto:|dayend:|daydone:|ideo:|thanks$)/.test(key)) soon();
+    if (/^(task(open|asg|req|skew|ans|drop|mate|share)?:|sharegot:|daylimit:|idle:|auto:|dayend:|daydone:|ideo:|thanks$)/.test(key)) soon();
     if (/^call:/.test(key)) setTimeout(callAck, 200);
   });
   Net.on('welcome', function () {

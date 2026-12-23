@@ -15,7 +15,9 @@ export const g = {
   chat: { master: 'Руководитель', anon: 'НЕИЗВЕСТНЫЙ', noPaste: true, delayMax: 60, bossColor: '#ffffff', anonColor: '#000000' },
   format: 1, title: 'СЕТЬ-ТЕСТ', version: 3, firstRun: false, masterCode: '98765432', settingsCode: '0000', sounds: true,
   rulesText: 'Пример общих правил: держите телефон при себе, вопросы — мастеру.',   // П40: «Правила» в настройках
-  chapters: [{ id: 'c1', name: 'Глава 1', code: '' }, { id: 'c2', name: 'Глава 2', code: '55555', jam: 0, force: 'green', decode: 3, remind2Mp3: 'radio.mp3' }],
+  // П54 (К7): окно в конце дня и перерыв после главы 1 (начинает мастер на пульте)
+  chapters: [{ id: 'c1', name: 'Глава 1', code: '', endTitle: 'СМЕНА ОКОНЧЕНА', endText: 'Часы главы остановлены. Отдыхайте.',
+    inter: { on: true, title: 'ПЕРЕРЫВ', sub: 'МЕЖДУ СМЕНАМИ', screen: 'black', topics: ['Что было сегодня самым странным?', 'Чего ждёте от следующей смены?'], who: { aT: ['Спросите Инженера о реакторе.'] }, btnMin: 1, autoMin: 5 } }, { id: 'c2', name: 'Глава 2', code: '55555', jam: 0, force: 'green', decode: 3, remind2Mp3: 'radio.mp3' }],
   accounts: [
     { id: A, name: 'Инженер Тест', profession: 'Инженер', num: '1', login: '111111', badge: 'ID-ENGIN', spyCode: '7101', spyCodes: [{ code: '7201', video: true }], modules: ['chat', 'notes', 'photo', 'anon', 'delay', 'voice'], voiceMode: 'always',
       colors: { 1: { def: 'blue', pin: 'green' } }, items: [{ type: 'text', text: '**Досье (проба).** Инженер экипажа. Отвечает за реактор и шлюз.' }] },
