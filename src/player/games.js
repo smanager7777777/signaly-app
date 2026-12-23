@@ -62,7 +62,7 @@
     // П25 (06, 151): провал — «с нуля» или с этапа (по настройке игры)
     var total = x.kind === 'circle' ? SG.circleStages(x, P.state.chapter) + 1 : x.stages;   // П69: у круга — ещё нулевой этап
     var from = x.failFrom === 'stage' && !r.won && r.stage ? Math.min(r.stage, total - 1) : 0;
-    run = { x: x, kind: x.kind, total: total, own: !!own, level: Math.max(1, +level || 1), pairs: pairs, used: [], seq: 0, stage: from, err: 0, startAt: now(), stageAt: 0, opts: null, done: false,
+    run = { x: x, kind: x.kind, total: x.kind === 'circle' ? total : 0, own: !!own, level: Math.max(1, +level || 1), pairs: pairs, used: [], seq: 0, stage: from, err: 0, startAt: now(), stageAt: 0, opts: null, done: false,
       fdone: {}, br: {}, fseq: 0, wb: 0, wk: '' };   // П30: развилки (пройденные в этой игре, выбранные исходы), наблюдение
     run.qs = SG.gameQr(x) ? qrNew() : null;   // П29: камера на QR
     if (parts) run.co = { sid: SG.uid('co'), host: me(), parts: parts, rep: {}, combo: null, seq: 0, beat: 0, flash: '', fb: {} };

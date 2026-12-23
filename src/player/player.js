@@ -108,6 +108,9 @@
       game = p.game;
       if (!state) state = fresh();
       if (!state.dev) state.dev = SG.uid('d');
+      // П71 (345): ознакомительный пакет — сразу его персонаж; полный пакет поверх — всё сначала, вход паролем
+      if (game.intro) { if (state.intro !== game.intro.acc) { state.byAccount = {}; state.chapter = 1; state.net = null; } state.intro = state.account = game.intro.acc; }
+      else if (state.intro) { delete state.intro; state.account = null; state.byAccount = {}; state.chapter = 1; }
       if (state.account && !acc()) state.account = null;
       if (state.chapter > game.chapters.length) state.chapter = game.chapters.length;
       // блоки, которых больше нет в пакете, убираем из открытых
@@ -1378,6 +1381,7 @@
     return !!(game && state.account && !state.masterDev && (game.chat || {}).auto !== false);
   }
   function startNet() {
+    if (game && game.intro) return;   // П71: ознакомительная — без сети
     if ((!state.net || !state.net.url) && autoNet()) state.net = { url: Net.AUTO, epoch: state.net && state.net.epoch || null, seq: state.net && state.net.seq || 0 };
     if (!state.net || !state.net.url) return;
     Net.start(state.net.url, helloObj(), state.net);
@@ -1836,7 +1840,7 @@
       b.textContent = ds ? dn[SG.DOC_TABS.indexOf(t)].toUpperCase() : old;
       nav.appendChild(b);
     });
-    if (ds && dm && !dm.label) nav.querySelector('button[data-tab=data]').textContent = game.texts.docMine || SG.DEFAULT_TEXTS.docMine;
+    if (ds && dm && !dm.label) nav.querySelector('button[data-tab=data]').textContent = game.intro ? game.texts.docIntro || SG.DEFAULT_TEXTS.docIntro : game.texts.docMine || SG.DEFAULT_TEXTS.docMine;
     nav.appendChild(nav.querySelector('button[data-tab=tasks]'));   // П37: ЗДН — не в game.menu, в конце (первой не открывается)
     ['data', 'code'].forEach(function (id) { nav.querySelector('button[data-tab=' + id + ']').hidden = menuHidden(id); });
     $('code-scan').hidden = menuHidden('scan');   // П46: «Сканер» скрыт в меню пакета — нет и кнопки в КОД
@@ -1989,10 +1993,13 @@
       b.setAttribute('data-top', g[0]);
       b.setAttribute('aria-label', g[1]);
       var x = g[3];
+      var shut = !!(game && game.intro && g[0] !== 'dok');   // П71: ознакомительная — остальное серое
       if (x) b.className = 'pin' + (x.cls || '');
+      if (shut) b.className = 'shut';
       var rows = x ? (x.radio ? P.radioIcon : itemIcon(x)) : game ? SG.menuIcon(game, g[0]) : SG.MENU_ICONS[g[0]];
       b.innerHTML = '<span class="mi">' + (rows ? iconSvg(rows) : '') + '</span><span class="ml">' + SG.esc(x ? x.label.slice(0, 3) : g[1]) + '</span>';   // П46: у закреплённого — три буквы, как у основных
       b.addEventListener('click', function () {
+        if (shut) { P.introShut(); return; }
         if (x) { if (!x.radio) P.sound('key'); x.act(); return; }   // П46: закреплённый предмет — сразу он
         P.sound('key');
         var list = visSecs(g[0]);
@@ -2176,7 +2183,7 @@
       var tb = Array.prototype.filter.call(nav.children, function (e) { return e.getAttribute('data-top') === x[0]; })[0];
       if (!tb) return;
       var list = x[0] === 'inv' ? [] : visSecs(x[0]);   // П46: у ИНВ разделов нет — камера сломана, а ИНВ — нет
-      tb.hidden = !secCount(x[0]);
+      tb.hidden = !secCount(x[0]) && !(game && game.intro);   // П71: в ознакомительной вкладки видны серыми
       tb.classList.toggle('on', x[0] === g);
       tb.classList.toggle('broken', list.length > 0 && list.every(function (b) { return b.classList.contains('broken'); }));
       var n = list.reduce(function (s, b) { return s + (+b.dataset.n || 0); }, 0);

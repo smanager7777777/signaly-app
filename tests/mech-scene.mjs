@@ -509,4 +509,55 @@ await closeDlg(pT);
 await pA.locator('#flw .btn', { hasText: 'ПРЕРВАТЬ' }).click();
 ok(await waitFor(async () => !(await fs(pA)).on && !(await fs(pB)).on && !(await fs(pB)).cam) && (await hexOf(pA)) === h0, 'прервал один — кончилось у обоих, цвет прежний');
 
+console.log('Ознакомительная, запреты, блокировка (П71; 06, 345, 867)');
+const gs = (p) => p.evaluate(() => window.sgPlayer.P.guardStat());
+const copied = (p) => p.evaluate(() => { const e = new Event('copy', { bubbles: true, cancelable: true }); document.querySelector('#tabs').parentNode.dispatchEvent(e); return !e.defaultPrevented; });
+ok((await gs(pA)).copy && !(await copied(pA)) && await pA.evaluate(() => getComputedStyle(document.querySelector('#view-body')).userSelect === 'none'), 'текст не выделить и не скопировать');
+await pM.evaluate(() => { window.sgPlayer.P.state.masterDev = true; });
+ok(!(await gs(pM)).copy && await copied(pM), 'на телефоне мастера — можно');
+ok((await gs(pA)).secure === true && await waitFor(async () => (await gs(pT)).secure === false && (await gs(pM)).secure === false, 5000), 'снимки экрана запрещены игроку; тестировщику и мастеру — нет');
+const intro = await pA.evaluate(() => { const S = window.SG, g = JSON.parse(JSON.stringify(window.sgPlayer.P.game)), f = (o) => Object.assign({ who: ['aA'], story: true, start: true, chapter: 0, items: [{ type: 'text', text: 'текст ' + o.id }] }, o);
+  g.rulesText = 'Не бегать по трапу.'; g.masterCode = 'SECRET9';
+  g.blocks.push(...S.normalize({ blocks: [f({ id: 'in2', title: 'Второй', showName: '−1 год. Второй' }), f({ id: 'in1', title: 'Первый', showName: '−3 года. Первый' }), f({ id: 'in1m', title: 'Первый М', mOf: 'in1', chapter: 1, start: false }), f({ id: 'inB', title: 'Чужой', who: ['aB'] }),
+    f({ id: 'inL', title: 'Позже', chapter: 1 }), f({ id: 'inS', title: 'Статья', story: false, who: [], docSec: 1, chapter: 1 }), f({ id: 'inP', title: 'Плакат', story: false, who: [], docSec: 3, chapter: 1 })] }).blocks);
+  const x = S.introPack(g, 'aA'), t = JSON.stringify(x);
+  return { x, ids: x.blocks.map((b) => b.id).join(), acc: x.accounts.map((a) => a.id + ':' + a.login).join(), clean: !/SECRET9/.test(t) && !/текст inB|текст inL/.test(t) && !(x.codes || []).length && !(x.rules || []).length && t.indexOf(g.accounts[1].login) < 0 }; });
+ok(['in1', 'in1m', 'in2', 'inS', 'intro-rules'].every((x) => intro.ids.split(',').includes(x)) && !/inB|inL|inP/.test(intro.ids) && intro.acc === 'aA:' && intro.clean, 'пакет: только свои файлы «до игры», общий раздел и правила; ни паролей, ни кодов, ни чужого: ' + intro.ids);
+{
+  const { makePack } = await import('./net-pack.mjs');
+  const ctx = await pA.context().browser().newContext({ viewport: { width: 400, height: 800 }, hasTouch: true }), p = await ctx.newPage(), er = [];
+  p.on('pageerror', (e) => er.push(e.message));
+  await p.goto(pA.url()); await p.locator('#scr-boot.on').waitFor();
+  await p.setInputFiles('#file', { name: 'i.sgpack', mimeType: 'application/zip', buffer: await makePack(intro.x) });
+  await p.locator('#scr-main.on').waitFor();
+  ok((await gs(p)).intro && !(await p.evaluate(() => window.SGNet.url)) && await p.locator('#first.on').count() === 0, 'ознакомительная: сразу свой персонаж, без пароля, сети и первого входа');
+  await p.locator('#menu button[data-top=dok]').click();
+  const sec = await p.evaluate(() => [...document.querySelectorAll('#tab-menu .sec')].map((e) => e.textContent).join());
+  ok(sec === 'ЗАГРУЗ,ЗЕМУСЛУГИ', 'в ДОК — «ЗАГРУЗ» и общий раздел: ' + sec);
+  await p.screenshot({ path: `${shots}/mech-47-intro.png` });
+  await p.locator('#tab-menu .sec[data-sec=data]').click();
+  const li = await p.evaluate(() => [...document.querySelectorAll('#tab-data .item')].map((e) => e.dataset.id));
+  ok(li.indexOf('in1') >= 0 && li.indexOf('in1') < li.indexOf('in2') && li[li.length - 1] === 'intro-rules', 'по дате в мире игры, правила — последними: ' + li.join());
+  await p.locator('#menu button[data-top=svz]').click();
+  ok(await p.locator('#menu button.shut').count() === 4 && /ПОСЛЕ НАЧАЛА/.test(await text(p)), 'остальные вкладки серые: ответ вместо входа');
+  await closeDlg(p);
+  await p.evaluate(() => { window.__full = true; });
+  await p.setInputFiles('#file', { name: 'f.sgpack', mimeType: 'application/zip', buffer: await makePack(await pA.evaluate(() => window.sgPlayer.P.game)) });
+  await p.locator('#scr-login.on').waitFor();
+  ok(!(await gs(p)).intro && await p.evaluate(() => !window.sgPlayer.state().account) && !er.length, 'полный пакет поверх — вход паролем' + (er.length ? ': ' + er.join(' | ') : ''));
+  await ctx.close();
+}
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'lock' }]));
+const lk = (p) => p.locator('#lockw:not([hidden])').count();
+ok(await waitFor(async () => (await lk(pA)) === 1 && (await lk(pB)) === 1) && (await lk(pM)) === 0, 'блокировка — у всех, кроме мастера');
+await pA.screenshot({ path: `${shots}/mech-48-lock.png` });
+await pB.evaluate(() => { window.SGNet.stop(); }); await pB.reload(); await pB.waitForTimeout(800);
+ok(await waitFor(async () => (await lk(pB)) === 1), 'и после перезапуска');
+await pA.locator('#lockw .lock-t').dispatchEvent('pointerdown'); await sleep(2100);
+await pA.locator('#lockw input').fill('000'); ok((await lk(pA)) === 1, 'не тот код — закрыто');
+await pA.locator('#lockw input').fill(await pA.evaluate(() => window.sgPlayer.P.game.masterCode));
+ok(await waitFor(async () => (await lk(pA)) === 0), 'мастерский код на этом телефоне — открыт');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'lock', on: false }]));
+ok(await waitFor(async () => (await lk(pB)) === 0 && (await lk(pT)) === 0, 9000), 'сняли с пульта — открыты все');
+
 await M.finish('СЦЕНЫ');

@@ -958,6 +958,14 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 /* П66 (К12-в): Рекреация, психотест */
 #dlg.rest-win .dlg-box{background:#0c2a18;border-color:#9fe8b8;color:#c8f5d6}
 body.rest-on #dayline{background:#0c2a18;color:#9fe8b8}
+/* П71: блокировка, запрет выделения, ознакомительная */
+#lockw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;letter-spacing:.12em}
+#lockw[hidden],#lockw input[hidden]{display:none}
+#lockw .lock-t{font-size:26px;letter-spacing:.25em;margin:0 0 14px}
+#lockw input{margin-top:20px;padding:10px;font:inherit;background:#000;color:var(--text);border:1px solid var(--dim);text-align:center}
+body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+#menu button.shut{opacity:.35;-webkit-filter:grayscale(1);filter:grayscale(1)}
+[data-pad=login] input{-webkit-text-security:disc}
 #psyw,#tabw,#flw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:85;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;overflow:auto}
 #psyw[hidden],#tabw[hidden],#flw[hidden]{display:none}
 #psyw img{max-width:100%;max-height:46vh;object-fit:contain}
