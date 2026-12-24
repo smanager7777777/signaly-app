@@ -31,7 +31,7 @@
 
   function g() { return P.game; }
   function me() { return P.state && P.state.account; }
-  function spyOn() { var a = P.acc(); return !!(a && g() && (a.modules.indexOf('spy') >= 0 || (P.tempUse && P.tempUse()))); }
+  function spyOn() { var a = P.acc(); return !!(a && g() && (a.modules.indexOf('spy') >= 0 || P.modState('spy') === 'on' || (P.tempUse && P.tempUse()))); }   // В2: и выданный по ходу игры действием «Функция»
   function accName(id) { var a = g() && SG.byId(g().accounts, id); return a ? a.name || a.id : '?'; }
   function mm(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + s % 60).slice(-2); }
   function dur(min) { return min >= 1 ? Math.round(min * 10) / 10 + ' мин' : Math.round(min * 60) + ' с'; }
@@ -84,7 +84,7 @@
   }
   function preStart(id) {
     var G = g();
-    if (pre || sess || !G || !spyOn() || P.modState('spy') !== 'on' || coolLeft() > 0 || !Net.up) return;
+    if (pre || sess || !G || !spyOn() || P.modState('spy') !== 'on' || coolLeft() > 0 || !Net.up || (P.spyDenied && P.spyDenied(id))) return;   // В2 (06, 429): закрытая пара — и обрывков нет
     var k = useNow(), src = SG.spySource(G, id, me()), now = Net.now();
     pre = { target: id, lines: [], text: !!k.text, snd: k.sound, vid: !!k.video, at: Date.now() };
     if (k.text || k.sound) {
@@ -145,6 +145,7 @@
     if (P.spyDenied && P.spyDenied(target)) { P.sound('err'); note = G.texts.spyDeny; openTab(); return; }   // П62 (429)
     var src = SG.spySource(G, target, me(), null, P.state.chapter);
     if (P.spyDenied && P.spyDenied(src)) src = target;
+    if (P.tempUse && P.tempUse() && P.tempTune().targets.indexOf(src) < 0) src = target;   // В2 (06, 513): подмена — не на того, кто этому персонажу не выпадает
     var now = Net.now(), sid = SG.uid('s');
     var until = G.spy.maxMin ? now + G.spy.maxMin * 60000 : 0;
     var snd = k.sound ? (k.text ? 'both' : 'sound') : '';   // П26 (06, 153): звук через центр; П28: по видам шпиона
@@ -391,6 +392,7 @@
   P.on('hidden', function () { /* в фоне сеанс идёт до конца времени */ });
   P.on('login', function () { stop(''); preStop(); note = ''; codeWin = false; known = null; setTimeout(kindsWatch, 500); });
   P.on('chapter', function () { setTimeout(kindsWatch, 300); });
+  P.on('modules', function () { if (!known && g() && P.acc() && P.acc().modules.indexOf('spy') < 0 && P.mine().mods.spy === 'on') kindsWatch(); });   // В2: функцию выдали по ходу игры — запомнить открытые виды
   setInterval(function () {
     if (sess && sess.until && Net.now() >= sess.until) stop('heat');
     failTick();
@@ -592,7 +594,10 @@
     if (plugin && plugin.camShots) camShots(true);
     else { vc.noneAt = Date.now(); vidSend('none'); }
   }
-  document.addEventListener('visibilitychange', function () { vidSync(); });
+  document.addEventListener('visibilitychange', function () {
+    vidSync();
+    if (document.hidden && plugin && vidSessions().length) vidSend('none');   // В2 (06, 894 (3)): экран заблокирован — у шпиона сразу помехи, остаётся звук
+  });
   /* шпион */
   function camText() {
     var s = sess;
@@ -813,7 +818,8 @@
         btn('Прервать', function () { if (need()) Net.set(k, null); }, 'dim'));
     });
     // П28 (Т40-10 А): виды перехвата у каждого шпиона — видеть, открыть, закрыть
-    var kr = G.accounts.filter(function (a) { return a.modules.indexOf('spy') >= 0 || (a.secret || []).indexOf('spy') >= 0; }).map(function (a) {
+    var own = SG.moduleOwners(G, 'spy').who;
+    var kr = G.accounts.filter(function (a) { return own[a.id] || (a.secret || []).indexOf('spy') >= 0; }).map(function (a) {
       var kn = SG.spyKindsOf(G, a, P.state.chapter, st);
       return h('div', { class: 'row2 spy-kr' }, h('span', { text: (a.name || a.id) + ': ' + SG.spyKindsText(kn).toLowerCase() }),
         SG.SPY_KINDS.map(function (x) {

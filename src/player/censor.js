@@ -2,7 +2,10 @@
    Услышанное целиком приходит сюда: в APK — от службы (voice: said — SgVoiceCore.fwd), в браузере — P.voiceHeard. Служба шлёт его, пока
    P.hearOn() (фильтр действует, идёт «произнесите» или рядом «тёмное» задание); слова — P.hearWords() — в грамматике распознавания.
    P.say(o) — окно на весь экран: {title, small, text, hide (текст не показывать), strict, tail (хватит последних N слов), kbd (после трёх
-   неудач — ввод текстом), secs (срок), cancel (можно закрыть), cls, onOk, onFail, onTry}. Длинный текст засчитывается по частям.
+   неудач — ввод текстом), secs (срок), cancel (можно закрыть), cls, onOk, onFail, onTry}. Длинный текст засчитывается по частям;
+   дочитал, а слов не хватает, — пропущенное (не подсвечено) можно прочесть ещё раз. С tail то, что поют до последних слов, — не неудача:
+   неудача — когда спето почти столько же слов, сколько в тексте, или последние слова разобраны не все; припев, которым кончается текст, в середине концом не считается (В2).
+   Голосовой ввод (feat.js) служба распознаёт отдельно и сюда не шлёт — P.censorHeard(текст) (06, 875: фильтр слушает и при записи).
    Фильтр: game.censor (SG.normCensor). Сработал — звук, красный экран: ответ крупно, над ним — что сработало; снять — произнести ответ.
    Молчит: пауза, интерлюдия, авторежим, своё «произнесите» и особое задание, censor:all / censor:<персонаж> = {off} или {until},
    P.censorHold(мс) — горячая линия (879); речь с телефонов (P.speechOn) — её слышат все микрофоны рядом. */
@@ -20,7 +23,7 @@
   box.id = 'sayw'; box.hidden = true;
   document.body.appendChild(box);
   P.sayOn = function () { return !!cur; };
-  P.sayCur = function () { return cur ? { text: cur.o.text, miss: cur.miss, got: Object.keys(cur.got).length } : null; };   // проверки
+  P.sayCur = function () { return cur ? { text: cur.o.text, cls: cur.o.cls || '', miss: cur.miss, got: Object.keys(cur.got).length, tail: cur.o.tail || 0 } : null; };
   P.say = function (o) {
     if (cur) stop();
     cur = { o: o, got: {}, miss: 0, till: o.secs ? Date.now() + o.secs * 1000 : 0, words: words(o.text) };
@@ -58,21 +61,41 @@
     box.insertBefore(f, box.lastChild);
     if (P.attachKbd) P.attachKbd(i, i, { start: 'ru' });
   }
+  /* сколько раз последние k слов встречаются в тексте */
+  function tails(w, k) {
+    var end = w.slice(-k), n = 0;
+    for (var i = 0; i + end.length <= w.length; i++) if (end.every(function (x, j) { return w[i + j] === x; })) n++;
+    return n;
+  }
   /* сказано или введено */
   function heard(text, typed) {
     var o = cur.o, n = cur.words.length;
     if (o.onTry && o.onTry(text)) return;
-    if (o.tail) { if (SG.sayOk(cur.words.slice(-o.tail).join(' '), text, strict())) { done(true); return; } }
+    if (o.tail) {
+      var last = cur.words.slice(-o.tail).join(' '), said = words(text).length;
+      cur.sung = (cur.sung || 0) + said; cur.all = (cur.all || 0) + said;
+      if (SG.sayOk(last, text, strict())) {
+        // те же слова есть и раньше (припев) — ждём конца: последние слова прозвучали столько раз, сколько их в тексте, или спето почти всё
+        cur.ends = (cur.ends || 0) + 1;
+        if (typed || cur.ends >= tails(cur.words, o.tail) || cur.all >= n * 0.7) { done(true); return; }
+        cur.sung = 0;
+        return;
+      }
+      if (!typed && cur.sung < n * 0.7 && SG.sayMatch(last, text).length < Math.max(2, Math.ceil(o.tail / 2))) return;   // ещё поют
+      cur.sung = 0;
+    }
     else {
-      if (n <= 14) cur.got = {};
-      var from = 0;
-      if (n > 14) Object.keys(cur.got).forEach(function (k) { from = Math.max(from, +k + 1); });
-      var l = SG.sayMatch(cur.words.slice(from, n > 14 ? from + 40 : n).join(' '), text);
-      if (n > 14 && l.length < 2) l = [];
-      l.forEach(function (k) { cur.got[k + from] = 1; });
+      var l = [], best = 0;
+      if (n <= 14) { cur.got = {}; l = SG.sayMatch(cur.words.join(' '), text); }
+      else for (var k0 = 0; k0 < n; k0++) {   // с каждого места, где слова ещё не засчитаны: продолжение или повтор пропущенного — где новых слов больше
+        if (cur.got[k0] || (k0 && !cur.got[k0 - 1])) continue;
+        var l2 = SG.sayMatch(cur.words.slice(k0, k0 + 40).join(' '), text).map(function (k) { return k + k0; }), fresh = l2.filter(function (k) { return !cur.got[k]; }).length;
+        if (l2.length > 1 && fresh >= Math.max(1, best)) { best = fresh; l = l2; }
+      }
+      l.forEach(function (k) { cur.got[k] = 1; });
       paint();
       if (Object.keys(cur.got).length >= Math.ceil(n * strict() / 100 - 1e-9)) { done(true); return; }
-      if (l.length && n > 14) return;
+      if (n > 14 && (l.length || SG.sayMatch(cur.words.join(' '), text).length * 2 > words(text).length)) return;   // прочёл ещё раз то, что уже засчитано, — не неудача
     }
     if (words(text).filter(function (x) { return x !== '[unk]'; }).length < 2 && !typed) return;   // одно слово — не попытка
     cur.miss++;
@@ -127,6 +150,11 @@
     var c = P.game && P.game.censor;
     return !!(c && c.on && P.acc() && !P.preview && (P.state.chapter || 1) >= c.fromCh && !P.censorOff() && !(P.greyOn && P.greyOn()) && !(P.autoMe && P.autoMe()) &&
       !(P.restOn && P.restOn()) && !(P.speechOn && P.speechOn()) && Date.now() > holdTo && !cur && !(P.perfOn && P.perfOn()));
+  };
+  /* В2 (06, 875): фильтр слушает и голосовой ввод — его текст приходит отдельно (feat.js) */
+  P.censorHeard = function (text) {
+    var f = P.game && P.acc() && P.censorOn() ? SG.censorFind(P.game.censor, text) : null;
+    if (f) fire(f.hit, f.a[Math.floor(Math.random() * f.a.length)]);
   };
   function fire(hit, answer) {
     P.sound('censor');

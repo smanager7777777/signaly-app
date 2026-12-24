@@ -352,5 +352,36 @@ ok(await waitFor(async () => (await pT.locator('#hk-wave .rd').count()) === 1), 
 await pT.screenshot({ path: `${shots}/mech-28-hack-radio.png` });
 await goTab(pT, 'data');
 
+// В2: «ПЕРЕХВАТ», выданный по ходу игры действием «Функция» (в списке функций персонажа его нет), и закрытая пара
+console.log('Сверка: функция, выданная кодом (06, 429, 696, 796), закрытая пара');
+const own = await pB.evaluate(() => {
+  const g = JSON.parse(JSON.stringify(window.sgPlayer.game())), SG = window.SG;
+  g.accounts.forEach((a) => { a.modules = a.modules.filter((m) => m !== 'spy' && m !== 'hack'); });
+  g.temp = SG.normTemp({});
+  const no = [SG.spyInGame(g), SG.hackInGame(g)];
+  g.temp = SG.normTemp({ on: true });
+  g.codes.push({ id: 'kGive', code: 'GIVE', who: ['aB'], actions: [{ type: 'module', module: 'spy', on: 'on', to: 'self' }] });
+  g.rules.push({ id: 'rGive', actions: [{ type: 'module', module: 'hack', on: 'on', to: ['aC'] }] });
+  const who = SG.tempWho(g);
+  g.temp.on = false;
+  return { no, yes: [SG.spyInGame(g), SG.hackInGame(g)], spy: Object.keys(SG.moduleOwners(g, 'spy').who).join(), hack: Object.keys(SG.moduleOwners(g, 'hack').who).join(), temp: who.includes('aB') || who.includes('aC') || !who.includes('aA') };
+});
+ok(!own.no[0] && !own.no[1] && own.yes[0] && own.yes[1] && own.spy === 'aB' && own.hack === 'aC' && !own.temp, 'функция из действия — в игре есть; у кого — по коду и правилу; временного прибора ему не положено');
+await pB.evaluate(() => { const P = window.sgPlayer.P; P.mine().mods.spy = 'on'; P.renderModules(); });
+await sleep(500);
+ok(await pB.evaluate(() => window.SG.resolveCode(window.sgPlayer.game(), window.sgPlayer.P.flatState(), '7101', '').kind) === 'spy', 'выдали «ПЕРЕХВАТ» — код прослушки действует');
+await pB.evaluate(() => { window.sgPlayer.game().spy.mode = 'wave'; });
+await goTab(pB, 'spy');
+await waitFor(async () => (await pB.locator('#spy-wave .rd').count()) === 1);
+const catchB = (id) => pB.evaluate((x) => { const e = document.querySelector('#spy-wave'), w = e && e.wave; if (!w) return; const c = w.chans.find((y) => y.kind === 'real'); c.id = x; w.set(c.at); }, id);   // шкалу могли перерисовать — ставить снова, пока ждём
+ok(await waitFor(async () => { await catchB('aA'); return !!(await st(pA, 'spy:aA:aB')); }, 15000), 'и ловля на шкале — сеанс идёт');
+await pB.evaluate(() => document.getElementById('spy-stop').click());
+await waitFor(async () => !(await st(pA, 'spy:aA:aB')));
+await pB.evaluate(() => { const g = window.sgPlayer.game(); g.accounts.find((a) => a.id === 'aA').spyDeny = ['aB']; window.sgPlayer.P.mine().spyCool = 0; window.sgPlayer.P.setTab('data'); });
+await goTab(pB, 'spy');
+await waitFor(async () => (await pB.locator('#spy-wave .rd').count()) === 1);
+let leak = false;
+ok(await waitFor(async () => { if (!/ДОСТУП ЗАПРЕЩЁН/.test(await pB.locator('#tab-spy').textContent())) await catchB('aA'); leak = leak || !!(await st(pA, 'spy:aA:aB:p')); return /ДОСТУП ЗАПРЕЩЁН/.test(await pB.locator('#tab-spy').textContent()); }, 15000) && !leak && !(await st(pA, 'spy:aA:aB')), 'закрытая пара: ни обрывков при ловле, ни сеанса');
+await pB.evaluate(() => { const P = window.sgPlayer.P; window.sgPlayer.game().accounts.find((a) => a.id === 'aA').spyDeny = []; delete P.mine().mods.spy; P.setTab('data'); P.renderModules(); });
 
 await M.finish('шпионаж');

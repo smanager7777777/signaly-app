@@ -268,10 +268,14 @@
         var k = pick.indexOf(id);
         if (k >= 0) pick.splice(k, 1); else { if (t.picks === 1) pick = []; if (pick.length < t.picks) pick.push(id); }
         Array.prototype.forEach.call(box.querySelectorAll('.ask-cand'), function (x) { x.classList.toggle('on', pick.indexOf(x.getAttribute('data-acc')) >= 0); });
+        count();
       });
       box.appendChild(b);
     });
-    if (t.picks > 1) { var n = document.createElement('p'); n.className = 'hint'; n.textContent = 'ОТМЕТЬТЕ: ' + t.picks; box.appendChild(n); }
+    var cnt = document.createElement('p');
+    function count() { cnt.textContent = 'ОТМЕЧЕНО: ' + pick.length + '/' + Math.min(t.picks, c.length); }   // В2 (06, 877): счётчик «0/3»
+    cnt.className = 'hint ask-count';
+    if (t.picks > 1) { count(); box.appendChild(cnt); }
     function tick() {
       var left = reqLeft(t, stateMap()), w = Math.max(0, Math.min(100, left / (cfg().wait * 600)));
       bar.firstChild.style.width = w + '%';
@@ -315,7 +319,7 @@
   function callAck() {
     if (!P.game || !P.acc() || P.game.taskBoss !== me() || document.visibilityState !== 'visible' || !Net.up) return;
     var N = Net.state || {}, pre = 'call:' + me() + ':';
-    Object.keys(N).forEach(function (k) { if (k.indexOf(pre) === 0 && N[k] && N[k].on) Net.set(k, { on: false, at: N[k].at, end: Net.now(), why: 'ack' }); });
+    Object.keys(N).forEach(function (k) { if (k.indexOf(pre) === 0 && N[k] && N[k].on && !(N[k].from > Net.now())) Net.set(k, { on: false, at: N[k].at, end: Net.now(), why: 'ack' }); });
   }
   P.taskCallAck = callAck;
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(callAck, 300); });

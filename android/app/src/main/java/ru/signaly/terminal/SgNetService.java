@@ -743,6 +743,20 @@ public class SgNetService extends Service {
     } catch (RuntimeException ignored) { /* как получится */ }
   }
 
+  /** В2 (06, 880): есть ли наушник — провод, USB, Bluetooth: любой выход, кроме встроенных и служебных. Узнать нельзя — считаем, что есть. */
+  static boolean headset() {
+    AudioManager am = app == null ? null : (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+    if (am == null) return true;
+    try {
+      for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+        int t = d.getType();
+        // 1 разговорный динамик, 2 динамик, 14 и 16 радио, 17 ТВ, 18 телефония, 20 сеть, 24 динамик (безопасный), 25 запись экрана
+        if (t != 0 && t != 1 && t != 2 && t != 14 && t != 16 && t != 17 && t != 18 && t != 20 && t != 24 && t != 25) return true;
+      }
+      return false;
+    } catch (RuntimeException e) { return true; }
+  }
+
   static AudioTrack loudTr;
   static int loudSaved = -1;
   static final Runnable loudEnd = SgNetService::loudOff;

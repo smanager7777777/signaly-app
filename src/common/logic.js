@@ -195,6 +195,7 @@
     lineNo: 'ПОПРОБУЙТЕ ПОЗЖЕ',
     lineDeny: 'ЛИНИЯ НЕДОСТУПНА',
     airNew: 'НОВОЕ В ЭФИРЕ',
+    radioEar: 'ПОДКЛЮЧИТЕ НАУШНИК',   // В2 (06, 880): радио телефона — только в наушнике
     // П61, П62 (К10)
     tempNew: 'В инвентаре что-то новое.',
     spyDeny: 'ДОСТУП ЗАПРЕЩЁН',
@@ -2539,12 +2540,34 @@
     t.noticeMin = n(t.noticeMin, 10, 0); t.noticeText = String(t.noticeText || '');
     return t;
   }
-  function tempWho(game) { return game.accounts.filter(function (a) { var l = game.temp.who; return !a.tester && (l.length ? l.indexOf(a.id) >= 0 : a.modules.indexOf('spy') < 0 && a.modules.indexOf('hack') < 0); }).map(function (a) { return a.id; }); }
+  function tempWho(game) {
+    var l = game.temp.who, s = l.length ? null : moduleOwners(game, 'spy').who, h = l.length ? null : moduleOwners(game, 'hack').who;
+    return game.accounts.filter(function (a) { return !a.tester && (l.length ? l.indexOf(a.id) >= 0 : !s[a.id] && !h[a.id]); }).map(function (a) { return a.id; });
+  }
   /* вид в эту минуту главы: сдвиг — по месту персонажа в списке */
   function tempKind(game, acc, min) { var i = Math.max(0, tempWho(game).indexOf(acc)); return TEMP_KINDS[(Math.floor(Math.max(0, min) / game.temp.kindMin) + i) % 3]; }
   function tempTargets(game, acc) { var x = game.temp.except[acc] || []; return game.accounts.filter(function (a) { return a.id !== acc && !a.tester && x.indexOf(a.id) < 0; }).map(function (a) { return a.id; }); }
   function tempOn(game) { return !!(game.temp && game.temp.on); }
-  function hackInGame(game) { return tempOn(game) || (game.accounts || []).some(function (a) { return (a.modules || []).indexOf('hack') >= 0; }); }
+  /* В2: функция бывает не в списке персонажа, а выдаётся по ходу игры — действием «Функция» (код, правило, задание): {any — есть ли
+     она в пакете вообще, who: {персонаж: 1} — у кого (у «себе» — по «кому» самого кода, правила или задания; неясно — не указан)} */
+  function moduleOwners(game, id) {
+    var out = { any: false, who: {} };
+    (game.accounts || []).forEach(function (a) { if ((a.modules || []).indexOf(id) >= 0) { out.any = true; out.who[a.id] = 1; } });
+    function walk(x, who) {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(function (y) { walk(y, who); }); return; }
+      if (x.type === 'module' && x.module === id && (x.on || 'on') === 'on') {
+        out.any = true;
+        (Array.isArray(x.accs) && x.accs.length ? x.accs : Array.isArray(x.to) ? (x.to.length ? x.to : accIds(game)) : x.to === 'self' || x.to == null ? who || [] : []).forEach(function (k) { out.who[k] = 1; });
+        return;
+      }
+      var w = Array.isArray(x.who) && x.who.length ? x.who : who;
+      Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === 'object') walk(x[k], w); });
+    }
+    ['codes', 'rules', 'tasks', 'apps', 'games', 'votes', 'rooms', 'blocks', 'psy', 'trips', 'bags', 'res', 'chapters', 'line', 'cabinet'].forEach(function (k) { walk(game[k], null); });
+    return out;
+  }
+  function hackInGame(game) { return tempOn(game) || moduleOwners(game, 'hack').any; }
   /* Подпись канала телефона на шкале: своя частота из пакета или постоянная по id. */
   function freqOf(acc) {
     if (!acc) return '';
@@ -2571,7 +2594,7 @@
     return o.length ? o[Math.floor((rnd == null ? Math.random() : rnd) * o.length)].id : target;
   }
   /* П25: кто из персонажей может стать жертвой (у кого-то в пакете есть «Перехват»): телефону жертвы нужен микрофон в фоне. */
-  function spyInGame(game) { return tempOn(game) || (game.accounts || []).some(function (a) { return (a.modules || []).indexOf('spy') >= 0; }); }
+  function spyInGame(game) { return tempOn(game) || moduleOwners(game, 'spy').any; }
   var LAYERS_MAX = 20;
   /* П16: эффекты слоёв шкалы: обычный (цвет интерфейса), свой цвет, сбой, свечение растёт, мигание. */
   var LAYER_FX = [['fill', 'обычный цвет'], ['color', 'свой цвет'], ['glitch', 'деления сбоят'], ['glow', 'растёт свечение'], ['blink', 'мигают']];
@@ -2780,7 +2803,7 @@
       if (game.spy.breakCode && norm(game.spy.breakCode) === c) return { kind: 'spybreak' };
       if (game.hack && game.hack.defendCode && norm(game.hack.defendCode) === c) return { kind: 'hackdef' };
       var me = byId(game.accounts, state.account);
-      if (me && me.modules.indexOf('spy') >= 0) {
+      if (me && (me.modules.indexOf('spy') >= 0 || (state.mods || {}).spy === 'on')) {   // В2: и выданный по ходу игры
         for (var q = 0; q < game.accounts.length; q++) {
           var ta = game.accounts[q];
           if (ta.id !== me.id && ta.spyCode && norm(ta.spyCode) === c) return { kind: 'spy', target: ta };
@@ -3654,8 +3677,9 @@
       });
       if (sp.checkCode) claim(sp.checkCode, 'проверка линии (шпионаж)');
       if (sp.breakCode) claim(sp.breakCode, 'прервать прослушку (шпионаж)');
+      var spOwn = moduleOwners(game, 'spy').who;
       game.accounts.forEach(function (a) {
-        if (a.modules.indexOf('spy') >= 0 && !SPY_KINDS.some(function (k) { return (a.spyKinds || {})[k[0]]; }) &&
+        if (spOwn[a.id] && !SPY_KINDS.some(function (k) { return (a.spyKinds || {})[k[0]]; }) &&
           JSON.stringify(game.codes.concat(game.rules)).indexOf('"spykind"') < 0) warn('Шпионаж: у «' + (a.name || '?') + '» нет ни одного вида перехвата и нет действия «Вид перехвата» — слушать нечем');
       });
       if (sp.mode === 'code' && !game.accounts.some(function (a) { return a.spyCode; })) warn('Шпионаж: режим «по коду», но ни у одного персонажа нет кода прослушки — слушать некого');
@@ -4162,7 +4186,7 @@
     });
     // П25: «код прослушки» словами — голосом у шпиона (цифрами — как обычный набранный код)
     var me = byId(game.accounts, state.account);
-    if (me && me.modules.indexOf('spy') >= 0) game.accounts.forEach(function (a) {
+    if (me && (me.modules.indexOf('spy') >= 0 || (state.mods || {}).spy === 'on')) game.accounts.forEach(function (a) {
       var t = voiceNorm(a.spyCode);
       if (a.id !== me.id && t && /[а-яa-z]/.test(t)) out.phrases.push({ id: 'spy:' + a.id, text: t, max: 0, every: 0, net: [], mine: true });
     });
@@ -4232,7 +4256,7 @@
 
   root.SG = {
     MODULES: MODULES,
-    SPY_MODES: SPY_MODES, SPY_FX: SPY_FX, ulawEnc: ulawEnc, ulawDec: ulawDec, b64enc: b64enc, b64dec: b64dec, normSpy: normSpy, normSpyKinds: normSpyKinds, SPY_KINDS: SPY_KINDS, spyKindsOf: spyKindsOf, spyKindsText: spyKindsText, normHack: normHack, HACK_RESULT: HACK_RESULT, HACK_LOOK: HACK_LOOK, hackInGame: hackInGame, freqOf: freqOf, GAME_REPEAT: GAME_REPEAT, GAME_KINDS: GAME_KINDS, SOUND_EVENTS: SOUND_EVENTS, soundFor: soundFor, soundEntry: soundEntry, soundLoud: soundLoud, normGame: normGame, normFork: normFork, forkCan: forkCan, gameCan: gameCan, gameQr: gameQr, qrFits: qrFits, qrNorm: qrNorm, spyTargets: spyTargets, spySource: spySource, spyInGame: spyInGame,
+    SPY_MODES: SPY_MODES, SPY_FX: SPY_FX, ulawEnc: ulawEnc, ulawDec: ulawDec, b64enc: b64enc, b64dec: b64dec, normSpy: normSpy, normSpyKinds: normSpyKinds, SPY_KINDS: SPY_KINDS, spyKindsOf: spyKindsOf, spyKindsText: spyKindsText, normHack: normHack, HACK_RESULT: HACK_RESULT, HACK_LOOK: HACK_LOOK, hackInGame: hackInGame, freqOf: freqOf, GAME_REPEAT: GAME_REPEAT, GAME_KINDS: GAME_KINDS, SOUND_EVENTS: SOUND_EVENTS, soundFor: soundFor, soundEntry: soundEntry, soundLoud: soundLoud, normGame: normGame, normFork: normFork, forkCan: forkCan, gameCan: gameCan, gameQr: gameQr, qrFits: qrFits, qrNorm: qrNorm, spyTargets: spyTargets, spySource: spySource, spyInGame: spyInGame, moduleOwners: moduleOwners,
     MODULES_ON: MODULES.filter(function (m) { return !m.retired; }),
     DEFAULT_CHAT: DEFAULT_CHAT,
     DEFAULT_VOICE: DEFAULT_VOICE,

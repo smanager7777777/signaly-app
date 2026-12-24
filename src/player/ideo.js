@@ -4,7 +4,11 @@
    route — сканировать системы (perfSys: «название | QR», порядок задан), после каждой — лозунг (perfText, по строке), потом бейджи всех
    остальных; кого нет (авторежим, день завершён) — пропуск; slogan — показать на минуту, через 40–60 мин спросить (1 мин), провал —
    экран закрыт на 3 мин; dark — произнести незаметно: распознал соседний телефон — снова через 10 мин; удалось — фильтр
-   на этом телефоне снят. Центр: deb:<задание> = {a, b, turn, at, da, db}, route:<задание> = {sys, acc}, dark:<персонаж> = {at, task}. */
+   на этом телефоне снят. Центр: deb:<задание> = {a, b, turn, at, da, db}, route:<задание> = {sys, acc}, dark:<персонаж> = {at, task}.
+   В1–В2: задание закрыли не здесь (спел и засчитал другой телефон, пульт, конец главы) — окно убирается само; спор кончается, если
+   задание у первого уже не открыто или кто-то из двоих в авторежиме или завершил день, первый может его прервать; запрос лозунга ждёт
+   любую мини-игру, психотест, отдых и сцену, а на заблокированном телефоне — «вызов»: call:<персонаж>:slogan:<задание> = {on, at, from,
+   until: 0, title, text} — звонит с времени from (служба Android, SgCalls); показ лозунга — терминалу событием slogan (06, 619). */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet, $ = P.$;
@@ -19,6 +23,20 @@
   function strict(t) { return t.perfStrict || P.game.voice.strict; }
   var running = null;   // задание, которое идёт на экране (фильтр молчит)
   P.perfOn = function () { return !!running || !!debMine(); };
+  /* задание, которое идёт на экране, закрыли не здесь — убрать его окно */
+  function stale() {
+    if (!running || open().some(function (t) { return t.id === running.id; })) return;
+    var r = running;
+    end();
+    if (P.sayOn() && P.sayCur().cls.indexOf('perf') === 0) P.sayStop();
+    if (r.perf === 'route' && P.stack.length && P.stack[P.stack.length - 1].id === 'scanlay') P.closeTop();
+    if (r.perf === 'dark') Net.set('dark:' + me(), null);
+  }
+  /* лозунг больше не спросят (задание закрыто) — вызова не будет */
+  function staleCalls() {
+    var s = S(), pre = 'call:' + me() + ':slogan:';
+    if (Net.up) Object.keys(s).forEach(function (k) { if (k.indexOf(pre) !== 0 || !s[k]) return; var id = k.slice(pre.length), x = slog()[id]; if (!open('slogan').some(function (t) { return t.id === id; }) || (x && x.end)) Net.set(k, null); });
+  }
 
   /* кнопка в окне задания (tasks.js) */
   P.perfBtn = function (t) { return t.perf && t.perf !== 'slogan' && t.perf !== 'visit' && open().some(function (x) { return x.id === t.id; }) ? { label: T('perfGo'), fn: function () { P.perfStart(t.id); } } : null; };
@@ -26,7 +44,7 @@
     var t = open().filter(function (x) { return x.id === id; })[0];
     if (!t) return;
     if (t.perf === 'speech') sayTask(t, { text: t.perfText, kbd: true });
-    else if (t.perf === 'anthem') sayTask(t, { text: t.perfText, tail: t.perfTail });
+    else if (t.perf === 'anthem') sayTask(t, { text: t.perfText, tail: t.perfTail, kbd: true });   // 877: после трёх неудач — ввод текстом
     else if (t.perf === 'debate') debStart(t);
     else if (t.perf === 'route') route(t);
     else if (t.perf === 'dark') dark(t);
@@ -38,25 +56,40 @@
   function end() { running = null; if (P.voiceSync) P.voiceSync(); }
 
   /* ---------- «Дебаты» ---------- */
-  var debBox = el('div'), debSeen = '', miss = 0;
+  var debBox = el('div'), debSeen = '', miss = 0, debGone = 0;
   debBox.id = 'debw'; debBox.hidden = true;
   document.body.appendChild(debBox);
   function debMine() {
     if (!P.game || !P.acc()) return null;
     var s = S(), r = null;
-    (P.game.tasks || []).forEach(function (t) { var d = t.perf === 'debate' && s['deb:' + t.id]; if (d && !d.end && (d.a === me() || d.b === me())) r = { t: t, d: d, side: d.a === me() ? 'a' : 'b' }; });
+    (P.game.tasks || []).forEach(function (t) { var d = t.perf === 'debate' && s['deb:' + t.id]; if (d && !d.end && (d.a === me() || (d.b === me() && !debFull(t, d))) && debLive(t, d)) r = { t: t, d: d, side: d.a === me() ? 'a' : 'b' }; });
     return r;
+  }
+  function debFull(t, d) { return d.da.length >= lines(t, 'a').length && d.db.length >= lines(t, 'b').length; }   // второму ждать больше нечего
+  function away(id) { return !!S()['auto:' + id] || SG.dayEnded(S(), id, P.state.chapter || 1); }
+  function debLive(t, d) { return SG.taskStatus(P.game, SG.taskNorm(t), d.a, P.taskState(), P.state.chapter || 1) === 'now' && !away(d.a) && !away(d.b); }
+  /* спор, которому не кончиться (задание закрыто, напарник выпал), — убрать из центра */
+  function debClean() {
+    var s = S();
+    if (P.game && P.acc() && Net.up) (P.game.tasks || []).forEach(function (t) {
+      var d = t.perf === 'debate' && s['deb:' + t.id];
+      if (!d || d.end || !(d.a === me() || (d.b === me() && away(d.a))) || debLive(t, d) || debGone === d.at) return;
+      debGone = d.at;
+      Net.set('deb:' + t.id, null);
+      if (d.a === me() && away(d.b)) P.dialog({ title: t.title, warn: true, cls: 'instr', text: T('perfNoMate') });
+    });
   }
   function lines(t, side) { return SG.rowsOf(side === 'a' ? t.perfText : t.perfText2); }
   function debStart(t) {
     var m = S()['taskmate:' + t.id];
-    if (!m || !m.acc) { P.sound('err'); P.dialog({ title: t.title, warn: true, cls: 'instr', text: T('perfNoMate') }); return; }
+    if (!m || !m.acc || away(m.acc)) { P.sound('err'); P.dialog({ title: t.title, warn: true, cls: 'instr', text: T('perfNoMate') }); return; }
     if (!online()) return;
     Net.set('deb:' + t.id, { a: me(), b: m.acc, turn: 'a', at: Net.now(), da: [], db: [] });
   }
   function debPut(x, ch) { Net.set('deb:' + x.t.id, Object.assign({}, x.d, ch)); }
   function debTick() {
     var x = debMine();
+    debClean();
     if (!x) { if (!debBox.hidden) { debBox.hidden = true; debSeen = ''; if (P.voiceSync) P.voiceSync(); } return; }
     var la = lines(x.t, 'a').length, lb = lines(x.t, 'b').length, d = x.d, my = d.turn === x.side, left = Math.ceil((d.at + ms('SG_DEB_MS', x.t.perfMin * 60000) - Net.now()) / 1000);
     if (d.da.length >= la && d.db.length >= lb) {
@@ -82,6 +115,7 @@
     debBox.appendChild(el('div', 'say-time'));
     var ok = x.side === 'a' ? x.d.da : x.d.db;
     lines(x.t, x.side).forEach(function (l, i) { debBox.appendChild(el('p', 'deb-line' + (ok.indexOf(i) >= 0 ? ' got' : ''), l)); });
+    if (x.side === 'a') { var c = el('button', 'btn dim deb-stop', 'ПРЕРВАТЬ'); c.addEventListener('click', function () { P.sound('key'); Net.set('deb:' + x.t.id, null); }); debBox.appendChild(c); }
     if (my && miss >= 3) {
       var i = el('input'); i.type = 'text'; i.placeholder = T('sayKbd'); i.className = 'deb-in';
       i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var v = i.value; i.value = ''; debHeard(debMine(), v); } });
@@ -142,7 +176,11 @@
 
   /* ---------- «Лозунг дня» ---------- */
   function slog() { var m = P.mine(); if (!m.slog || typeof m.slog !== 'object') m.slog = {}; return m.slog; }
-  function busy() { return !!((P.storyOpenNow && P.storyOpenNow()) || (P.mgActive && P.mgActive()) || P.sayOn() || running || debMine() || (P.greyOn && P.greyOn()) || (P.autoMe && P.autoMe())); }
+  function busy() {
+    return !!(P.sayOn() || running || debMine() || ['storyOpenNow', 'mgRunning', 'lineOn', 'psyOn', 'tabletTalk', 'restOn', 'hushOn', 'greyOn', 'autoMe'].some(function (k) { return P[k] && P[k](); }));
+  }
+  /* 876, 923 (Т81-14 а): экран заблокирован — звук и вибрация, пока не откроют: вызов ставится заранее, служба зазвонит в срок и сама */
+  function slogCall(t, ask) { if (Net.url && Net.up) Net.set('call:' + me() + ':slogan:' + t.id, ask ? { on: true, at: Net.now(), from: ask, until: 0, title: T('sloganAsk'), text: t.title } : null); }
   var bellAt = 0;
   function sloganTick() {
     open('slogan').forEach(function (t) {
@@ -153,6 +191,8 @@
         P.save();
         P.sound('note');
         cover('slogan', t.title, t.perfText, ms('SG_SHOW_MS', 60000));
+        slogCall(t, slog()[t.id].ask);
+        if (Net.url) Net.msg(['role:terminal'], 'event', { name: 'slogan', acc: me() });   // 619: лозунг — и на терминале (окно — событием в Twine)
         return;
       }
       if (x.end || Net.now() < x.ask || busy() || (cov && cov.kind === 'slogan')) return;
@@ -161,6 +201,7 @@
         return;
       }
       running = t;
+      slogCall(t, 0);
       P.sound('note');
       P.say({ cls: 'perf slogan', title: T('sloganAsk'), text: t.perfText, hide: true, strict: strict(t), kbd: true, secs: ms('SG_ASKS_MS', 60000) / 1000,
         onOk: function () { x.end = true; end(); P.taskDone(t.id); },
@@ -210,19 +251,29 @@
     Net.set('dark:' + me(), { at: at, task: t.id });
     P.mine().darkHit = 0;
     running = t;
+    darkSet = Date.now();
     P.say({ cls: 'perf dark', title: t.title, text: t.perfText, strict: strict(t), cancel: true, onCancel: function () { end(); Net.set('dark:' + me(), null); }, onOk: function () {
       P.dialog({ title: T('perfCheck'), cls: 'instr', text: '', buttons: [] });
       setTimeout(function () {
         if (P.stack.length && P.stack[P.stack.length - 1].id === 'dlg') P.closeTop();
         end();
         Net.set('dark:' + me(), null);
-        if (P.mine().darkHit) { P.mine().darkAt = Date.now() + 600000; P.save(); setTimeout(function () { P.redFlash(T('perfHeard'), 4000); }, 60); return; }
+        if (P.mine().darkHit) { darkFail(); return; }
         Net.set('censor:' + me(), { off: true, at: Net.now() });
         P.taskDone(t.id);
       }, ms('SG_DARK_MS', 6000));
     } });
   }
-  P.on('kind:darkheard', function (b) { if (b && b.acc === me()) P.mine().darkHit = Net.now(); });
+  var darkSet = 0;
+  function darkFail() { P.mine().darkAt = Date.now() + 600000; P.save(); setTimeout(function () { P.redFlash(T('perfHeard'), 4000); }, 60); }
+  /* 407: распознал другой — провал сразу, даже если свой телефон фразы не разобрал */
+  P.on('kind:darkheard', function (b) {
+    if (!b || b.acc !== me()) return;
+    P.mine().darkHit = Net.now();
+    if (running && running.perf === 'dark' && P.sayOn()) { P.sayStop(); end(); Net.set('dark:' + me(), null); darkFail(); }
+  });
+  /* окно открыто дольше минуты — телефоны рядом слушают две минуты от последней отметки: обновить, иначе можно дождаться тишины */
+  function darkKeep() { if (running && running.perf === 'dark' && Date.now() - darkSet > ms('SG_KEEP_MS', 60000) && Net.up) { darkSet = Date.now(); Net.set('dark:' + me(), { at: Net.now(), task: running.id }); } }
   P.perfHear = function () { return !!debMine() || darkNear().length > 0; };
   P.perfWords = function () { var x = debMine(); return (x ? lines(x.t, x.side).concat([P.game.censor.alertWord]) : []).concat(darkNear().map(function (t) { return t.perfText; })); };
   /* услышано (censor.js): true — дальше не разбирать */
@@ -238,7 +289,7 @@
     return false;
   };
 
-  setInterval(function () { if (!P.game || !P.state || P.preview) return; debTick(); if (P.acc()) sloganTick(); blockTick(); }, 1000);
+  setInterval(function () { if (!P.game || !P.state || P.preview) return; if (P.acc()) { stale(); staleCalls(); darkKeep(); } debTick(); if (P.acc()) sloganTick(); blockTick(); }, 1000);
   P.on('state', function (k) { if (/^deb:/.test(k)) setTimeout(debTick, 50); });
   P.on('login', function () { running = null; });
   P.perfTick = function () { debTick(); sloganTick(); blockTick(); };   // проверки

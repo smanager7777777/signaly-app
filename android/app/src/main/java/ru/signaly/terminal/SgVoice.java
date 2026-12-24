@@ -296,6 +296,7 @@ final class SgVoice {
       if (dict) {
         if (r != null) said.append(' ').append(textOf(r.getFinalResult()));
         String t = said.toString().trim().replaceAll("\\s+", " ");
+        if (spied()) core.spyText(SgVoiceCore.norm(t), false);   // В2 (06, 875): микрофон — и записи, и шпиону
         SgNetService.received(SgJson.str(SgJson.map("t", "voice", "dictation", t, "at", System.currentTimeMillis())));
       } else if (r != null) core.heard(r.getFinalResult(), !btn);   // кнопку отпустили — договорённое до конца
       if (dict != dictating) run = false;   // П40: режим сменился — цикл заново (update после остановки)

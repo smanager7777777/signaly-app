@@ -7,7 +7,8 @@
    Частот нет — телефон расставляет точки сам при каждом входе (06, 680): закрыл — замолкает, вошёл — новый набор (Т64-У1).
    Слышимость и белый шум — как у шкалы терминала (движок 37: airNear, airNoiseAt, airTick). Вид (Т64-3): шкала вверху на
    всю ширину, посередине ручка-крутилка (оборот — 1/10 шкалы, 2 МГц), внизу «−», «ВКЛ/ВЫКЛ», «+» (шаг 0,1 МГц).
-   Звук — ползунок «Текст» и выбранный наушник (Т64-У3). */
+   Звук — ползунок «Текст» и выбранный наушник (Т64-У3). В2 (06, 880): только в наушнике — без него (отвечает служба Android,
+   plugin.headset, раз в 2 с) радио молчит и просит подключить; браузер и старая сборка не знают — играют. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet, $ = P.$;
@@ -36,7 +37,7 @@
     return { level: Math.floor(+v.level), air: airList(), view: view, tx: pick(r.tx, v.tx), jams: pick(r.jams, v.jams) };
   }
   /* ---------- П63 (06, 432, 680, 829 (4), 880): чужие записи — только на телефоне ----------
-     Дошёл до конца, прослушав больше air.sec секунд, — больше не попадётся; выпавшие в прошлый раз — после остальных. */
+     Дошёл до конца, прослушав больше air.sec секунд, — больше не попадётся; выпадавшие — снова, только когда выпали все. */
   function airMine() { var m = P.mine(); return (m.received || []).concat(m.unlocked || []); }
   function heardMap() { var m = P.mine(); if (!m.airHeard || typeof m.airHeard !== 'object') m.airHeard = {}; return m.airHeard; }
   function airList() {
@@ -44,11 +45,22 @@
     var h = heardMap(), own = (P.dataList ? P.dataList() : []).map(function (b) { return b.id; }).concat(airMine());
     return SG.airPool(P.game, Net.state || {}, P.state.account, P.state.chapter || 1, own).filter(function (x) { return !h[x.id] && P.mediaUrl(x.file); });
   }
-  function airPick(l) {
-    var m = P.mine(), was = Array.isArray(m.airLast) ? m.airLast : [], fresh = l.filter(function (x) { return was.indexOf(x.id) < 0; }), old = l.filter(function (x) { return was.indexOf(x.id) >= 0; }), out = [];
+  /* В2 (06, 680): без повторов — пока не выпадут все доступные; кончились — пул начинается заново. was — что уже выпадало
+     (дополняется), l — доступные {id}, n — сколько нужно */
+  function rounds(l, was, n) {
+    var fresh = l.filter(function (x) { return was.indexOf(x.id) < 0; }), old = l.filter(function (x) { return was.indexOf(x.id) >= 0; }), out = [];
     function take(a) { return a.splice(Math.floor(Math.random() * a.length), 1)[0]; }
-    while (out.length < P.game.air.n && (fresh.length || old.length)) out.push(take(fresh.length ? fresh : old));
-    m.airLast = out.map(function (x) { return x.id; });
+    while (out.length < n && fresh.length) out.push(take(fresh));
+    var again = out.length < n && old.length > 0;
+    while (out.length < n && old.length) out.push(take(old));
+    if (again) was.length = 0;
+    out.forEach(function (x) { if (was.indexOf(x.id) < 0) was.push(x.id); });
+    return out;
+  }
+  P.radioRounds = rounds;   // проверки
+  function airPick(l) {
+    var m = P.mine(), was = Array.isArray(m.airLast) ? m.airLast : [], out = rounds(l, was, P.game.air.n);
+    m.airLast = was;
     m.airSeen = l.map(function (x) { return x.id; });
     return out.map(function (x) { return { id: 'air:' + x.id, bid: x.id, file: x.file, gain: 100, width: 1 }; });
   }
@@ -94,6 +106,14 @@
   }
 
   /* ---------- экран радио ---------- */
+  var ear = true, earAt = 0;   // ear: false — наушника точно нет
+  function earAsk() {
+    if (window.SG_EAR != null) { ear = !!window.SG_EAR; return; }   // проверки
+    var pl = Net.plugin;
+    if (!pl || !pl.headset || Date.now() - earAt < 2000) return;
+    earAt = Date.now();
+    pl.headset().then(function (r) { ear = !(r && r.on === false); }).catch(function () { ear = true; });
+  }
   var rd = null;   // {f, on, pts: [{id, kind, t, c, w, base, a, g}], noise: {a, g}, timer, lastJams}
   var lastJams = [];
   function st() { return P.mine(); }
@@ -113,20 +133,14 @@
     return best;
   }
   function point(kind, t) { return { id: t.id, kind: kind, t: t, c: spot(rd.taken), w: Math.max(1, (+t.width || 1) * 10), base: Math.max(0, Math.min(100, +t.gain || 100)) / 100 }; }
-  /* Вход: все передачи пула и от jamsMin до jamsMax помех — сначала те, что не выпадали в прошлый раз (06, 680). */
+  /* Вход: все передачи пула и от jamsMin до jamsMax помех — сначала те, что ещё не выпадали (06, 680). */
   function layout(n) {
     rd.taken = [];
     rd.pts = n.tx.map(function (t) { return point('tx', t); });
     airPick(n.air || []).forEach(function (t) { rd.pts.push(point('air', t)); });   // П63
     var v = n.view || {}, lo = Math.max(0, Math.min(+v.jamsMin || 0, +v.jamsMax || 0)), hi = Math.max(+v.jamsMin || 0, +v.jamsMax || 0);
     var want = lo + Math.floor(Math.random() * (hi - lo + 1));
-    var fresh = n.jams.filter(function (j) { return lastJams.indexOf(j.id) < 0; }), old = n.jams.filter(function (j) { return lastJams.indexOf(j.id) >= 0; });
-    var picked = [];
-    function take(l) { return l.splice(Math.floor(Math.random() * l.length), 1)[0]; }
-    while (picked.length < want && fresh.length) picked.push(take(fresh));
-    while (picked.length < want && old.length) picked.push(take(old));
-    picked.forEach(function (j) { rd.pts.push(point('jam', j)); });
-    lastJams = picked.map(function (j) { return j.id; });
+    rounds(n.jams, lastJams, want).forEach(function (j) { rd.pts.push(point('jam', j)); });
   }
   /* Пул поменялся (терминал поймал передачу или открылась новая): ушедшие замолкают, новые встают на свободное место. */
   function sync() {
@@ -175,7 +189,7 @@
      слышимости, остальные — с остатком; белый шум — в своих диапазонах, тише рядом с точкой, на точке — нет. */
   function mix() {
     if (!rd) return;
-    var f = rd.f, top = null, best = 0, exact = null;
+    var f = rd.f, top = null, best = 0, exact = null, play = rd.on && ear;
     rd.vols = {};
     rd.pts.forEach(function (p) {
       var k = near(p, f);
@@ -183,7 +197,7 @@
       if (Math.abs(f - p.c) <= 1 && (!exact || Math.abs(f - p.c) < Math.abs(f - exact.c))) exact = p;
     });
     rd.pts.forEach(function (p) {
-      var k = near(p, f), v = !rd.on ? 0 : exact ? (p === exact ? 1 : 0) : p === top ? k : k * (1 - best);
+      var k = near(p, f), v = !play ? 0 : exact ? (p === exact ? 1 : 0) : p === top ? k : k * (1 - best);
       v = Math.max(0, Math.min(1, p.base * v));
       rd.vols[p.id] = Math.round(v * 1000) / 1000;
       if (v > 0 && !p.gone) voice(p, p.t.file);
@@ -194,7 +208,7 @@
       }
       if (p.done && p.a && p.a.ended) { heardMap()[p.t.bid] = 1; P.saveSoon(); mute(p); p.gone = true; }
     });
-    var view = rd.view || {}, nv = !rd.on || exact || !view.noise ? 0 : Math.max(0, Math.min(1, (+view.noiseVolume || 0) / 100 * noiseAt(view, f) * (1 - best)));
+    var view = rd.view || {}, nv = !play || exact || !view.noise ? 0 : Math.max(0, Math.min(1, (+view.noiseVolume || 0) / 100 * noiseAt(view, f) * (1 - best)));
     rd.noiseVol = Math.round(nv * 1000) / 1000;
     if (nv > 0 && view.noise) voice(rd.noise, view.noise);
     if (rd.noise.g) rd.noise.g.gain.value = nv;
@@ -205,6 +219,7 @@
     if (!$('radioview').classList.contains('on')) { stop(); return; }
     sync();
     if (!rd) return;
+    earAsk();
     mix();
     draw();
   }
@@ -243,7 +258,7 @@
     var pw = $('rdo-power');
     pw.textContent = rd.on ? 'ВЫКЛ' : 'ВКЛ';
     pw.classList.toggle('on', rd.on);
-    var text = !rd.on ? 'ВЫКЛЮЧЕНО' : rd.text || '◉ ПОИСК';
+    var text = !rd.on ? 'ВЫКЛЮЧЕНО' : !ear ? P.game.texts.radioEar || SG.DEFAULT_TEXTS.radioEar : rd.text || '◉ ПОИСК';
     var mq = box.querySelector('.rdo-line');
     if (mq.textContent !== text) mq.textContent = text;
     var k = box.querySelector('.rdo-knob i');
@@ -255,6 +270,7 @@
     rd = { f: m.radioF >= LO && m.radioF <= HI ? m.radioF : 980, on: false, pts: [], taken: [], noise: {}, vols: {}, view: n.view, text: pendingText(n) };
     layout(n);
     ac();   // нажатие — разрешение звука
+    earAt = 0; earAsk();
     P.pushLayer('radioview', stop);
     mix();
     draw();

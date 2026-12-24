@@ -78,7 +78,7 @@
   }
   function flatState() {
     var m = state.account ? mine() : { unlocked: [], received: [] };
-    return { account: state.account, chapter: state.chapter, unlocked: m.unlocked, received: m.received, tabOpen: m.tabOpen || {}, vars: state.vars || {}, rooms: (game && (game.rooms || []).length) ? SG.roomMap(game, Object.assign({}, state.roomSt, { chapter: { n: state.chapter, at: state.chapterAt || 0 } }), state.chapter) : {} };
+    return { account: state.account, chapter: state.chapter, unlocked: m.unlocked, received: m.received, tabOpen: m.tabOpen || {}, mods: m.mods || {}, vars: state.vars || {}, rooms: (game && (game.rooms || []).length) ? SG.roomMap(game, Object.assign({}, state.roomSt, { chapter: { n: state.chapter, at: state.chapterAt || 0 } }), state.chapter) : {} };
   }
   function fresh() { return { account: null, chapter: 1, byAccount: {}, dev: SG.uid('d'), masterDev: false, net: null }; }
   /* «Сбросить прогресс этого телефона»: стираются аккаунт, глава и данные. Остаются номер телефона,

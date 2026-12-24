@@ -837,6 +837,8 @@
     setTimeout(function () { el.remove(); }, 1800);
   }
   function heardNothing() { P.sound('err'); toast('НИЧЕГО НЕ РАССЛЫШАНО'); }
+  /* В2 (06, 875): микрофон — и записи, и фильтру, и шпиону (в APK шпиону шлёт служба) */
+  function spoken(d, t) { d.fn(t); if (P.spyRelay) P.spyRelay(t, false); if (P.censorHeard) setTimeout(function () { P.censorHeard(t); }, 60); }
   P.dictateOn = function () { return !!(dict && !dict.wait); };
   P.dictateBtn = function (b, fn) {
     function down(e) {
@@ -861,7 +863,7 @@
       form.innerHTML = '<p class="dim">Распознавание есть только в приложении на телефоне. Здесь сказанное можно набрать.</p>' +
         '<label class="field">Что сказано<input id="dict-say" type="text" autocomplete="off"></label>';
       P.dialog({ title: 'ГОЛОСОВОЙ ВВОД (ПРОБА)', html: form, buttons: [
-        { label: 'Отправить', fn: function () { var v = form.querySelector('input').value.trim(); if (v) d.fn(v); else heardNothing(); } },
+        { label: 'Отправить', fn: function () { var v = form.querySelector('input').value.trim(); if (v) spoken(d, v); else heardNothing(); } },
         { label: 'Отмена', cls: 'dim' }] });
     }
     b.addEventListener('pointerdown', down);
@@ -880,6 +882,6 @@
     var d = dict;
     dict = null;
     var t = String(o.dictation || '').trim();
-    if (t) d.fn(t); else heardNothing();
+    if (t) spoken(d, t); else heardNothing();
   });
 })();

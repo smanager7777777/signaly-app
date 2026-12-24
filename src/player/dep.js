@@ -7,7 +7,7 @@
    60 / 45 / 10 с, смотря сколько до следующего. Не «say», а вещество у того, кто высказывается (any): сбои и случайный цвет sub минут.
    Счётчики стоят: пауза, интерлюдия, авторежим, первое чтение файла, P.restOn (Рекреация), действие «Зависимость → приостановить».
    Глава lateCh: один раз в случайную минуту lateFrom…lateTo — «…тягу» → «…но уже не хочется»; больше ничего (шёпот — без перерыва,
-   пока лист stopSheet не прочитан). Затухание: общая переменная game.depFade не пустая и подходящего вещества нет — промежутки растут,
+   пока лист stopSheet не прочитан). Затухание: общая переменная game.depFade не пустая и подходящего вещества нет (снимает любое — никакого нет) — промежутки растут,
    фразы fadeLines, после четвёртой — навсегда.
    Запись телефона — mine().dep[<id>] = {left, step, calm, n: {глава: число}, off, hold, late, gone, sub}; центру — dep:<id> = {acc, lv, at}
    (пульт), мастеру — сообщение deplog. */
@@ -58,9 +58,10 @@
     return (P.storyOpenNow && P.storyOpenNow()) || Net.now() - t < d.calmRead * K() * 1000;
   }
   function fading(d) {
-    if (!P.game.depFade || !d.res.length) return false;
+    if (!P.game.depFade) return false;
     var v = SG.varValue(P.game, P.state.vars || {}, P.game.depFade, me());
-    return !!v && v !== '0' && d.res.every(function (id) { return P.doseCount(id) < 1; });
+    // В2 (06, 185): затухает и тяга «высказаться» — у неё своего вещества нет; снимает любое — смотрим все
+    return !!v && v !== '0' && (d.any ? (P.game.res || []).map(function (r) { return r.id; }) : d.res).every(function (id) { return P.doseCount(id) < 1; });
   }
   function next(d, r) {
     var was = lvOf(d, r), n = r.n[ch()] || 0, f = fading(d);

@@ -13,6 +13,8 @@ import java.util.Set;
  *  - vote = {on, id, until, to, title} — голосование с таймером, пока этот персонаж не проголосовал (v:<id>:<персонаж>).
  *  В1 (06, 351, 929): персонаж в авторежиме (auto:) или отдыхает в Рекреации (relax:) — не звонит; отдых кончился раньше срока —
  *  зазвонит (wakeAt — когда проверить снова).
+ *  В2 (06, 876; Т81-14 а): у вызова может быть from — «звонить с этого времени» (запрос «Лозунга дня»: ставится заранее, пока
+ *  приложение открыто; until 0 — пока не откроют). До срока не звонит и открытием приложения не снимается.
  *  Открыл приложение — вызовы, что звонили, сняты (acked), повторно не звонят. Логика без Android — проверка CallCheck. */
 public final class SgCalls {
   /** Что показывать и до какого времени звонить. */
@@ -84,13 +86,22 @@ public final class SgCalls {
   public synchronized Ring ringing(long now) { return auto || now < restUntil ? null : pick(now); }
 
   /** Молчит из-за отдыха, а вызов ещё в силе — когда проверить снова (0 — незачем). */
-  public synchronized long wakeAt(long now) { return !auto && now < restUntil && pick(now) != null ? restUntil : 0; }
+  public synchronized long wakeAt(long now) {
+    if (auto) return 0;
+    if (now < restUntil && pick(now) != null) return restUntil;
+    long next = 0;
+    for (Map.Entry<String, Map<String, Object>> e : calls.entrySet()) {
+      long from = SgJson.l(e.getValue(), "from", 0);
+      if (from > now && SgJson.b(e.getValue(), "on") && !acked.contains(e.getKey()) && (next == 0 || from < next)) next = from;
+    }
+    return next;
+  }
 
   Ring pick(long now) {
     for (Map.Entry<String, Map<String, Object>> e : calls.entrySet()) {
       Map<String, Object> v = e.getValue();
       long until = SgJson.l(v, "until", 0);
-      if (!SgJson.b(v, "on") || acked.contains(e.getKey()) || (until > 0 && now >= until)) continue;
+      if (!SgJson.b(v, "on") || acked.contains(e.getKey()) || (until > 0 && now >= until) || SgJson.l(v, "from", 0) > now) continue;
       String t = SgJson.s(v, "title");
       return new Ring(e.getKey(), t == null || t.isEmpty() ? "СИГНАЛЫ" : t, SgJson.s(v, "text") == null ? "" : SgJson.s(v, "text"), until);
     }

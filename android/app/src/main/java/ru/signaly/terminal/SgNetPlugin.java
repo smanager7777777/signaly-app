@@ -282,6 +282,13 @@ public class SgNetPlugin extends Plugin {
     call.resolve(voiceState());
   }
 
+  /** В2 (06, 880): подключён ли наушник — радио телефона играет только в него. */
+  @PluginMethod public void headset(PluginCall call) {
+    JSObject o = new JSObject();
+    o.put("on", SgNetService.headset());
+    call.resolve(o);
+  }
+
   /** Замер батареи: раз в 5 минут заряд, режим, экран. */
   @PluginMethod public void voiceMeter(PluginCall call) {
     SgVoice.Meter.set(Boolean.TRUE.equals(call.getBoolean("on", false)));

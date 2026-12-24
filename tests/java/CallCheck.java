@@ -56,6 +56,20 @@ public class CallCheck {
     ok(c.ringing(t + 60000) != null && c.wakeAt(t + 60000) == 0, "отдых кончился раньше срока — звонит");
     c.state("relax:aB", SgJson.map("until", t + 200000));
     ok(c.ringing(t + 60000) != null, "отдыхает другой — звонит");
+    // В2 (06, 876): вызов с отложенным началом — запрос, который придёт позже
+    c.state("call:aC:task:t3", null);
+    c.state("relax:aC", null);
+    c.state("call:aC:slogan:s1", SgJson.map("on", true, "at", t, "from", t + 90000, "until", 0L, "title", "ЗАПРОС"));
+    ok(c.ringing(t + 80000) == null && c.wakeAt(t + 80000) == t + 90000, "вызов на потом: до срока молчит, проверить в срок");
+    c.opened(t + 80000);
+    r = c.ringing(t + 90000);
+    ok(r != null && "ЗАПРОС".equals(r.title) && r.until == 0, "вызов на потом: в срок звонит, открытие раньше его не сняло");
+    c.state("relax:aC", SgJson.map("until", t + 100000));
+    ok(c.ringing(t + 95000) == null && c.wakeAt(t + 95000) == t + 100000, "вызов на потом: в Рекреации молчит до конца отдыха");
+    c.state("relax:aC", null);
+    c.opened(t + 101000);
+    ok(c.ringing(t + 102000) == null && c.wakeAt(t + 102000) == 0, "вызов на потом: открыл приложение — снят");
+    c.state("call:aC:slogan:s1", null);
     // welcome — всё состояние сразу
     Map<String, Object> st = SgJson.map("call:aC:task:t9", SgJson.map("on", true, "at", t, "until", t + 9000, "text", "Девять"),
       "vote", SgJson.map("on", true, "id", "v2", "until", t + 9000));

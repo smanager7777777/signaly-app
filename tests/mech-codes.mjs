@@ -415,4 +415,18 @@ await press(pA, '^ПОДТВЕРДИТЬ$');
 ok(await waitFor(async () => /уже не хочется/.test(await text(pA))) && (await depOf(pA, 'dpA')).lv === 0, '«…но уже не хочется», тяги больше нет');
 await closeDlg(pA);
 
+// В2 (06, 185): после сцены затухает и тяга, которую снимает любое вещество, — когда не осталось никакого
+console.log('Сверка: затухание тяги «высказаться»');
+await closeDlg(pB);
+await pB.evaluate(() => {
+  const P = window.sgPlayer.P, g = P.game;
+  g.shared.push({ name: 'fadeX', init: '0' }); g.depFade = 'fadeX'; g.deps.find((d) => d.id === 'dpB').fadeLines = 'Будто перегорело';
+  P.state.vars = Object.assign({}, P.state.vars, { fadeX: '1', 'tonic@aB': 0 });
+});
+await depSend('aB', 'dpB', 'start');
+ok(await waitFor(async () => (await depTxt(pB)) === 'Будто перегорело') && await pB.evaluate(() => window.sgPlayer.P.mine().dep.dpB.fade === 1), 'веществ нет — фразы затухания, промежутки растут');
+await closeDlg(pB);
+await pB.evaluate(() => { const P = window.sgPlayer.P; P.mine().dep.dpB.fade = 3; P.mine().dep.dpB.left = 0; P.depTick(); });
+ok(await waitFor(() => pB.evaluate(() => window.sgPlayer.P.mine().dep.dpB.gone === true)), 'после четвёртой — прошла совсем');
+
 await M.finish('датчики, события, кнопки');
