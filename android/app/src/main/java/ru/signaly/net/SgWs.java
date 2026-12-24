@@ -12,6 +12,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +42,15 @@ public final class SgWs {
     final OutputStream out;
     final boolean mask;          // клиент маскирует кадры, сервер — нет
     volatile boolean open = true;
+    /** В4: кадры уходят своим потоком. Раньше центр писал всем по очереди, держа общий замок: телефон, вышедший из Wi-Fi
+     *  без разрыва (буфер сокета полон, ответа нет), останавливал центр для всех — до ~15 минут, пока TCP не сдастся. */
+    final ArrayDeque<byte[]> outq = new ArrayDeque<>();
+    long outBytes;
+    Thread writer;
+    /** Больше этого в очереди — телефон безнадёжно отстал: соединение закрыть, после переподключения дойдёт пропущенное. */
+    static final long OUT_MAX = 24L * 1024 * 1024;
+    /** Сколько ждать, пока уйдёт последнее перед закрытием, мс. */
+    static final long LINGER = 1500;
     volatile long lastIn = System.currentTimeMillis();
     public final String remote;
     public Object tag;           // кто это (заполняет центр)
@@ -78,7 +88,42 @@ public final class SgWs {
         for (int k = 0; k < d.length; k++) d[k] ^= key[k & 3];
         b.write(d);
       } else b.write(data);
-      synchronized (this) { out.write(b.toByteArray()); out.flush(); }
+      byte[] f = b.toByteArray();
+      synchronized (outq) {
+        if (ended) throw new IOException("закрыто");
+        if (outBytes > 0 && outBytes + f.length > OUT_MAX) { ended = true; outq.notifyAll(); hard(); throw new IOException("очередь полна"); }
+        outq.add(f);
+        outBytes += f.length;
+        if (op == 8) ended = true;   // после «закрываю» — ничего
+        if (writer == null) { writer = new Thread(this::writeLoop, "sg-ws-out"); writer.setDaemon(true); writer.start(); }
+        outq.notifyAll();
+      }
+    }
+
+    boolean ended;
+
+    void writeLoop() {
+      try {
+        while (true) {
+          byte[] f;
+          synchronized (outq) {
+            while (outq.isEmpty() && !ended) outq.wait();
+            f = outq.poll();
+          }
+          if (f == null) break;
+          out.write(f);
+          out.flush();
+          synchronized (outq) { outBytes -= f.length; }
+        }
+      } catch (IOException | InterruptedException ignored) { /* соединение оборвалось */ }
+      open = false;
+      hard();
+    }
+
+    /** Закрыть сокет сразу: освобождает и чтение, и застрявшую запись. */
+    void hard() {
+      open = false;
+      try { sock.close(); } catch (IOException ignored) { /* уже закрыто */ }
     }
 
     public void ping() {
@@ -88,8 +133,17 @@ public final class SgWs {
     public void close() {
       if (!open) return;
       open = false;
-      try { frame(8, new byte[0]); } catch (IOException ignored) { /* уже закрыто */ }
-      try { sock.close(); } catch (IOException ignored) { /* уже закрыто */ }
+      try { frame(8, new byte[0]); } catch (IOException e) { hard(); return; }
+      // дописать очередь и закрыть; сеть молчит — закрыть через LINGER без ожидания в вызвавшем потоке
+      final Thread w;
+      synchronized (outq) { w = writer; }
+      if (w == null) { hard(); return; }
+      Thread t = new Thread(() -> {
+        try { w.join(LINGER); } catch (InterruptedException ignored) { /* закрываем */ }
+        hard();
+      }, "sg-ws-close");
+      t.setDaemon(true);
+      t.start();
     }
 
     /** Читает кадры, пока соединение живо. Текст → handler. */

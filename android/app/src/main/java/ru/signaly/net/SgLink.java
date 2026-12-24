@@ -28,6 +28,16 @@ public class SgLink {
   public volatile boolean running;
   volatile SgWs.Conn conn;
   final List<String> outbox = new ArrayList<>();
+  /** В4: сообщения msg, set, timer, unclaim — с номером; хранятся, пока центр не подтвердит ({t:'got'}), после разрыва
+   *  уходят снова (центр повтор узнаёт). Раньше отправленное за секунды до разрыва пропадало: Wi-Fi уже нет, а сокет ещё «открыт». */
+  public static final class Sent { final long cn; final String text; Sent(long cn, String text) { this.cn = cn; this.text = text; } }
+  final List<Sent> sent = new ArrayList<>();
+  final String cs = Long.toString(System.currentTimeMillis(), 36) + Integer.toString(SgWs.RND.nextInt(46656), 36);
+  long cn;
+  /** Соединение, где центр уже ответил welcome: до того отправленное ждёт. */
+  SgWs.Conn ready;
+  /** Центр подтверждает (rel в welcome); старый центр — нет: хранить незачем. */
+  boolean rel;
   Thread thread;
   public volatile long lastSeq;
   public volatile String epoch;
@@ -107,26 +117,60 @@ public class SgLink {
 
   /** Отправить сейчас или, если связи нет, — как только появится. */
   public void send(String text) {
-    SgWs.Conn c = conn;
     synchronized (outbox) {
-      if (c != null && c.isOpen() && outbox.isEmpty()) { c.send(text); return; }
-      outbox.add(text);
-      while (outbox.size() > 2000) outbox.remove(0);
+      SgWs.Conn c = ready;
+      boolean up = c != null && c.isOpen();
+      String t = number(text);
+      if (t == null) {   // без подтверждения
+        if (up) c.send(text);
+        else if (!fleeting(text)) { outbox.add(text); while (outbox.size() > 2000) outbox.remove(0); }
+        return;
+      }
+      if (up) c.send(t);
+      if (!up || rel) { sent.add(new Sent(cn, t)); while (sent.size() > 2000) sent.remove(0); }
     }
-    if (c != null && c.isOpen()) flush(c);
   }
 
-  public int queued() { synchronized (outbox) { return outbox.size(); } }
+  /** Номер — только тому, что меняет игру; остальному (ping, live, stat, claim) — null. */
+  String number(String text) {
+    try {
+      Map<String, Object> o = SgJson.obj(text);
+      String t = SgJson.s(o, "t");
+      if (!"msg".equals(t) && !"set".equals(t) && !"timer".equals(t) && !"unclaim".equals(t)) return null;
+      o.put("cs", cs);
+      o.put("cn", ++cn);
+      return SgJson.str(o);
+    } catch (RuntimeException e) { return null; }
+  }
 
-  void flush(SgWs.Conn c) {
-    while (c.isOpen()) {
-      String t;
-      synchronized (outbox) {
-        if (outbox.isEmpty()) return;
-        t = outbox.remove(0);
-      }
-      c.send(t);
+  /** Для проверок: что центр ещё не подтвердил. */
+  public List<Sent> pending() { return sent; }
+
+  /** Живой поток, ping и «можно ли взять» — только сейчас: позже не нужны (ответ на claim телефон ждёт 5 с). */
+  static boolean fleeting(String text) {
+    try { String t = SgJson.s(SgJson.obj(text), "t"); return "live".equals(t) || "ping".equals(t) || "claim".equals(t); } catch (RuntimeException e) { return false; }
+  }
+
+  /** Ждут связи: неподтверждённое при живой связи — не ждёт, оно уже ушло. */
+  public int queued() { synchronized (outbox) { return outbox.size() + (ready != null && ready.isOpen() ? 0 : sent.size()); } }
+
+  /** Центр ответил welcome на этом соединении: сначала неподтверждённое по порядку, потом остальное. */
+  void welcome(SgWs.Conn c, boolean r) {
+    synchronized (outbox) {
+      rel = r;
+      if (ready == c) return;
+      ready = c;
+      for (Sent x : sent) c.send(x.text);
+      if (!rel) sent.clear();
+      for (String t : outbox) c.send(t);
+      outbox.clear();
     }
+  }
+
+  void got(Map<String, Object> o) {
+    if (!cs.equals(SgJson.s(o, "cs"))) return;
+    long n = SgJson.l(o, "cn", 0);
+    synchronized (outbox) { while (!sent.isEmpty() && sent.get(0).cn <= n) sent.remove(0); }
   }
 
   /** Приложение знает, до какого сообщения оно уже всё видело (epoch + since в hello; хранится на телефоне
@@ -203,13 +247,15 @@ public class SgLink {
             errText = "";
             cur = uu;
             listener.onStatus(true, uu);
-            flush(c);
           }
           public void onText(SgWs.Conn c, String text) {
             Map<String, Object> o = null;
             try { o = SgJson.obj(text); } catch (RuntimeException ignored) { /* не JSON */ }
             if (o != null) {
               track(o);
+              String ty = SgJson.s(o, "t");
+              if ("welcome".equals(ty)) welcome(c, SgJson.l(o, "rel", 0) > 0);
+              else if ("got".equals(ty)) { got(o); return; }   // странице не нужно
               SgReplica r = replica;
               if (r != null) r.feed(o);
               if ("stale".equals(SgJson.s(o, "t"))) {
@@ -234,6 +280,7 @@ public class SgLink {
         else { err = reason(e); errText = reasonText(err, e); fails++; }
       }
       conn = null;
+      synchronized (outbox) { ready = null; }
       cur = null;
       if (!running) break;
       listener.onStatus(false, errText);

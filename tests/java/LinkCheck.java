@@ -96,6 +96,70 @@ public class LinkCheck {
     link.stop();
     c2.stop();
 
+    // В4: Wi-Fi пропал без разрыва (сокет «открыт», байты теряются) — отправленное в эти секунды дойдёт после переподключения, и один раз
+    File ft = File.createTempFile("sgcenter", ".json");
+    ft.delete();
+    SgCenter ct = new SgCenter(ft);
+    ct.start(18788);
+    Pipe pipe = new Pipe(18789, 18788);
+    final boolean[] upt = { false };
+    SgLink lt = new SgLink(new SgLink.Listener() {
+      public void onText(String t) { }
+      public void onStatus(boolean connected, String i) { upt[0] = connected; }
+    });
+    lt.start("ws://127.0.0.1:18789", "{\"t\":\"hello\",\"dev\":\"JT\",\"acc\":\"aT\"}");
+    wait(() -> upt[0], 5000);
+    lt.send("{\"t\":\"set\",\"key\":\"var:n\",\"add\":1}");
+    wait(() -> "1".equals(String.valueOf(val(ct, "var:n"))), 3000);
+    pipe.lost = true;
+    for (int i = 0; i < 5; i++) lt.send("{\"t\":\"set\",\"key\":\"var:n\",\"add\":1}");
+    Thread.sleep(300);
+    ok("1".equals(String.valueOf(val(ct, "var:n"))), "сеть пропала молча: центр ничего не получил");
+    pipe.lost = false;
+    lt.kick(true);
+    wait(() -> "6".equals(String.valueOf(val(ct, "var:n"))), 6000);
+    ok("6".equals(String.valueOf(val(ct, "var:n"))), "связь вернулась: отправленное дошло, 1 + 5 = " + val(ct, "var:n"));
+    wait(() -> { synchronized (lt.pending()) { return lt.pending().isEmpty(); } }, 6000);
+    ok(lt.pending().isEmpty(), "центр записал файл и подтвердил — телефон больше не хранит");
+    // ответ центра потерялся: телефон повторит, центр второй раз не прибавит — и после перезапуска центра тоже
+    pipe.lostBack = true;
+    lt.send("{\"t\":\"set\",\"key\":\"var:n\",\"add\":10}");
+    wait(() -> "16".equals(String.valueOf(val(ct, "var:n"))), 3000);
+    Thread.sleep(2800);
+    ct.stop();
+    SgCenter ct2 = new SgCenter(ft);
+    ct2.start(18788);
+    pipe.lostBack = false;
+    lt.kick(true);
+    wait(() -> ct2.online() > 0 && lt.pending().isEmpty(), 9000);
+    ok(lt.pending().isEmpty() && "16".equals(String.valueOf(val(ct2, "var:n"))), "повтор не посчитан дважды, и после перезапуска центра: " + val(ct2, "var:n"));
+    lt.stop(); ct2.stop(); pipe.stop();
+    // В4: телефон завис и не читает — остальным центр отвечает сразу
+    SgCenter cz = new SgCenter(null);
+    cz.start(18787);
+    java.net.Socket dead = new java.net.Socket("127.0.0.1", 18787);
+    dead.getOutputStream().write(("GET / HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n").getBytes("UTF-8"));
+    byte[] hz = "{\"t\":\"hello\",\"dev\":\"Z\",\"acc\":\"aZ\"}".getBytes("UTF-8"), fz = new byte[hz.length + 6];
+    fz[0] = (byte) 0x81; fz[1] = (byte) (0x80 | hz.length);
+    System.arraycopy(hz, 0, fz, 6, hz.length);
+    Thread.sleep(200);
+    dead.getOutputStream().write(fz);
+    final List<String> gz = new ArrayList<>();
+    SgLink lz = new SgLink(new SgLink.Listener() {
+      public void onText(String t) { synchronized (gz) { gz.add(t.length() > 200 ? "big" : t); } }
+      public void onStatus(boolean connected, String i) { }
+    });
+    lz.start("ws://127.0.0.1:18787", "{\"t\":\"hello\",\"dev\":\"JZ\",\"acc\":\"aJ\"}");
+    wait(() -> has(gz, "welcome") && cz.online() == 2, 4000);
+    char[] big = new char[300000];
+    java.util.Arrays.fill(big, 'x');
+    for (int i = 0; i < 60; i++) lz.send("{\"t\":\"msg\",\"id\":\"z" + i + "\",\"to\":[\"acc:aZ\"],\"kind\":\"chat\",\"body\":{\"photo\":\"" + new String(big) + "\"}}");
+    long z0 = System.currentTimeMillis();
+    lz.send("{\"t\":\"set\",\"key\":\"last\",\"value\":1}");
+    wait(() -> has(gz, "\"last\""), 9000);
+    ok(has(gz, "\"last\"") && cz.online() == 2, "зависший телефон (18 МБ не прочитано) не держит центр: ответ за " + (System.currentTimeMillis() - z0) + " мс");
+    lz.stop(); cz.stop(); dead.close();
+
     // причина, если центр недоступен (её видит игрок на экране)
     final String[] prepHost = { null };
     final String[] info = { "" };
@@ -205,6 +269,36 @@ public class LinkCheck {
       "служба: {{имя}} в уведомлении — значение общей переменной");
     System.out.println(fails == 0 ? "LINK OK" : "LINK FAIL " + fails);
     System.exit(fails == 0 ? 0 : 1);
+  }
+
+  @SuppressWarnings("unchecked")
+  static Object val(SgCenter c, String key) { return ((java.util.Map<String, Object>) c.snapshotCopy().get("state")).get(key); }
+
+  /** Плохая сеть: lost — байты пропадают в обе стороны, lostBack — только ответы центра; сокеты остаются открытыми. */
+  static class Pipe {
+    volatile boolean lost, lostBack;
+    final java.net.ServerSocket ss;
+    Pipe(int port, int to) throws Exception {
+      ss = new java.net.ServerSocket(port);
+      Thread t = new Thread(() -> {
+        while (true) try {
+          java.net.Socket a = ss.accept(), b = new java.net.Socket("127.0.0.1", to);
+          pump(a, b, false); pump(b, a, true);
+        } catch (Exception e) { if (ss.isClosed()) return; }
+      });
+      t.setDaemon(true);
+      t.start();
+    }
+    void pump(java.net.Socket x, java.net.Socket y, boolean back) {
+      Thread t = new Thread(() -> {
+        byte[] d = new byte[8192];
+        try { for (int n; (n = x.getInputStream().read(d)) >= 0;) if (!lost && !(back && lostBack)) { y.getOutputStream().write(d, 0, n); y.getOutputStream().flush(); } } catch (Exception e) { /* закрыт */ }
+        try { x.close(); y.close(); } catch (Exception e) { /* уже */ }
+      });
+      t.setDaemon(true);
+      t.start();
+    }
+    void stop() throws Exception { ss.close(); }
   }
 
   interface Cond { boolean ok(); }

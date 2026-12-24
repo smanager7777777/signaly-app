@@ -52,6 +52,13 @@ public class SgCenter implements SgWs.Handler {
   /** П13 (Т4-3): правила «общая переменная» срабатывают, когда условие становится верным — прошлое значение условия. */
   final Map<String, Boolean> truths = new HashMap<>();
   final LinkedHashMap<String, Long> ids = new LinkedHashMap<>();
+  /** В4: подтверждение отправленного. Телефон и терминал метят msg, set, timer, unclaim: cs — их запуск, cn — номер по порядку;
+   *  здесь «устройство/cs» → последний принятый cn (повтор после разрыва второй раз не выполняется). Подтверждает центр
+   *  ({t:'got', cs, cn}) после записи файла: центр упал — неподтверждённое отправитель повторит. Хранится в файле центра. */
+  Map<String, Object> taken = new LinkedHashMap<>();
+  final Map<SgWs.Conn, Map<String, Long>> gots = new LinkedHashMap<>();
+  /** В4: последние удачные выдачи: номер запроса → [ключ, персонаж] — отменить, если ответ до телефона не дошёл. */
+  final LinkedHashMap<String, String[]> grants = new LinkedHashMap<>();
   final Map<String, Map<String, Object>> peers = new LinkedHashMap<>();
   final List<SgWs.Conn> conns = new ArrayList<>();
   boolean dirty;
@@ -92,6 +99,7 @@ public class SgCenter implements SgWs.Handler {
 
   public void stop() {
     running = false;
+    synchronized (lock) { save(); if (!dirty) flushGots(); }   // В4: принятое — подтвердить до закрытия
     if (server != null) server.stop();
     synchronized (lock) { save(); }
   }
@@ -107,6 +115,7 @@ public class SgCenter implements SgWs.Handler {
     synchronized (lock) {
       conns.remove(c);
       reps.remove(c);
+      gots.remove(c);
       Map<String, Object> p = m(c.tag);
       if (p != null) {
         boolean other = false;
@@ -139,10 +148,12 @@ public class SgCenter implements SgWs.Handler {
       default:
         if (me == null) return;   // сначала hello
         { Map<String, Object> pi = m(peers.get(s(me, "dev"))); if (pi != null) pi.put("last", now()); }   // П16: время последней связи
+        if (s(o, "cs") != null && !take(c, s(me, "dev"), s(o, "cs"), l(o, "cn", 0))) return;   // В4: уже выполнено
         switch (t) {
           case "msg": msg(c, me, o); break;
           case "set": setIn(me, o); break;
           case "claim": claim(c, me, o); break;
+          case "unclaim": unclaim(s(o, "id")); break;
           case "rules": if ("master".equals(s(me, "role"))) rulesSet(o); break;
           case "timer": timer(o); break;
           case "stat": stat(me, o); break;
@@ -151,6 +162,26 @@ public class SgCenter implements SgWs.Handler {
           default: break;
         }
     }
+  }
+
+  /** В4: true — новое; false — уже принято (повтор). Подтверждение уйдёт после записи (flushGots). */
+  boolean take(SgWs.Conn c, String dev, String cs, long cn) {
+    String k = dev + "/" + cs;
+    long was = l(taken, k, 0);
+    Map<String, Long> g = gots.get(c);
+    if (g == null) gots.put(c, g = new LinkedHashMap<>());
+    g.put(cs, Math.max(was, cn));
+    if (cn <= was) return false;
+    taken.remove(k);
+    taken.put(k, cn);   // последние — в конце; старые запуски забываются
+    while (taken.size() > 300) taken.remove(taken.keySet().iterator().next());
+    return true;
+  }
+
+  void flushGots() {
+    for (Map.Entry<SgWs.Conn, Map<String, Long>> e : gots.entrySet())
+      for (Map.Entry<String, Long> g : e.getValue().entrySet()) e.getKey().send(SgJson.str(map("t", "got", "cs", g.getKey(), "cn", g.getValue())));
+    gots.clear();
   }
 
   void hello(SgWs.Conn c, Map<String, Object> o) {
@@ -191,7 +222,7 @@ public class SgCenter implements SgWs.Handler {
     boolean same = epoch.equals(s(o, "epoch"));
     long since = same ? Math.min(l(o, "since", 0), seq) : 0;
     Map<String, Object> w = map("t", "welcome", "epoch", epoch, "seq", seq, "now", now(), "state", state,
-      "rulesVer", rules.get("ver"), "gen", gen);
+      "rulesVer", rules.get("ver"), "gen", gen, "rel", 1L);
     if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); }
     c.send(SgJson.str(w));
     // пропущенные сообщения (не больше 400 последних)
@@ -610,9 +641,24 @@ public class SgCenter implements SgWs.Handler {
       r.put("n", n);
       r.put("mine", mine);
       r.put("left", limit > 0 ? limit - n : -1L);
+      if (s(o, "id") != null) { grants.put(s(o, "id"), new String[] { key, acc }); while (grants.size() > 500) grants.remove(grants.keySet().iterator().next()); }
       set(null, "claim:" + key, map("n", n, "limit", limit));
     }
     c.send(SgJson.str(r));
+  }
+
+  /** В4: телефон не дождался ответа (связь пропала) и показал «нет связи» — выданное ему вернуть. */
+  void unclaim(String id) {
+    String[] g = id == null ? null : grants.remove(id);
+    Map<String, Object> rec = g == null ? null : m(claims.get(g[0]));
+    if (rec == null) return;
+    Map<String, Object> by = m(rec.get("by")), was = m(state.get("claim:" + g[0]));
+    long n = Math.max(0, l(rec, "n", 0) - 1), mine = l(by, g[1], 0) - 1;
+    rec.put("n", n);
+    if (mine > 0) by.put(g[1], mine); else by.remove(g[1]);
+    cv++;
+    dirty = true;
+    set(null, "claim:" + g[0], n == 0 ? null : map("n", n, "limit", l(was, "limit", 0)));
   }
 
   /* ---------- голосовые фразы (П-58) ----------
@@ -865,6 +911,7 @@ public class SgCenter implements SgWs.Handler {
           }
           if (t - winAt >= 1000 && !wins.isEmpty()) { winAt = t; for (String k : new ArrayList<>(wins.keySet())) winUpdate(k, t); }   // П20: окна остывают
           if (dirty && t - savedAt > 2000) save();
+          if (!dirty && !gots.isEmpty()) flushGots();
           if (t - repAt >= 2000) { repAt = t; for (Map.Entry<SgWs.Conn, Rep> e : new ArrayList<>(reps.entrySet())) flushRep(e.getKey(), e.getValue()); }
         } catch (RuntimeException e) { e.printStackTrace(); }
       }
@@ -903,6 +950,7 @@ public class SgCenter implements SgWs.Handler {
       if (m(o.get("later")) != null) later = m(o.get("later"));
       gen = l(o, "gen", 0);
       if (m(o.get("hist")) != null) hist = m(o.get("hist"));
+      if (m(o.get("taken")) != null) taken = m(o.get("taken"));
       winsFromRules();
       Map<String, Object> v = m(o.get("vers"));
       if (v != null) { cv = Math.max(0, l(v, "c", 0)); rv = Math.max(0, l(v, "r", 0)); tv = Math.max(0, l(v, "t", 0)); lv = Math.max(0, l(v, "l", 0)); }
@@ -914,7 +962,7 @@ public class SgCenter implements SgWs.Handler {
   /** Всё состояние — для файла центра, выгрузки и копии (формат один). */
   Map<String, Object> snapshot() {
     return map("epoch", epoch, "seq", seq, "gen", gen, "state", state, "log", log, "claims", claims, "rules", rules, "timers", timers, "later", later,
-      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist);
+      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken);
   }
 
   /** Выгрузка в один кадр WebSocket: не влезает — у самых старых сообщений снимок заменяется пометкой «photoCut». */
@@ -1001,6 +1049,8 @@ public class SgCenter implements SgWs.Handler {
     if (m(d.get("rules")) != null) rules = m(d.get("rules"));
     timers = m(d.get("timers")) != null ? m(d.get("timers")) : new LinkedHashMap<>();
     later = m(d.get("later")) != null ? m(d.get("later")) : new LinkedHashMap<>();
+    hist = m(d.get("hist")) != null ? m(d.get("hist")) : new LinkedHashMap<>();
+    winsFromRules();
     advanceTimers(timers, now());
     seq = sq;
     gen = g;

@@ -5,6 +5,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildJava, startCenter } from './net-test.mjs';
 import { rmSync } from 'node:fs';
+import { badNet } from './bad-net.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -134,6 +135,27 @@ try {
   await page.waitForFunction((u) => SgTermNet.on && SgTermNet.url === u, url2, { timeout: 30000 }).then(() => ok(true, 'старый центр уступил (stale), терминал вернулся на новый'), () => ok(false, 'старый центр уступил (stale), терминал вернулся на новый'));
   ok(/STALE 1/.test(centerA.out), 'старый центр знает, что уступил');
   centerA.kill(); centerB.kill();
+
+  // В4: Wi-Fi пропал без разрыва (сокет «открыт») — отправленное в эти секунды не теряется, и дважды не выполняется
+  const cV = await startCenter(port + 2, ''), bad = await badNet(port + 2);
+  const mV = client(`ws://127.0.0.1:${port + 2}`, { role: 'master', dev: 'mV', acc: null, name: 'Мастер', epoch: null, since: 0 });
+  await mV.ready;
+  const page2 = await browser.newPage(), link = () => page2.waitForFunction(() => window.SgTermNet && SgTermNet.on, null, { timeout: 9000 });
+  await page2.goto(pathToFileURL(resolve(root, 'dist/terminal-probe.html')).href + '?center=' + encodeURIComponent('127.0.0.1:' + bad.port)); await link();
+  bad.freeze();
+  await page2.evaluate(() => { SgTermNet.event('silent'); SgTermNet.shareAdd('sv', 2); });
+  await sleep(300);
+  ok(await page2.evaluate(() => SgTermNet.on) && !mV.got.some((o) => o.body && o.body.name === 'silent'), 'В4: сеть пропала молча — терминал ещё «в сети», событие не дошло');
+  bad.heal(); await link();
+  ok(!!(await mV.wait((o) => o.kind === 'event' && o.body.name === 'silent', 9000)) && !!(await mV.wait((o) => o.key === 'var:sv' && o.value === 2)), 'В4: связь вернулась — событие и прибавка дошли');
+  await page2.waitForFunction(() => localStorage.getItem('sg-term-net-queue') === '[]', null, { timeout: 9000 }).then(() => ok(true, 'В4: центр подтвердил — очередь пуста'), () => ok(false, 'В4: центр подтвердил — очередь пуста'));
+  bad.freeze();
+  await page2.evaluate(() => { SgTermNet.shareAdd('sv', 5); SgTermNet.event('f5'); });
+  bad.heal(); await page2.reload(); await link();
+  ok(!!(await mV.wait((o) => o.kind === 'event' && o.body.name === 'f5', 9000)), 'В4: и если терминал в этот миг перезагрузили');
+  await page2.reload(); await link(); await sleep(2700); await page2.reload(); await link(); await sleep(500);
+  ok(mV.got.filter((o) => o.key === 'var:sv').map((o) => o.value).join() === '2,7' && mV.got.filter((o) => o.t === 'msg' && o.kind === 'event').length === 2, 'В4: повторов нет: ' + mV.got.filter((o) => o.key === 'var:sv').map((o) => o.value).join());
+  mV.ws.close(); bad.close(); cV.kill(); await page2.close();
 
   ok(await page.evaluate(() => { SgTermNet.panel(); return !!document.querySelector('input'); }), 'окно «Сеть» открывается');
 } finally {

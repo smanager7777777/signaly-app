@@ -19,14 +19,19 @@
     store(k, JSON.stringify(v));
   }
   // П9: неотправленное и место в журнале центра — в памяти браузера (терминал перезагрузили — ничего не потеряно и не повторено)
-  queue = json(QKEY) || [];
+  // В4: как SgLink телефона — msg, set, timer с номером (cs — этот запуск страницы, cn — по порядку) хранятся, пока центр не
+  // подтвердит ({t:'got'}); после разрыва и после перезагрузки страницы уходят снова, центр повтор узнаёт. Раньше отправленное
+  // за секунды до разрыва (Wi-Fi уже нет, а сокет ещё «открыт», до 20 с) пропадало: событие терминала не случалось никогда.
+  var CS = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), CN = 0;
+  function num(o) { if (/^(msg|set|timer)$/.test(o.t) && !o.cs) { o.cs = CS; o.cn = ++CN; } return o; }
+  queue = (json(QKEY) || []).map(num);
   (function () { var p = json(PKEY); if (p && p.epoch) { N.epoch = p.epoch; N.seq = +p.seq || 0; N.gen = +p.gen || 0; } })();
   function savePos() { json(PKEY, { epoch: N.epoch, seq: N.seq, gen: N.gen }); }
   // П17 (Т8-1 А): центр могут поднять на другом телефоне — после нескольких неудач терминал ищет его сам
   var fails = 0, findNow = false, finding = false, staleUrls = {};
   function saveQueue() { json(QKEY, queue.slice(-500)); }
   N.now = function () { return Date.now() + N.offset; };
-  N.queued = function () { return queue.length; };
+  N.queued = function () { return N.on ? 0 : queue.length; };   // при связи — ушло, ждёт только подтверждения
   N.norm = function (s) {
     s = String(s || '').trim().replace(/^SGNET:/i, '');
     if (!s) return '';
@@ -118,7 +123,12 @@
   }
   N.withAcc = withAcc;
   function raw(o) { if (ws && ws.readyState === 1 && N.on) { ws.send(JSON.stringify(withAcc(o))); return true; } return false; }
-  N.send = function (o) { if (!raw(o)) { queue.push(o); saveQueue(); paint(); } return o; };
+  N.send = function (o) {
+    num(o);
+    var ok = raw(o);
+    if (!ok || (o.cs && N.rel)) { queue.push(o); saveQueue(); if (!ok) paint(); }
+    return o;
+  };
 
   function got(o) {
     if (o.t === 'welcome') {
@@ -129,7 +139,9 @@
       if ((o.gen || 0) > N.gen) N.gen = o.gen;
       if (typeof o.seq === 'number' && o.seq < N.seq) N.seq = o.seq;
       savePos();
-      var q = queue; queue = []; saveQueue(); q.forEach(function (m) { raw(m); });
+      N.rel = !!o.rel;   // старый центр не подтверждает — хранить незачем
+      queue.forEach(function (m) { raw(m); });
+      queue = N.rel ? queue.filter(function (m) { return m.cs; }) : []; saveQueue();
       fire('status', o);
     } else if (o.t === 'msg') {
       if (o.seq <= skip) { if (o.seq > N.seq) { N.seq = o.seq; savePos(); } return; }
@@ -144,6 +156,8 @@
     } else if (o.t === 'state') {
       if (o.value === null) delete N.state[o.key]; else N.state[o.key] = o.value;
       fire('state', o);
+    } else if (o.t === 'got') {
+      queue = queue.filter(function (m) { return m.cs !== o.cs || m.cn > o.cn; }); saveQueue();
     } else if (o.t === 'live') {
       camGot(o); fire('live', o);
     } else if (o.t === 'stale') {
@@ -350,7 +364,7 @@
     function btn(t, f) { var b = el('button', B, t); b.onclick = f; return b; }
     box.paintStatus = function () {
       st.textContent = (N.on ? '● В СЕТИ: ' + N.url : stopped ? '○ НЕ ПОДКЛЮЧЕНО' : N.searching ? '◌ ИЩУ ЦЕНТР В СЕТИ…' : '◌ ЖДУ ЦЕНТР: ' + N.url) +
-        (queue.length ? '\nждут отправки: ' + queue.length + ' (уйдут, когда связь вернётся)' : '') +
+        (N.queued() ? '\nждут отправки: ' + N.queued() + ' (уйдут, когда связь вернётся)' : '') +
         (N.last.length ? '\nпоследнее: ' + N.last[0].kind + ' ' + JSON.stringify(N.last[0].body).slice(0, 80) : '');
     };
     box.append(el('div', 'font-weight:bold;margin-bottom:6px', 'СЕТЬ ТЕРМИНАЛА'), st, inp,

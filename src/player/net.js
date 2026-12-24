@@ -65,6 +65,7 @@
       N.up = true;
       N.info = '';
       N.tries = 0;
+      onWelcome(o);
       emit('status', true);
       emit('welcome', o);
     } else if (o.t === 'reset') {
@@ -78,6 +79,8 @@
     } else if (o.t === 'state') {
       if (o.value == null) delete N.state[o.key]; else N.state[o.key] = o.value;
       emit('state', o.key, o.value, o.by);   // П33: by — устройство, приславшее значение (центр — «center»)
+    } else if (o.t === 'got') {
+      if (o.cs === CS) sent = sent.filter(function (x) { return x.cn > o.cn; });
     } else if (o.t === 'claimed') {
       var p = pending[o.id];
       if (p) { delete pending[o.id]; clearTimeout(p.t); p.ok(o); }
@@ -107,6 +110,17 @@
 
   /* ---------- WebSocket (браузер) ---------- */
   var ws = null, outbox = [], wait = 1000, timer = 0, stopped = true;
+  /* В4: как SgLink в APK — отправленное хранится, пока центр не подтвердит ({t:'got'}), после разрыва уходит снова. */
+  var CS = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), CN = 0, sent = [], ready = null, rel = false;
+  function onWelcome(o) {
+    rel = !!o.rel;
+    if (plugin || ready === ws || !ws) return;
+    ready = ws;
+    sent.forEach(function (x) { ws.send(x.text); });
+    if (!rel) sent = [];
+    outbox.forEach(function (t) { ws.send(t); });
+    outbox = [];
+  }
   var fails = 0, findNow = false, staleUrls = {};
   try { N.gen = +localStorage.getItem('sg-net-gen' + (window.SG_SLOT ? '-' + window.SG_SLOT : '')) || 0; } catch (e) { /* нет */ }
   N.findAfter = 5;   // П17: столько неудач подряд по адресу — искать центр в сети (его подняли на другом телефоне)
@@ -186,11 +200,10 @@
       wait = 1000;
       fails = 0;
       ws.send(helloText());
-      while (outbox.length && ws && ws.readyState === 1) ws.send(outbox.shift());
     };
     ws.onmessage = function (e) { onText(e.data); };
     ws.onclose = function () {
-      ws = null;
+      ws = null; ready = null;
       if (!opened) { N.tries++; fails++; N.info = 'центр не отвечает'; } else N.info = 'связь прервалась — переподключение';
       status(false);
       emit('link');
@@ -226,7 +239,7 @@
     clearTimeout(timer);
     if (plugin) plugin.disconnect();
     else if (ws) { var w = ws; ws = null; w.onclose = null; w.close(); }
-    outbox = [];
+    outbox = []; sent = []; ready = null;
     status(false);
   }
   function setHello(hello) {
@@ -236,10 +249,16 @@
     else if (ws && ws.readyState === 1) ws.send(helloText());
   }
   function send(o) {
-    var t = JSON.stringify(o);
-    if (plugin) { plugin.send({ text: t }); return; }
-    if (ws && ws.readyState === 1 && !outbox.length) ws.send(t);
-    else { outbox.push(t); if (outbox.length > 2000) outbox.shift(); }
+    if (plugin) { plugin.send({ text: JSON.stringify(o) }); return; }
+    var up = ws && ready === ws && ws.readyState === 1;
+    if (/^(msg|set|timer|unclaim)$/.test(o.t)) {
+      var t = JSON.stringify(Object.assign({}, o, { cs: CS, cn: ++CN }));
+      if (up) ws.send(t);
+      if (!up || rel) { sent.push({ cn: CN, text: t }); if (sent.length > 2000) sent.shift(); }
+      return;
+    }
+    if (up) ws.send(JSON.stringify(o));
+    else if (!/^(live|ping|claim)$/.test(o.t)) { outbox.push(JSON.stringify(o)); if (outbox.length > 2000) outbox.shift(); }   // живое — только сейчас
   }
 
   var pending = {}, claimN = 0;
@@ -249,7 +268,12 @@
       if (!N.up) { ok({ ok: false, reason: 'offline' }); return; }
       var id = 'c' + Date.now().toString(36) + (++claimN);
       var msg = Object.assign({ t: 'claim', id: id }, o);
-      pending[id] = { ok: ok, t: setTimeout(function () { delete pending[id]; ok({ ok: false, reason: 'offline' }); }, 5000) };
+      pending[id] = { ok: ok, t: setTimeout(function () {
+        delete pending[id];
+        // В4: ответ не дошёл, а центр мог уже посчитать код взятым — вернуть (иначе «уже использован» после «нет связи»)
+        if (!o.voice && !(o.sign > 1)) send({ t: 'unclaim', id: id });
+        ok({ ok: false, reason: 'offline' });
+      }, 5000) };
       send(msg);
     });
   }
