@@ -519,6 +519,7 @@
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneScan: 'Сцена: кнопка сканера', sceneScanHint: 'Сцена: подсказка сканера', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       letterSend: 'Письмо: кнопка', letterSure: 'Письмо: второе нажатие', letterHold: 'Письмо: отложить', letterLate: 'Письмо: время вышло', letterYour: 'Письмо: в выполненном задании', letterBack: 'Письмо вернулось: заголовок', letterBackWhy: 'Письмо вернулось: почему', finalWait: 'Финал: ожидание', finalVote: 'Финал: голос',
+      sayRole: 'Сбой: что произнести (вместо {роль})', inkAsk: 'Цвета: вопрос', inkOk: 'Цвета: верно', inkNo: 'Цвета: неверно', crewYour: 'Камеры вместе: группа',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись', radioEar: 'Радио: нет наушника',
       tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
       sayTitle: 'Голос: произнесите', sayHint: 'Голос: не расслышано', sayKbd: 'Голос: ввести текстом', perfGo: 'Задание голосом: начать', perfScan: 'Задание голосом: наведите на', perfNoMate: 'Дебаты: нет напарника', perfTurn: 'Дебаты: ваш ход', perfWait: 'Дебаты: ход напарника', perfSys: 'Счёт: систем', perfAcc: 'Счёт: персонажей', perfDup: 'Бейдж уже засчитан', perfCheck: 'Незаметное задание: проверка', perfHeard: 'Незаметное задание: услышали', sloganAsk: 'Лозунг: запрос', sloganFail: 'Лозунг: провал (экран закрыт)',
@@ -2149,9 +2150,9 @@
               h('div', { class: 'grid2' }, nm('Держать в коридоре, с', 'holdSec'), nm('«Тихие падения», % в секунду', 'silent'))) : null,
             x.kind === 'code' ? h('div', { class: 'card' }, h('h3', { text: 'Код под таймером' }), h('div', { class: 'hint', text: 'Код показывается на N секунд — потом скрывается, его надо ввести. Каждый этап — на сколько-то цифр длиннее.' }),
               h('div', { class: 'grid3' }, nm('Цифр', 'digits'), nm('Показ, с', 'showSec'), nm('+ цифр на этап', 'grow'))) : null,
-            x.kind === 'qr' ? h('div', { class: 'card' }, h('h3', { text: 'Загрузка' }), h('div', { class: 'hint', text: 'Пока камера видит QR, идёт загрузка этапа; камера не видит QR — помехи, загрузка стоит. Уровень (у действия) — загрузка дольше.' }),
+            x.kind === 'qr' || x.kind === 'qrall' ? h('div', { class: 'card' }, h('h3', { text: 'Загрузка' }), h('div', { class: 'hint', text: 'Пока камера видит QR, идёт загрузка этапа; камера не видит QR — помехи, загрузка стоит. Уровень (у действия) — загрузка дольше.' }),
               h('div', { class: 'grid2' }, nm('Загрузка этапа, с', 'holdSec'), h('div'))) : null,
-            x.kind === 'qr2' ? qrCoopCard(x) : null,
+            SG.gameCo(x) ? qrCoopCard(x) : null,
             x.kind === 'wires' ? h('div', { class: 'card' }, h('h3', { text: 'Провода' }), h('div', { class: 'hint', text: 'Провода случайных цветов; на телефоне напарника — схема: какие перерезать и в каком порядке. Неверный — ошибка. Без напарника схема видна на том же экране.' }),
               h('div', { class: 'grid2' }, nm('Проводов', 'wires'), nm('Перерезать', 'cuts')),
               h('div', { class: 'f' }, h('label', { text: 'Напарник (кому приходит схема)' }), whoEditor(x.partners, ''))) : null,
@@ -2165,9 +2166,9 @@
                 x.kind === 'voice2' ? nm('Кнопки через, с', 'buttonsAfter', '0 — только голос; 10 — через 10 с на этапе можно нажать вариант.') : h('div'))),
             h('div', { class: 'card' }, h('h3', { text: 'Итог' }),
               h('div', { class: 'grid2' }, fld('Текст при успехе', x, 'okText', { placeholder: 'УСПЕХ' }), fld('Текст при провале', x, 'failText', { placeholder: 'ПРОВАЛ' })),
-              h('div', { class: 'f' }, h('label', { text: 'Действия при успехе' }), actionsEditor(x.okActions, true, x.kind === 'qr2')),
+              h('div', { class: 'f' }, h('label', { text: 'Действия при успехе' }), actionsEditor(x.okActions, true, SG.gameCo(x))),
               h('div', { class: 'f' }, h('label', { text: x.kind === 'circle' ? 'Действия при промахе на нулевом этапе' : 'Действия при ошибке (каждой)' }), actionsEditor(x.errActions, true)),
-              h('div', { class: 'f' }, h('label', { text: 'Действия при провале' }), actionsEditor(x.failActions, true, x.kind === 'qr2'))),
+              h('div', { class: 'f' }, h('label', { text: 'Действия при провале' }), actionsEditor(x.failActions, true, SG.gameCo(x)))),
             forksCard(x, drawList),
             h('div', { class: 'card' }, h('h3', { text: 'Наблюдение' }),
               check('Другие видят ход игры по тому же коду или QR', x, 'watch'),
@@ -2198,7 +2199,7 @@
           h('div', { class: 'grid2' }, fld('Заголовок (видит выбирающий)', f, 'title', { placeholder: 'ВЫБОР' }), fld('Пояснение (видит выбирающий)', f, 'text')),
           h('div', { class: 'grid2' }, fld('Что видят другие во время выбора', f, 'watchText', { placeholder: 'ИДЁТ РАБОТА' }),
             fld('Записать выбор в переменную', f, 'var', { placeholder: 'необязательно', list: 'mg-fork-vars', hint: 'Значение — «значение» исхода или его название; можно проверять в «когда» у кодов.' })),
-          x.kind === 'qr2' ? fld('Вдвоём и больше — кто выбирает', f, 'by', { options: [['lead', 'ведущий (кто запустил); остальные видят «ВЕДУЩИЙ ВЫБИРАЕТ…»'], ['each', 'каждый сам себе, тайно (у каждого свой исход и свои действия)']] }) : null);
+          SG.gameCo(x) ? fld('Вдвоём и больше — кто выбирает', f, 'by', { options: [['lead', 'ведущий (кто запустил); остальные видят «ВЕДУЩИЙ ВЫБИРАЕТ…»'], ['each', 'каждый сам себе, тайно (у каждого свой исход и свои действия)']] }) : null);
         f.branches.forEach(function (b, j) {
           fb.appendChild(h('div', { class: 'item-ed mg-branch' },
             h('div', { class: 'ih' }, h('b', { text: 'Исход ' + (j + 1) + (j === 0 ? ' (по умолчанию)' : '') }), h('span', { class: 'sp' }),
@@ -2210,8 +2211,8 @@
             whenCard(b, true),
             fld('Что видят другие при успехе (пусто — текст успеха)', b, 'otherText'),
             h('div', { class: 'grid2' }, fld('Текст при успехе (пусто — общий)', b, 'okText'), fld('Текст при провале (пусто — общий)', b, 'failText')),
-            h('div', { class: 'f' }, h('label', { text: 'Действия при успехе (есть — вместо общих)' }), actionsEditor(b.okActions, true, x.kind === 'qr2')),
-            h('div', { class: 'f' }, h('label', { text: 'Действия при провале (есть — вместо общих)' }), actionsEditor(b.failActions, true, x.kind === 'qr2'))));
+            h('div', { class: 'f' }, h('label', { text: 'Действия при успехе (есть — вместо общих)' }), actionsEditor(b.okActions, true, SG.gameCo(x))),
+            h('div', { class: 'f' }, h('label', { text: 'Действия при провале (есть — вместо общих)' }), actionsEditor(b.failActions, true, SG.gameCo(x)))));
         });
         fb.appendChild(h('button', { class: 'small', text: '+ Исход', on: { click: function () { f.branches.push(SG.normFork({ branches: [{}] }).branches[0]); changed(); draw(); } } }));
         box.appendChild(fb);
@@ -2227,7 +2228,7 @@
   /* П29 (06, 164, 167): камера на QR — проверка, срыв, какие QR годятся; у других видов — галочка «держать камеру на QR». */
   function qrCard(x) {
     function nm(label, key, hint) { return fld(label, x, key, { type: 'number', hint: hint, after: function () { x[key] = Math.max(0, Math.round(+x[key] || 0)); } }); }
-    var own = x.kind === 'qr' || x.kind === 'qr2';
+    var own = x.kind === 'qr' || SG.gameCo(x);
     var box = h('div', { class: 'card mg-qrcard' }, h('h3', { text: 'Камера на QR' }),
       own ? null : check('Держать камеру на QR во время игры', x, 'qrHold', function () { render(); }));
     if (!SG.gameQr(x)) return box;
@@ -2459,7 +2460,8 @@
             fld(x.kind === 'fake' ? 'Текст ложного уведомления' : 'Сообщение при начале (необязательно)', x, 'text', { area: true, rows: 2 }),
             x.kind !== 'fake' ? h('div', { class: 'grid2' },
               fld('Длится, секунд', x, 'seconds', { type: 'number', after: function () { x.seconds = Math.max(0, parseInt(x.seconds, 10) || 0); }, hint: '0 — пока не снимут.' }),
-              fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)'], ['line', '«Проверка линии» в настройках (или время)'], ['say', 'произнести фразу (или время)']], after: render }), x.fix === 'say' ? fld('Фраза', x, 'say') : null) : null),
+              fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)'], ['line', '«Проверка линии» в настройках (или время)'], ['say', 'произнести фразу (или время)']], after: render }), x.fix === 'say' ? fld('Фраза', x, 'say', { hint: '{роль} — у каждого имя его персонажа.' }) : null) : null),
+            x.fix === 'shake' || x.fix === 'say' ? h('div', { class: 'card' }, h('h3', { text: 'Игрок снял сам — действия' }), actionsEditor(x.fixActions = x.fixActions || [], true)) : null,
             h('div', { class: 'card' }, h('h3', { text: 'Случайно в игре' }),
               fld('Примерно раз в … минут', x, 'every', { type: 'number', after: function () { x.every = Math.max(0, parseInt(x.every, 10) || 0); drawList(); }, hint: '0 — только с пульта, кодом или правилом.' }),
               h('div', { class: 'f' }, h('label', { text: 'В главах (ничего не отмечено — во всех)' }), chs),

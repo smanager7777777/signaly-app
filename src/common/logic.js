@@ -140,6 +140,12 @@
     letterYour: 'ВАШЕ ПИСЬМО',
     letterBack: 'НЕ ДОСТАВЛЕНО',
     letterBackWhy: 'Почтовый ящик отсутствует.',
+    // П73 (06, 541): пролог
+    sayRole: 'НАЗВАНИЕ СВОЕЙ РОЛИ',
+    inkAsk: 'КАКИМ ЦВЕТОМ НАПИСАНО СЛОВО НА ЭКРАНЕ?',
+    inkOk: 'ВЕРНО',
+    inkNo: 'НЕВЕРНО',
+    crewYour: 'ВАША ГРУППА',
     finalWait: 'ОЖИДАНИЕ РЕШЕНИЯ',
     finalVote: 'ВАШ ГОЛОС',
     lockTitle: 'ИГРА ОКОНЧЕНА',
@@ -579,6 +585,7 @@
       x.text = x.text || '';
       x.seconds = x.seconds == null ? 20 : +x.seconds || 0;
       x.fix = x.fix || 'time';
+      x.fixActions = Array.isArray(x.fixActions) ? x.fixActions : [];   // П73: игрок снял сам — встряхнул или произнёс
       x.say = String(x.say || '');   // П60 (864): fix 'say' — снять фразой
       x.state = !!x.state;
       x.chapters = Array.isArray(x.chapters) ? x.chapters : [];
@@ -1216,6 +1223,8 @@
     return out;
   }
   /* голосовая команда предмета: «<имя> <команда>» */
+  /* П73 (06, 541 (10)): фраза, которая снимает сбой; {роль} — имя персонажа */
+  function glitchSay(g, acc) { return voiceNorm(String(g.say || '').replace(/\{роль\}/gi, (acc && (acc.call || acc.name0 || acc.name)) || '')); }
   function toolPhrase(game, acc, voice) { voice = String(voice || '').trim(); return voice && acc ? voiceNorm((acc.call || acc.name0 || acc.name || '') + ' ' + voice) : ''; }
   /* ---------- П54 (К7; 06, 199, 206, 244, 351, 859, 868, 887, 933, 938): ход главы ----------
      Глава: limit — минут до конца дня (0 — без предела): центр сам пишет daylimit:<глава> = {at} и daydone:<глава> = true (мастер
@@ -2346,14 +2355,15 @@
   var GAME_REPEAT = [['any', 'без ограничений'], ['once', 'один раз'], ['pause', 'снова — через паузу']];
   /* П25 (06, 151): виды мини-игр (конструктор М7) */
   var GAME_KINDS = [['voice2', 'два выбора голосом'], ['quiz', 'вопрос и четыре варианта (нажать верный)'], ['slider', 'ползунок (держать в коридоре)'], ['code', 'код под таймером (запомнить и ввести)'], ['wires', 'провода (схема — у напарника)'],
-    ['circle', 'круг (остановить стрелку в зоне)'], ['qr', 'камера на QR (загрузка, пока камера видит QR)'], ['qr2', 'камеры на QR вдвоём и больше (цвет — вариант — выбор)']];
+    ['circle', 'круг (остановить стрелку в зоне)'], ['qr', 'камера на QR (загрузка, пока камера видит QR)'], ['qr2', 'камеры на QR вдвоём и больше (цвет — вариант — выбор)'], ['qrall', 'камеры на QR вместе (каждый держит свой)']];
+  function gameCo(x) { return !!x && (x.kind === 'qr2' || x.kind === 'qrall'); }
   /* П29 (06, 164, 167): «удерживай камеру на QR». Вид 'qr' — загрузка этапа идёт, пока камера видит QR; 'qr2' — у каждого участника
      свой QR, у ведущего «НУЖНЫЙ ВАРИАНТ» на цветном фоне и серые варианты, у отвечающего — те же варианты в цветах; роли — по кругу
      парами; qrHold — у других видов «держать камеру на QR во время игры». Проверка раз в qrEvery с; срыв — помехи, игра стоит
      (qrTime: 'stop' — и время этапа стоит, 'run' — время идёт); нет QR дольше qrLost с — провал; всего без QR за игру больше qrLostMax с (0 — без предела) — провал (против «паузы»
      срывом); joinSec — ждать, пока все наведут камеры; qrList — какие QR годятся (пусто — любой); qrBy — свой QR у участника
      {аккаунт: текст}; coopOpts — вариантов (2–4, уровень +1). */
-  function gameQr(x) { return !!x && (x.kind === 'qr' || x.kind === 'qr2' || !!x.qrHold); }
+  function gameQr(x) { return !!x && (x.kind === 'qr' || gameCo(x) || !!x.qrHold); }
   function qrNorm(t) { return String(t == null ? '' : t).trim().replace(/^SG:/i, '').toUpperCase(); }
   function qrFits(x, acc, text) {
     var t = qrNorm(text);
@@ -2394,6 +2404,7 @@
     if (x.qrBy && typeof x.qrBy === 'object') Object.keys(x.qrBy).forEach(function (k) { var v = String(x.qrBy[k] == null ? '' : x.qrBy[k]).trim(); if (v) qb[k] = v; });
     x.qrBy = qb;
     x.coopOpts = n(x.coopOpts, 2, 2, 4);
+    x.crewColor = /^#[0-9a-f]{6}$/i.test(x.crewColor || '') ? x.crewColor : '';   // П73: 'qrall' — цвет группы
     x.qrTime = x.qrTime === 'run' ? 'run' : 'stop';
     // П30 (06, 165, 168): развилки — этап выбора исхода после этапа after (after >= stages — после успеха); watch — другие видят ход игры
     x.watch = !!x.watch;
@@ -3666,14 +3677,15 @@
     (game.games || []).forEach(function (x) {
       var pr = (x.pairs || []).filter(function (p) { return p.ok && p.no; });
       if (gameQr(x) && !(x.qrList || []).length && !Object.keys(x.qrBy || {}).length) warn('Мини-игра «' + x.name + '» (камера на QR): годится любой QR — лучше указать свои');
-      if (x.kind === 'qr2' && !(x.partners || []).length) err('Мини-игра «' + x.name + '» (вдвоём и больше): не отмечен ни один участник');
+      if (x.kind === 'qrall' && Object.keys(x.qrBy || {}).length && (x.partners || []).some(function (a) { return !(x.qrBy || {})[a]; })) warn('Мини-игра «' + x.name + '»: свой QR указан не у всех участников');
+      if (gameCo(x) && !(x.partners || []).length) err('Мини-игра «' + x.name + '» (вдвоём и больше): не отмечен ни один участник');
       // П30: развилки
       (x.forks || []).forEach(function (f, i) {   // П33: игры из Twine и проверок — без normalize (14, ошибка 24)
         var fn = 'Мини-игра «' + x.name + '», развилка ' + (i + 1);
         if ((f.branches || []).length < 2) warn(fn + ': меньше двух исходов — выбора не будет');
         (f.branches || []).forEach(function (b, j) { if (!String(b.name || '').trim()) err(fn + ', исход ' + (j + 1) + ': нет названия (кнопки)'); });
         if (f.var && !sharedVar(game, f.var)) warn(fn + ': переменной «' + f.var + '» нет в общих — выбор получит только терминал');
-        if (f.by === 'each' && x.kind !== 'qr2') warn(fn + ': «каждый сам себе» действует только вдвоём и больше');
+        if (f.by === 'each' && !gameCo(x)) warn(fn + ': «каждый сам себе» действует только вдвоём и больше');
       });
       if (x.kind === 'quiz') {   // П72 (06, 615)
         var qz = (x.pairs || []).filter(function (p) { return p.q && p.ok && p.no; });
@@ -4339,7 +4351,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, normSpeech: normSpeech, normFinal: normFinal, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

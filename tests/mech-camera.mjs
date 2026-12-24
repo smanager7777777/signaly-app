@@ -271,4 +271,30 @@ for (const p of [pT, pB, pA]) await p.evaluate(() => { delete window.SG_QR_SEE; 
 
 // П31 (06, 169–170): кнопки у кода на выбор и точка «новое»
 
+console.log('Камеры вместе (П73; 06, 541, 882)');
+for (const p of [pA, pB, pT]) { await M.closeDlg(p); await M.see(p, ''); await p.evaluate(() => { const P = window.sgPlayer.P; P.game.games.push(window.SG.normGame({ id: 'mgAll', kind: 'qrall', name: 'Вместе', title: 'ДЕРЖИМ СТРОЙ', stages: 1, holdSec: 3, stageSec: 0, qrEvery: 1, qrLost: 30, qrLostMax: 0,
+  partners: ['aA', 'aB', 'aT'], qrList: ['K1', 'K2', 'K3'], crewColor: '#33aaff', okText: 'Строй держится', okActions: [{ type: 'notify', title: 'СТРОЙ', text: 'Готово', to: 'self', co: true }] })); }); }
+await pA.evaluate(() => window.sgPlayer.P.startGame('mgAll', 1));
+const crew = (p) => p.evaluate(() => { const e = document.querySelector('#mg-crew'); return e.hidden ? '' : [...e.querySelectorAll('span')].map((x) => x.className).join() + '|' + e.style.borderColor; });
+ok(await waitFor(async () => (await crew(pB)) === 'no,no,no|rgb(51, 170, 255)' && (await crew(pT)) === 'no,no,no|rgb(51, 170, 255)'), 'у всех троих — группа, её цвет и список');
+await M.see(pA, 'K1'); await M.see(pB, 'K1'); await M.see(pT, 'K3');
+ok(await waitFor(async () => /^ok,no,ok/.test(await crew(pT))) && (await M.mgs(pA)).aim, 'двое на одном коде — второй не засчитан, не начинается');
+await pT.screenshot({ path: `${M.shots}/mech-54-crew.png` });
+await M.see(pB, 'K2');
+ok(await waitFor(async () => !(await M.mgs(pA)).aim) && await waitFor(async () => /ЗАГРУЗКА [1-9]/.test(await pB.locator('#mg-play').textContent())), 'каждый на своём — загрузка идёт, видна всем');
+await M.see(pT, '');
+ok(await waitFor(async () => (await M.mgs(pA)).lost && /^ok,ok,no/.test(await crew(pB))), 'один отвёл камеру — стоит, видно кто');
+const prAll = (await M.mgs(pA)).prog; await M.sleep(700);
+ok(Math.abs((await M.mgs(pA)).prog - prAll) < 0.3, 'загрузка не растёт');
+await M.see(pT, 'K3');
+ok(await waitFor(async () => (await M.endTxt(pA)) === 'УСПЕХ' && (await M.endTxt(pT)) === 'УСПЕХ', 12000), 'все вернулись — успех у всех');
+for (const p of [pA, pB, pT]) await M.mgOk(p);
+ok(await waitFor(async () => (await M.title(pB)) === 'СТРОЙ'), 'действия «у всех участников»');
+for (const p of [pA, pB, pT]) { await M.closeDlg(p); await M.see(p, ''); }
+await pA.evaluate(() => window.SGNet.set('auto:aT', true)); await waitFor(() => pA.evaluate(() => !!window.SGNet.state['auto:aT']));
+await pA.evaluate(() => window.sgPlayer.P.startGame('mgAll', 1));
+ok((await M.mgs(pA)).parts.join() === 'aA,aB', 'кто в авторежиме — не участвует');
+await pA.evaluate(() => { window.sgPlayer.P.closeTop(); window.SGNet.set('auto:aT', null); }); await M.sleep(400);
+for (const p of [pA, pB]) await M.mgOk(p);
+
 await M.finish('камера и развилки');

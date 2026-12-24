@@ -701,4 +701,29 @@ const pf = await pM.evaluate(() => { const S = window.SG, g = (o) => S.problems(
   return [g({}), g(ac({ type: 'final', st: 'after' })), g(Object.assign({ final: { after: { a: { any: 'x' } } } }, ac({ type: 'final', st: 'after' }))), g({ final: { after: { z: { any: 'x' } } } }), g(ac({ type: 'letterback' })), g({ tasks: [{ id: 't', title: 'Т', perf: 'letter', who: [], mode: 'one' }] })]; });
 ok(pf.join() === '0,1,0,1,1,1', '«Проверка»: нет личного «после», удалённый персонаж, письма без задания: ' + pf.join());
 
+console.log('Пролог: цвета и сбой с названием роли (П73; 06, 541)');
+for (const p of PAGES) await closeDlg(p);
+const ik = (p) => p.evaluate(() => { const b = document.querySelector('#inkw'); return b.hidden ? null : { c: b.className, t: b.textContent, n: b.querySelectorAll('.ink-o').length }; });
+const inkSet = (n, okk) => pM.evaluate(([n, okk]) => window.SGNet.set('ink', { id: 'i1', n, of: 3, opts: ['красный', 'жёлтый', 'зелёный'], ok: okk, at: window.SGNet.now() }), [n, okk]);
+await inkSet(1, 2);
+ok(await waitFor(async () => (await ik(pA) || {}).n === 3 && (await ik(pB) || {}).n === 3) && (await ik(pM)) === null, 'цвета — серыми кнопками у всех, кроме мастера');
+await pA.screenshot({ path: `${shots}/mech-55-ink.png` });
+await pA.locator('#inkw .ink-o').nth(2).click(); await pB.locator('#inkw .ink-o').nth(0).click();
+ok((await ik(pA)).c === 'ok' && (await ik(pB)).c === 'no', 'верно — зелёный экран, неверно — красный');
+ok(await waitFor(async () => { const a = await M.st(pM, 'inka:aA'), b = await M.st(pM, 'inka:aB'); return a && a.ok === true && a.n === 1 && b && b.ok === false && b.pick === 0; }), 'ответы — у центра');
+await inkSet(2, 0);
+ok(await waitFor(async () => (await ik(pA)).n === 3 && /2 \/ 3/.test((await ik(pB)).t)), 'следующий раунд — снова выбор');
+await pM.evaluate(() => window.SGNet.set('ink', null));
+ok(await waitFor(async () => (await ik(pA)) === null), 'конец — экран убран');
+for (const p of [pA, pB]) await p.evaluate(() => { const g = window.sgPlayer.P.game; g.glitches.push({ id: 'gRl', name: 'Сбой имени', kind: 'visual', fx: ['noise'], seconds: 0, text: '', fix: 'say', say: '{роль}', fixActions: [{ type: 'notify', title: 'УЗНАЛ', text: 'ok', to: 'self' }], chapters: [], who: [], every: 0 }); window.sgPlayer.P.startGlitch('gRl'); });
+const gp = (p) => p.evaluate(() => window.sgPlayer.P.toolPhrases().filter((x) => x.id === 'gl-gRl').map((x) => x.text).join());
+const nm = (p) => p.evaluate(() => { const a = window.sgPlayer.P.acc(); return window.SG.voiceNorm(a.call || a.name0 || a.name); });
+ok((await gp(pA)) === (await nm(pA)) && (await gp(pB)) === (await nm(pB)) && (await gp(pA)) !== (await gp(pB)), 'у каждого — своя фраза: ' + (await gp(pA)) + ', ' + (await gp(pB)));
+ok(/НАЗВАНИЕ СВОЕЙ РОЛИ/.test(await pA.locator('#glitchbar').textContent()), 'имя в подсказке не названо');
+await pA.evaluate(() => window.sgPlayer.P.toolVoice('gl-gRl'));
+ok(await waitFor(async () => (await title(pA)) === 'УЗНАЛ') && !(await gp(pA)) && !!(await gp(pB)), 'произнёс — сбой снят, действия сбоя; у другого остался');
+await closeDlg(pA); await pB.evaluate(() => window.sgPlayer.P.fixGlitch('gRl'));
+await pA.evaluate(() => { const P = window.sgPlayer.P, g = P.game.glitches.find((x) => x.id === 'gRl'); g.fix = 'shake'; P.startGlitch('gRl'); P.shake(); });
+ok(await waitFor(async () => (await title(pA)) === 'УЗНАЛ'), 'и встряхнул — действия сбоя'); await closeDlg(pA);
+
 await M.finish('СЦЕНЫ');

@@ -7,6 +7,8 @@
    П29 (06, 164, 167): камера на QR — вид 'qr' (загрузка, пока камера видит QR), 'qr2' (у каждого участника свой QR: ведущий видит
    «НУЖНЫЙ ВАРИАНТ» на цветном фоне и серые варианты, отвечающий — варианты в цветах; ведущий называет цвет, отвечающий — вариант
    этого цвета, ведущий выбирает; роли по кругу парами) и галочка qrHold у других видов. Ведущий (кто запустил) считает игру и шлёт
+   П73 (06, 541, 882): 'qrall' — все держат камеру каждый на своём QR (qrBy; пусто — на разных), загрузка идёт, пока держат все; список, у кого
+   камера на коде, цвет группы (crewColor); кто в авторежиме — не участвует.
    участникам живым потоком {k:'mg-co'}; участники — что видит их камера {k:'mg-cq'}, выбор {k:'mg-cp'}, выход {k:'mg-cl'}. */
 (function () {
   'use strict';
@@ -19,7 +21,7 @@
   lay.className = 'overlay';
   lay.innerHTML = '<header class="view-bar"><button class="back" id="mg-back">‹ ВЫЙТИ</button><span id="mg-stage"></span></header>' +
     '<div class="mg-body"><p class="mg-title" id="mg-title"></p><div class="mg-time"><div class="mg-bar" id="mg-bar"></div></div>' +
-    '<p class="mg-timetxt" id="mg-timetxt"></p><div class="mg-cam" id="mg-cam"><video id="mg-video" playsinline muted></video><p class="mg-qrst" id="mg-qrst"></p></div><p class="mg-q" id="mg-q"></p><div class="mg-opts"><button class="mg-opt" data-k="0"></button>' +
+    '<p class="mg-timetxt" id="mg-timetxt"></p><div class="mg-cam" id="mg-cam"><video id="mg-video" playsinline muted></video><p class="mg-qrst" id="mg-qrst"></p></div><div class="mg-crew" id="mg-crew" hidden></div><p class="mg-q" id="mg-q"></p><div class="mg-opts"><button class="mg-opt" data-k="0"></button>' +
     '<button class="mg-opt" data-k="1"></button></div><div class="mg-play" id="mg-play"></div><div class="mg-fork" id="mg-fork" hidden><p class="mg-fork-t" id="mg-fork-t"></p><p class="mg-fork-x" id="mg-fork-x"></p><div class="mg-fork-b" id="mg-fork-b"></div><div class="mg-fork-time" id="mg-fork-time"><div id="mg-fork-bar"></div></div></div><p class="mg-hint" id="mg-hint"></p><p class="mg-err" id="mg-err"></p>' +
     '<div class="mg-end" id="mg-end" hidden><div class="big" id="mg-end-t"></div><p id="mg-end-x"></p><button class="btn" id="mg-ok">OK</button></div><div class="mg-static" id="mg-static"></div></div>';
   $('dlg').parentNode.insertBefore(lay, $('dlg'));   // в #app, под окнами (#dlg — выше игры)
@@ -50,11 +52,11 @@
     if (x.kind === 'quiz') pairs = x.pairs.filter(function (p) { return p.q && p.ok && p.no; });   // П72
     if ((x.kind === 'voice2' || x.kind === 'quiz') && !pairs.length) return false;
     var parts = null;
-    if (x.kind === 'qr2') {   // П29: вдвоём и больше — участники: кто запустил + отмеченные в игре
-      parts = [me()].concat(x.partners.filter(function (a) { return a !== me() && SG.byId(G.accounts, a); }));
-      if (parts.length < 2 || !Net.up) {
+    if (SG.gameCo(x)) {   // П29: вдвоём и больше — участники: кто запустил + отмеченные в игре
+      parts = [me()].concat(x.partners.filter(function (a) { return a !== me() && SG.byId(G.accounts, a) && !(x.kind === 'qrall' && (Net.state || {})['auto:' + a]); }));
+      if ((parts.length < 2 && !(x.kind === 'qrall' && x.partners.length)) || !Net.up) {
         P.sound('err');
-        P.dialog({ title: x.title || x.name, text: parts.length < 2 ? 'Нужен напарник: в игре не отмечен ни один участник.' : 'Нет связи — вдвоём не сыграть.' });
+        P.dialog({ title: x.title || x.name, text: parts.length < 2 && Net.up ? 'Нужен напарник: в игре не отмечен ни один участник.' : 'Нет связи — вдвоём не сыграть.' });
         return false;
       }
       if (P.resting && parts.some(function (a) { return a !== me() && P.resting(a); })) {   // В3 (689): напарник отдыхает
@@ -73,7 +75,8 @@
     run.qs = SG.gameQr(x) ? qrNew() : null;   // П29: камера на QR
     if (parts) run.co = { sid: SG.uid('co'), host: me(), parts: parts, rep: {}, combo: null, seq: 0, beat: 0, flash: '', fb: {} };
     run.sid = run.co ? run.co.sid : SG.uid('mgs');
-    lay.className = 'overlay kind-' + x.kind + (run.qs ? ' qr' : '') + (run.qs && x.kind !== 'qr' && x.kind !== 'qr2' ? ' qrhold' : '');
+    lay.className = 'overlay kind-' + x.kind + (run.qs ? ' qr' : '') + (run.qs && x.kind !== 'qr' && !SG.gameCo(x) ? ' qrhold' : '');
+    crew(null);
     $('mg-play').innerHTML = ''; $('mg-play').dataset.seq = '';
     $('mg-end').hidden = true;
     lay.classList.remove('won', 'lost', 'forking', 'fork-alarm');
@@ -439,11 +442,14 @@
         var t = now(), dt = Math.max(0, Math.min(1000, t - r.pt));
         r.pt = t;
         if (!r.qs.lost) r.prog += dt / 1000;
-        var k = Math.min(1, r.prog / r.need), b = $('mg-load-bar'), tt = $('mg-load-t');
-        if (b) b.style.width = (100 * k) + '%';
-        if (tt) tt.textContent = 'ЗАГРУЗКА ' + Math.floor(100 * k) + ' %';
+        loadBar(Math.min(1, r.prog / r.need));
         if (r.prog >= r.need) stageOk();
       }
+    },
+    /* П73: вместе — загрузка идёт, пока каждый держит камеру на своём QR; участникам — доля prog */
+    qrall: {
+      stage: function (r, box) { KINDS.qr.stage(r, box); $('mg-hint').textContent = 'ДЕРЖИТЕ КАМЕРЫ ВСЕ ВМЕСТЕ'; },
+      tick: function (r) { KINDS.qr.tick(r); }
     },
     /* П29: вдвоём и больше — цвет (ведущий) → вариант (отвечающий) → выбор (ведущий); роли по кругу парами */
     qr2: {
@@ -513,7 +519,8 @@
     clearInterval(qrT);
     qrT = setInterval(function () {
       if (!run || run.done || !run.qs) return;
-      if (run.fork || SG.qrFits(run.x, me(), qrSee())) run.qs.seen = now();   // П30: пока развилка — QR не нужен
+      var see = qrSee();
+      if (run.fork || SG.qrFits(run.x, me(), see)) { run.qs.seen = now(); run.qs.q = SG.qrNorm(see); }   // П30: пока развилка — QR не нужен
       if (run.guest) coReport();
     }, 250);
   }
@@ -586,7 +593,22 @@
     P.sound('ok');
     next();
   }
+  function loadBar(k) {
+    var b = $('mg-load-bar'), tt = $('mg-load-t');
+    if (b) b.style.width = (100 * k) + '%';
+    if (tt) tt.textContent = 'ЗАГРУЗКА ' + Math.floor(100 * k) + ' %';
+  }
+  /* П73 (541, 882): группа, её цвет и у кого камера на коде */
+  function crew(v) {
+    var e = $('mg-crew'), on = !!(v && run && run.kind === 'qrall' && v.parts), c = on ? run.x.crewColor : '';
+    e.hidden = !on;
+    if (!on) { e.innerHTML = ''; return; }
+    e.style.borderColor = c || ''; e.style.boxShadow = c ? 'inset 0 0 0 3px ' + c : '';
+    e.innerHTML = '<b' + (c ? ' style="background:' + c + '"' : '') + '>' + esc((P.game.texts && P.game.texts.crewYour) || SG.DEFAULT_TEXTS.crewYour) + '</b>' +
+      v.parts.map(function (a) { var ok = (v.ready || []).indexOf(a) >= 0; return '<span class="' + (ok ? 'ok' : 'no') + '">' + (ok ? '● ' : '○ ') + esc(accName(a)) + '</span>'; }).join('');
+  }
   function qrPaint(v) {
+    crew(v);
     var s = $('mg-qrst'), many = v.parts && v.parts.length > 1;
     if (v.aim) {
       s.textContent = many ? 'ЖДЁМ: ' + v.parts.filter(function (a) { return v.ready.indexOf(a) < 0; }).map(accName).join(', ') : 'НАВЕДИТЕ КАМЕРУ НА QR';
@@ -600,7 +622,7 @@
   function coBody(extra) {
     var r = run, co = r.co, t = now(), w = qrWorst(t), v = qrView(t, w);
     return Object.assign({ k: 'mg-co', sid: co.sid, gid: r.x.id, host: co.host, level: r.level, phase: r.qs.aim ? 'join' : 'play', stage: r.stage, err: r.err,
-      startAt: r.startAt, stageAt: r.stageAt, lost: !!r.qs.lost, who: r.qs.who || '', left: v.left, ready: v.ready, parts: co.parts, combo: r.fork ? null : co.combo, flash: co.flash || '',
+      startAt: r.startAt, stageAt: r.stageAt, lost: !!r.qs.lost, who: r.qs.who || '', left: v.left, ready: v.ready, parts: co.parts, combo: r.fork ? null : co.combo, prog: r.need ? Math.min(1, r.prog / r.need) : 0, flash: co.flash || '',
       fork: r.fork ? { id: r.fork.f.id, seq: r.fork.seq, by: r.fork.by, sec: r.fork.f.sec } : null }, extra || {});
   }
   function coSend(extra) {
@@ -609,7 +631,13 @@
     co.beat = now();
     co.flash = '';
   }
-  function coBeat(t) { if (t - run.co.beat > 1500) coSend(); }   // раз в 1,5 с — состояние участникам (и «ведущий на связи»)
+  /* что видит камера участника; П73: у 'qrall' без своих QR — один код на двоих не годится: засчитан тому, кто раньше по списку */
+  function coGot(from, ago, q) {
+    var co = run.co, t = now(), old = co.rep[from], i = co.parts.indexOf(from), good = old && old.ago >= 0 ? old.ago + (t - old.at) : -1;
+    var dup = run.kind === 'qrall' && q && !run.x.qrBy[from] && co.parts.slice(0, i).some(function (a) { return qrAgo(a, t) <= run.x.qrEvery * 1000 && (a === me() ? run.qs.q : (co.rep[a] || {}).q) === q; });
+    co.rep[from] = { ago: dup ? good : ago, at: t, q: dup ? '' : q };
+  }
+  function coBeat(t) { if (t - run.co.beat > (run.kind === 'qrall' ? 500 : 1500)) coSend(); }   // раз в 1,5 с — состояние участникам (и «ведущий на связи»)
   function coPick(from, seq, l) {
     if (!run || run.done || !run.co || run.guest || qrBlocked()) return;
     var c = run.co.combo;
@@ -659,9 +687,10 @@
   function coJoin(b, from) {
     var x = P.game && SG.byId(P.game.games || [], b.gid);
     if (!x || !P.acc()) return;
-    run = { x: x, kind: 'qr2', guest: true, sid: b.sid, host: from || b.host, level: b.level || 1, stage: b.stage || 0, err: 0, startAt: now(), stageAt: now(), done: false,
+    run = { x: x, kind: x.kind, guest: true, sid: b.sid, host: from || b.host, level: b.level || 1, stage: b.stage || 0, err: 0, startAt: now(), stageAt: now(), done: false,
       opts: null, qs: qrNew(), cs: b, heard: now(), rep: 0, br: {}, fdone: {} };
-    lay.className = 'overlay kind-qr2 qr guest';
+    lay.className = 'overlay kind-' + x.kind + ' qr guest';
+    crew(null);
     $('mg-fork').hidden = true;
     $('mg-end').hidden = true;
     $('mg-play').innerHTML = ''; $('mg-play').dataset.seq = '';
@@ -698,8 +727,12 @@
     if (r.qs.lost && !was) { P.sound('glitch'); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
     if (b.flash) { flash(b.flash); P.sound(b.flash === 'ОШИБКА' ? 'err' : 'ok'); }
     paint();
-    coDraw($('mg-play'), b.combo);
-    qrPaint(b.phase === 'join' ? { aim: true, parts: b.parts, ready: b.ready || [] } : { lost: r.qs.lost, who: b.who, left: b.left, parts: b.parts });
+    if (r.kind !== 'qrall') coDraw($('mg-play'), b.combo);
+    else if (b.phase !== 'join') {
+      if (!$('mg-load-bar')) KINDS.qrall.stage(r, $('mg-play'));
+      loadBar(+b.prog || 0);
+    }
+    qrPaint(b.phase === 'join' ? { aim: true, parts: b.parts, ready: b.ready || [] } : { ready: b.ready || [], lost: r.qs.lost, who: b.who, left: b.left, parts: b.parts });
   }
   function guestTick(t) {
     var r = run;
@@ -728,13 +761,13 @@
     var r = run, t = now();
     if (t - r.rep < 500 || !Net.up) return;
     r.rep = t;
-    Net.send({ t: 'live', to: ['acc:' + r.host], body: { k: 'mg-cq', sid: r.sid, ago: r.qs.seen ? t - r.qs.seen : -1 } });
+    Net.send({ t: 'live', to: ['acc:' + r.host], body: { k: 'mg-cq', sid: r.sid, q: r.qs.q || '', ago: r.qs.seen ? t - r.qs.seen : -1 } });
   }
   Net.on('live', function (o) {
     var b = o.body || {}, from = o.from && o.from.acc;
     if (b.k === 'mg-cq' || b.k === 'mg-cp' || b.k === 'mg-cl' || b.k === 'mg-cf') {
       if (!run || run.guest || !run.co || b.sid !== run.co.sid || run.co.parts.indexOf(from) < 0) return;
-      if (b.k === 'mg-cq') run.co.rep[from] = { ago: +b.ago, at: now() };
+      if (b.k === 'mg-cq') coGot(from, +b.ago, String(b.q || ''));
       else if (b.k === 'mg-cp') coPick(from, b.seq, b.l);
       else if (b.k === 'mg-cf') forkGot(from, b.seq, b.br);
       else if (!run.done) finish('fail', 'НАПАРНИК ВЫШЕЛ ИЗ ИГРЫ');

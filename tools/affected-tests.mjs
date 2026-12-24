@@ -65,7 +65,7 @@ export const RULES = [
   [/^src\/player\/(hack|temp)\.js$/, ['mech-hack', 'mech-spy']],
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
   [/^src\/player\/(censor|ideo|voice|line|radio)\.js$/, ['mech-voice', 'mech-codes', 'vox-e2e']],   // П60
-  [/^src\/player\/(duel|theft|trip|tablet|cascade|flowers|guard|letter|final|rest|psy|speech)\.js$/, ['mech-scene']],   // П64 (К12)
+  [/^src\/player\/(duel|theft|trip|tablet|cascade|flowers|guard|letter|final|ink|rest|psy|speech)\.js$/, ['mech-scene']],   // П64 (К12)
   [/^src\/player\/(btns|rooms|dose|dep)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
   [/^src\/player\/master\.js$/, ['net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
   [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»

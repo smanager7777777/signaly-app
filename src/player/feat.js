@@ -560,6 +560,8 @@
     paint();
     return before !== m.glitches.length;
   };
+  /* П73: игрок снял сбой сам — действия сбоя (fixActions) */
+  P.glitchFixed = function (g) { var l = (g && g.fixActions) || []; if (l.length) setTimeout(function () { P.doActions(l); }, 60); };
   var FX = ['noise', 'shift', 'blur', 'invert', 'dark', 'bright', 'tunnel', 'shake', 'tint', 'scramble', 'jam'];
   function paint() {
     var app = $('app');
@@ -569,7 +571,7 @@
     var heavy = act.filter(function (a) { return a.g.fix !== 'time' || !a.x.until; });
     bar.classList.toggle('on', !!heavy.length);
     bar.textContent = heavy.map(function (a) {
-      return (a.g.state ? '◆ ' : '⚠ ') + a.g.name.toUpperCase() + (a.g.fix === 'shake' ? ' — ВСТРЯХНИТЕ ТЕЛЕФОН' : a.g.fix === 'code' ? ' — НУЖЕН КОД РЕМОНТА' : a.g.fix === 'say' && a.g.say ? ' — ' + (P.game.texts.sayTitle || 'ПРОИЗНЕСИТЕ') + ': «' + a.g.say + '»' : '');
+      return (a.g.state ? '◆ ' : '⚠ ') + a.g.name.toUpperCase() + (a.g.fix === 'shake' ? ' — ВСТРЯХНИТЕ ТЕЛЕФОН' : a.g.fix === 'code' ? ' — НУЖЕН КОД РЕМОНТА' : a.g.fix === 'say' && a.g.say ? ' — ' + (P.game.texts.sayTitle || 'ПРОИЗНЕСИТЕ') + ': ' + (/\{роль\}/i.test(a.g.say) ? P.game.texts.sayRole || SG.DEFAULT_TEXTS.sayRole : '«' + a.g.say + '»') : '');
     }).join(' · ');
   }
   P.paintGlitches = paint;
@@ -590,6 +592,7 @@
     paint();
     P.sound('ok');
     if (navigator.vibrate) navigator.vibrate(60);
+    fixed.forEach(function (a) { P.glitchFixed(a.g); });
   };
   window.addEventListener('devicemotion', function (e) {
     var a = e.accelerationIncludingGravity || e.acceleration;

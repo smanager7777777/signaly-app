@@ -155,7 +155,7 @@
     var out = SG.BASE_TOOLS.map(function (t) { return { id: t.id, name: t.name, text: SG.toolPhrase(P.game, P.acc(), SG.baseInfo(P.game, t.id).voice) }; })
       .concat(list().map(function (a) { return { id: 'app-' + a.id, name: a.name, text: SG.toolPhrase(P.game, P.acc(), a.voice) }; }))
       .concat((P.game.res || []).filter(function (r) { return P.doseCount(r.id) > 0; }).map(function (r) { return { id: 'res-' + r.id, name: r.name, text: SG.toolPhrase(P.game, P.acc(), r.voice) }; }));
-    if (P.activeGlitches) P.activeGlitches().forEach(function (a) { if (a.g.fix === 'say' && a.g.say) out.push({ id: 'gl-' + a.g.id, name: '', text: SG.voiceNorm(a.g.say), hid: true }); });   // П60 (864): сбой снимает фраза
+    if (P.activeGlitches) P.activeGlitches().forEach(function (a) { if (a.g.fix === 'say' && a.g.say) out.push({ id: 'gl-' + a.g.id, name: '', text: SG.glitchSay(a.g, P.acc()), hid: true }); });   // П60 (864): сбой снимает фраза
     if (P.depPhrase && P.depPhrase()) out.push({ id: 'dep-say', name: '', text: P.depPhrase(), hid: true });   // П59: конец фразы тяги
     return out.filter(function (x) { return x.text; });
   };
@@ -163,7 +163,7 @@
     var x = P.toolPhrases().filter(function (y) { return y.id === key; })[0];
     if (!x) return false;
     if (key === 'dep-say') return P.depSaid();
-    if (/^gl-/.test(key)) { P.fixGlitch(key.slice(3)); P.sound('ok'); return true; }
+    if (/^gl-/.test(key)) { P.fixGlitch(key.slice(3)); P.sound('ok'); P.glitchFixed(SG.byId(P.game.glitches, key.slice(3))); return true; }
     if ($('scanlay').classList.contains('on')) closeLay();
     setTimeout(function () { if (/^app-/.test(key)) { var a = own(key.slice(4)); if (a) openApp(a, true); } else if (/^res-/.test(key)) P.resOpen(key.slice(4)); else P.useTool(key, true); }, 60);
     return true;
