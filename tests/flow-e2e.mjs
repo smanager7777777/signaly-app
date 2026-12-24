@@ -232,8 +232,10 @@ await enter(pC, NET); await sleep(500); await pC.evaluate(() => { const l = docu
 await enter(pC, game.accounts.find((a) => a.id === 'aB').login);
 ok(await waitFor(() => pC.evaluate((b) => { const m = window.sgPlayer.P.mine(); return b.every((x) => m.unlocked.indexOf(x) >= 0); }, own.b)), 'другой телефон: открытое раньше и открытое без него — на месте');
 ok(await pC.evaluate((b) => { const m = window.sgPlayer.P.mine(); return m.apps.indexOf('kp') >= 0 && m.notes.some((n) => n.text === 'своя заметка') && m.storyRead[b] === 5 && window.sgPlayer.P.state.chapter === 3; }, own.b[0]), 'приборы, заметки, «Прочтено», глава — тоже');
-await pC.evaluate(() => { window.sgPlayer.P.mine().unlocked = ['x1']; window.sgPlayer.P.save(); }); await sleep(400); await pC.reload(); await pC.waitForFunction(() => window.SGNet && window.SGNet.up); await sleep(500);
-ok(await pC.evaluate(() => window.sgPlayer.P.mine().unlocked.indexOf('x1') >= 0 && window.sgPlayer.P.mine().notes.length > 0), 'свои данные телефона копия не затирает');
+await pC.evaluate((b) => { const m = window.sgPlayer.P.mine(); m.unlocked = [b]; m.notes.unshift({ id: 'n2', at: 2, text: 'новая' }); window.sgPlayer.P.save(); }, own.b[1]); await sleep(400);
+await pC.reload(); await pC.waitForFunction(() => window.SGNet && window.SGNet.up); await sleep(500);
+const mC = await pC.evaluate(() => { const m = window.sgPlayer.P.mine(); return { u: m.unlocked, n: m.notes.map((x) => x.text) }; });
+ok(mC.u.indexOf(own.b[1]) >= 0 && mC.u.indexOf(own.b[0]) < 0 && mC.n.indexOf('новая') >= 0, 'свои данные телефона копия не затирает ' + JSON.stringify(mC));
 
 // 8. на модели: умолчания, «Проверка», прибор до главы, старый пакет
 const D = await pM.evaluate(() => {

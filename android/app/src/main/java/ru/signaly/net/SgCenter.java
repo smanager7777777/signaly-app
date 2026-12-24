@@ -928,25 +928,62 @@ public class SgCenter implements SgWs.Handler {
             emit(a(tm.get("emit")));
           }
           if (t - winAt >= 1000 && !wins.isEmpty()) { winAt = t; for (String k : new ArrayList<>(wins.keySet())) winUpdate(k, t); }   // П20: окна остывают
-          if (dirty && t - savedAt > 2000) save();
           if (!dirty && !gots.isEmpty()) flushGots();
           if (t - repAt >= 2000) { repAt = t; for (Map.Entry<SgWs.Conn, Rep> e : new ArrayList<>(reps.entrySet())) flushRep(e.getKey(), e.getValue()); }
         } catch (RuntimeException e) { e.printStackTrace(); }
       }
+      saveSoft();
+    }
+  }
+
+  /** В4: сколько ждать между записями: не чаще раза в 2 с и не больше ~5 % времени (со снимками в переписке файл — десятки МБ). */
+  long saveGap = 2000;
+
+  /** Запись по ходу игры: под замком — только текст, файл — уже без него (телефоны в это время не ждут). */
+  void saveSoft() {
+    String txt;
+    Map<SgWs.Conn, Map<String, Long>> acks;
+    long t0, n;
+    synchronized (lock) {
+      t0 = now();
+      if (!dirty || t0 - savedAt <= saveGap) return;
+      if (file == null) { save(); return; }
+      txt = SgJson.str(snapshot());
+      n = ++saveN;
+      dirty = false;
+      savedAt = t0;
+      acks = new LinkedHashMap<>(gots);
+      gots.clear();
+    }
+    boolean done = write(txt, n);
+    synchronized (lock) {
+      saveGap = Math.min(20000, Math.max(2000, (now() - t0) * 20));
+      if (done) { Map<SgWs.Conn, Map<String, Long>> rest = new LinkedHashMap<>(gots); gots.clear(); gots.putAll(acks); flushGots(); gots.putAll(rest); }
+      else { dirty = true; acks.forEach((c, m) -> { if (conns.contains(c)) gots.merge(c, m, (a, b) -> a); }); }
+    }
+  }
+
+  final Object fileLock = new Object();
+  long saveN, wroteN;
+  /** n — номер записи: более старая поверх новой не ложится. */
+  boolean write(String txt, long n) {
+    synchronized (fileLock) {
+      if (n < wroteN) return true;
+      wroteN = n;
+      File tmp = new File(file.getPath() + ".tmp");
+      try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(txt.getBytes(StandardCharsets.UTF_8)); }
+      catch (IOException e) { e.printStackTrace(); return false; }
+      if (!tmp.renameTo(file)) { file.delete(); return tmp.renameTo(file); }
+      return true;
     }
   }
 
   /* ---------- сохранение (переживает перезапуск центра) ---------- */
   void save() {
     if (file == null) { dirty = false; return; }
-    try {
-      String txt = SgJson.str(snapshot());
-      File tmp = new File(file.getPath() + ".tmp");
-      try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(txt.getBytes(StandardCharsets.UTF_8)); }
-      if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file); }
-      dirty = false;
-      savedAt = now();
-    } catch (IOException e) { e.printStackTrace(); }
+    if (!write(SgJson.str(snapshot()), ++saveN)) return;
+    dirty = false;
+    savedAt = now();
   }
 
   void load() {

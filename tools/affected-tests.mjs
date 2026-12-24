@@ -57,6 +57,8 @@ export const RULES = [
   [/^src\/common\/(sstv|modem)\.js$/, ['sstv-test', 'e2e']],
   [/^src\/editor\//, ['raw-fields', 'e2e']],
   [/^src\/player\/story\.js$/, ['raw-fields', 'story-e2e', 'day-e2e']],   // П50: непрочитанное — занятость и «конец дня»
+  [/^src\/player\/keep\.js$/, ['raw-fields', 'flow-e2e']],   // В4: персонаж на другом телефоне
+  [/^tests\/bad-net\.mjs$/, ['terminal-test']],
   [/^src\/player\/day\.js$/, ['raw-fields', 'flow-e2e', 'day-e2e']],   // П54 (К7)
   [/^src\/player\/tasks\.js$/, ['raw-fields', 'tasks-e2e', 'day-e2e', 'flow-e2e']],   // П47 (К6-а); П50 (К6-в)
   // П36: часть механик — по тому, какие модули плеера она проходит (шпионаж — ещё ловля у «ПЕРЕХВАТА» во «взломе» и ползунок в «мини-играх»;
