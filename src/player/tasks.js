@@ -183,7 +183,7 @@
     T().forEach(function (t) {
       var key = SG.taskKey(t.id, t.mode === 'each' ? who : '');
       var v = s[key], k = SG.taskStatus(P.game, t, who, s, ch);
-      if (v && v.st === 'done' && !v.rw && SG.taskRewarder(P.game, t, s, key) === who && !st('taskRw')[key]) {
+      if (v && v.st === 'done' && !v.rw && SG.taskRewarder(P.game, t, s, key) === who && !st('taskRw')[key] && !(Net.state || {})['claim:autorw:' + key]) {   // В4: за молчавший телефон уже выдано
         reward(t, key);
         setKey(key, Object.assign({}, v, { rw: true }));
         ch2 = true;
@@ -406,6 +406,41 @@
     putKeys(SG.taskDayKeys(P.game, s, ch));   // П53 (06, 947 (1)): завершил мастер
     putKeys(SG.taskNoneKeys(P.game, s, ch));   // П51 (Т83-8 б)
     if (!s['daydone:' + ch] && !SG.dayWaiting(P.game, s, ch).length) Net.set('daydone:' + ch, true);
+    autoFx(s, ch);
+  }
+  /* В4 (604 — «другие не ждут»): задание закрыл авторежим — его последствия (событие, отсек, файл — SG.taskEffects) и награду, если
+     телефон вышедшего молчит, выполняет за него один телефон в сети: кто первым взял у центра autofx: / autorw:<ключ> */
+  var fxAt = {};
+  function actFor(acc, acts) {
+    var x = SG.expandActions(P.game, acts, { self: acc, now: Net.now(), vars: P.state.vars || {}, chapter: P.state.chapter, rooms: P.flatState().rooms });
+    x.local.forEach(function (l) { if (l.kind !== 'game') Net.msg(['acc:' + acc], l.kind, l.body); });
+    x.net.forEach(function (o) { o = Object.assign({}, o); delete o.local; delete o.delay; if (o.t === 'msg' && !o.id) Net.msg(o.to, o.kind, o.body); else Net.send(o); });
+  }
+  function fxOnce(key, fn) {
+    var t = Date.now();
+    if ((Net.state || {})['claim:' + key] || t - (fxAt[key] || 0) < 15000) return;
+    fxAt[key] = t;
+    Net.claim({ key: key, limit: 1 }).then(function (r) { if (r && r.ok) fn(); });
+  }
+  var fxT = 0;
+  function autoFx(s, ch) {
+    var N = Net.state || {}, wait = false;
+    T().forEach(function (t) {
+      if (!SG.taskIn(t, ch)) return;
+      SG.taskKeysOf(P.game, t, s, true).forEach(function (o) {
+        var v = s[o.key];
+        if (!v || v.st !== 'done' || (v.by !== 'auto' && !N['claim:autofx:' + o.key])) return;   // событие задания могло переписать by на rule
+        var who = v.acc || SG.taskRewarder(P.game, t, s, o.key), fx = SG.taskAuto(s, who) ? SG.taskEffects(P.game, t, who) : [];
+        if (!SG.taskAuto(s, who)) return;
+        if (fx.length && !N['claim:autofx:' + o.key]) { wait = true; fxOnce('autofx:' + o.key, function () { actFor(who, fx); }); }
+        if (v.rw || who === me() || N['claim:autorw:' + o.key] || !SG.taskReward(t).length) return;
+        wait = true;
+        if (SG.taskOnline(s, who, Net.now()) && Net.now() - (v.at || 0) < 60000) return;
+        fxOnce('autorw:' + o.key, function () { setKey(o.key, Object.assign({}, v, { rw: true })); actFor(who, SG.taskReward(t)); shareDeal(t, o.key); });
+      });
+    });
+    clearTimeout(fxT);
+    if (wait) fxT = setTimeout(function () { if (P.game && P.acc() && online()) autoFx(stateMap(), P.state.chapter || 1); }, 16000);
   }
   /* «Все дела сделаны» и «конец дня» — одно условие (06, 930; Т83-4 а): закрыты все задания главы персонажа и прочитаны все его
      сюжетные файлы, в том числе ещё не пришедшие. Держится idle мин (634) — окно и строка в ЗДН; в главе не было ничего своего — строка сразу, окно — через idle мин */

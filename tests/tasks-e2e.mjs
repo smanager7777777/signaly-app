@@ -369,6 +369,30 @@ ok(await waitFor(async () => ((await cst('taskasg:zAuto')) || {}).by === 'auto',
 await pM.evaluate(() => window.sgPlayer.net.set('auto:aC', false));
 ok(probs3.some((t) => /ID-MEDIC.*повторяется/.test(t)) && probs3.some((t) => /перекос.*персонажа нет|Правило.*персонажа нет/.test(t)), '«Проверка»: код совпадает с бейджем; правило перекоса — нет персонажа');
 
+// В4 (604): игрок вышел, его телефон молчит — задание закрывается само, а всё, что дают его код и награда, делает за него один
+// телефон (один раз): другие не ждут. Вышедший — не кандидат, даже если при перекосе остался «нижним» один он
+await pC.context().close();
+const vz = 'var:zfx';
+for (const p of [pA, pB, pM]) await p.evaluate(() => {
+  const P = window.sgPlayer.P, G = P.game, SG = window.SG; G.shared.push({ name: 'zfx', value: 0 });
+  G.codes.push(SG.normCode ? SG.normCode({ id: 'kFx', code: 'ZFX', who: ['aC'], actions: [{ type: 'term', name: 'zfx', op: 'add', value: '1' }, { type: 'task', task: 'zFx', op: 'done' }] }) : { id: 'kFx', code: 'ZFX', who: ['aC'], opens: [], variants: [], actions: [{ type: 'term', name: 'zfx', op: 'add', value: '1' }, { type: 'task', task: 'zFx', op: 'done' }] });
+  G.tasks.push(SG.normTask({ id: 'zFx', title: 'zFx', who: ['aC'], open: 'manual', actions: [{ type: 'term', name: 'zfx', op: 'add', value: '10' }] }));
+});
+await pM.evaluate(() => { const n = window.sgPlayer.net; n.set('here:aC', 1); n.set('auto:aC', true); n.set('taskopen:zFx', { at: n.now() }); });
+ok(await waitFor(async () => ((await cst('task:zFx')) || {}).st === 'done', 9000), 'вышедший: задание закрылось само');
+ok(await waitFor(async () => (await cst(vz)) === 11, 9000), 'вышедший: действия кода и награда — выполнены за него: ' + (await cst(vz)));
+await sleep(3000);
+ok((await cst(vz)) === 11 && ((await cst('task:zFx')) || {}).rw === true, 'вышедший: один раз, хотя телефонов несколько');
+const fx = await pM.evaluate(() => { const SG = window.SG, G = SG.normalize({ accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], shared: [{ name: 'n', value: 0 }], games: [{ id: 'm', okActions: [{ type: 'event', name: 'e' }, { type: 'task', task: 't2', op: 'done' }] }],
+  codes: [{ id: '1', code: '1', actions: [{ type: 'game', game: 'm' }] }, { id: '2', code: '2', actions: [{ type: 'event', name: 'x' }, { type: 'task', task: 't3', op: 'done' }] }, { id: '3', code: '3', actions: [{ type: 'event', name: 'y' }, { type: 'task', task: 't3', op: 'done' }] }],
+  rules: [{ id: 'r', on: 'var', var: 'n', op: '>=', value: 3, actions: [{ type: 'task', task: 't4', op: 'done' }] }],
+  tasks: [{ id: 't1', title: '1', doneEvent: 'd' }, { id: 't2', title: '2' }, { id: 't3', title: '3' }, { id: 't4', title: '4' }, { id: 't5', title: '5', mode: 'each', doneEvent: 'd' }] });
+  return ['t1', 't2', 't3', 't4', 't5'].map((id) => SG.taskEffects(G, SG.byId(G.tasks, id), 'a').map((a) => a.name + (a.type === 'term' ? '=' + a.value : '')).join() || '-').join(' '); });
+ok(fx === 'd e - n=3 -', 'что даёт выполнение: событие, мини-игра у кода, выбор — ничего, счётчик, «каждому» — ничего: ' + fx);
+const pick = await pM.evaluate(() => { const SG = window.SG, G = SG.normalize({ accounts: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], taskBoss: '', tasks: [{ id: 't', title: 't', who: ['a', 'b', 'c'] }].concat([1, 2, 3, 4, 5, 6].map((n) => ({ id: 'd' + n, title: 'd', who: ['a'] }))) }); const st = { 'auto:c': true };
+  [1, 2, 3, 4, 5, 6].forEach((n) => { st['task:d' + n] = { st: 'done', acc: n % 2 ? 'a' : 'b' }; }); return SG.taskChoice(G, G.tasks[0], st, 1, false, null).join(); });
+ok(!/c/.test(pick) && pick.length > 0, 'вышедший — не кандидат: ' + pick);
+
 ok(errors.length === 0, 'без ошибок страниц' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 await browser.close();
 web.kill();

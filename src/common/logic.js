@@ -1689,6 +1689,40 @@
     });
     return out;
   }
+  /* В4 (604 — «другие не ждут»): что даёт само выполнение задания, кроме награды, — чтобы авторежим не оставлял сюжет ждать запасного
+     срока: событие задания; иначе — действия кода, мини-игры или условие правила, которые его закрывают. Несколько разных
+     (выбор игрока) или «каждому своё» — пусто: решать за вышедшего нечего. */
+  function taskEffects(game, t, acc) {
+    t = tn(t);
+    if (t.mode === 'each') return [];
+    if (t.doneEvent) return [{ type: 'event', name: t.doneEvent }];
+    function fin(a) { return a && a.type === 'task' && a.op === 'done' && a.task === t.id; }
+    function flat(l, d) {
+      return (l || []).reduce(function (o, a) { var m = a && a.type === 'game' && d < 3 ? byId(game.games || [], a.game) : null; return o.concat(m ? flat(m.okActions, d + 1) : a ? [a] : []); }, []);
+    }
+    function one(list) {   // все пути закрыть задание дают одно и то же — оно; разное — пусто
+      var u = {};
+      list.forEach(function (l) { u[JSON.stringify(l)] = l; });
+      var k = Object.keys(u);
+      return k.length === 1 ? u[k[0]] : [];
+    }
+    function rest(acts, opens) { return acts.filter(function (a) { return !fin(a); }).concat((opens || []).length ? [{ type: 'open', blocks: opens.slice(), to: 'self' }] : []); }
+    var by = [];
+    (game.codes || []).forEach(function (c) {
+      if ((c.who || []).length && c.who.indexOf(acc) < 0) return;
+      [c].concat(c.variants || []).forEach(function (v) { var l = flat(v.actions, 0); if (l.some(fin)) by.push(rest(l, v.opens)); });
+    });
+    if (by.length) return one(by);
+    (game.games || []).forEach(function (m) { var l = flat(m.okActions, 0); if (l.some(fin)) by.push(rest(l)); });
+    if (by.length) return one(by);
+    (game.rules || []).forEach(function (r) {
+      if (!(r.actions || []).some(fin)) return;
+      var sv = r.on === 'var' && !r.acc && (r.op === '>=' || r.op === '=' || !r.op) ? sharedVar(game, r.var) : null;
+      if (sv && !sv.personal) by.push([{ type: 'term', name: sv.name, op: '=', value: r.value }]);
+      else if (r.on === 'event' && r.event) by.push([{ type: 'event', name: r.event }]);
+    });
+    return one(by);
+  }
   /* ---------- П51 (06, 930; Т83-4 а, Т83-16 а, Т83-У7, У8, У25): что держит «конец дня» персонажа ---------- */
   function dayEnded(st, acc, chapter) { var v = (st || {})['dayend:' + acc]; return !!(v && v.ch === (chapter || 1)); }
   /* завязано ли задание на персонажа: личное (кандидатов не больше, чем назначить), «вместе», «каждому»; общее — назначенное ему */
@@ -1789,10 +1823,11 @@
   function taskChoice(game, t, st, chapter, forBoss, now) {
     t = tn(t);
     var c = taskAvail(game, t, st, chapter, true), inf = taskInfluence(game, st, chapter);
-    if (inf.skew) { var low = c.filter(function (id) { return inf.bottom.indexOf(id) >= 0; }); if (low.length >= t.picks) c = low; }
-    // П50 (604): авторежим — нет среди кандидатов (если есть кто-то ещё); галочка «только нижним» (П49) и отказавшиеся — в taskAvail
+    // П50 (604): авторежим — нет среди кандидатов (если есть кто-то ещё); В4: раньше перекоса — иначе «нижним» оставался один вышедший
     var live = c.filter(function (id) { return !taskAuto(st, id); });
     if (live.length) c = live;
+    if (inf.skew) { var low = c.filter(function (id) { return inf.bottom.indexOf(id) >= 0; }); if (low.length >= t.picks) c = low; }
+    // галочка «только нижним» (П49) и отказавшиеся — в taskAvail
     var load = {}, on = {};
     c.forEach(function (id) { load[id] = taskLoad(game, st, chapter, id); on[id] = now == null || taskOnline(st, id, now) ? 0 : 1; });
     var base = c.slice();
@@ -4341,7 +4376,7 @@
     TASK_MODES: TASK_MODES, TASK_VIEWS: TASK_VIEWS, TASK_OPEN: TASK_OPEN, normTask: normTask, taskNorm: tn, taskKey: taskKey, taskCands: taskCands,
     taskStatus: taskStatus, taskAssignee: taskAssignee, taskAssignees: taskAssignees, taskParts: taskParts, taskShared: taskShared,
     taskInfluence: taskInfluence, taskLowList: taskLowList, taskSkewKeys: taskSkewKeys, taskOnline: taskOnline, HERE_MS: HERE_MS, taskLoad: taskLoad, taskRequests: taskRequests, taskChoice: taskChoice, TASK_INF: TASK_INF,
-    TASK_END: TASK_END, taskOffered: taskOffered, taskRefused: taskRefused, taskAuto: taskAuto, taskKeysOf: taskKeysOf, taskStubKeys: taskStubKeys,
+    TASK_END: TASK_END, taskOffered: taskOffered, taskRefused: taskRefused, taskAuto: taskAuto, taskEffects: taskEffects, taskKeysOf: taskKeysOf, taskStubKeys: taskStubKeys,
     taskEndKeys: taskEndKeys, taskAutoKeys: taskAutoKeys, dayTasks: dayTasks, dayFiles: dayFiles, dayHas: dayHas, SCREENS: SCREENS, chapterFlow: chapterFlow, screenColor: screenColor, dayPaused: dayPaused, interNow: interNow, interDark: interDark, interTopics: interTopics,
     interWaiting: interWaiting, taskLimitKeys: taskLimitKeys, applyNames: applyNames, awayCfg: awayCfg, normInter: normInter, dayEnded: dayEnded, dayForced: dayForced, dayWaiting: dayWaiting, taskDayKeys: taskDayKeys, taskDropKeys: taskDropKeys, taskShare: taskShare, taskPeople: taskPeople, isShare: isShare,
     taskMine: taskMine, taskIn: taskIn, taskLast: taskLast, taskReward: taskReward, taskAvail: taskAvail, taskNoneKeys: taskNoneKeys, taskRefuse: taskRefuse, normIdeo: normIdeo, ideoCfg: ideoCfg, ideoFirst: ideoFirst, ideoWho: ideoWho,
