@@ -42,6 +42,8 @@ for (const p of PAGES) { await closeDlg(p); await p.evaluate(() => {
 await pM.evaluate(() => { window.__ev = []; window.sgPlayer.P.on('msg', (o) => { if (o.kind === 'event') window.__ev.push(o.body.name); }); });
 await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'duel', to: ['aA', 'aB'] }]));
 const dv = (p) => p.evaluate(() => { const b = document.querySelector('#duelw'); return b.hidden ? '' : b.className + '|' + b.textContent; });
+// выбор соперника виден 2 с: его запоминает сама страница — опрос снаружи под нагрузкой мог опоздать (П74)
+for (const p of [pA, pB]) await p.evaluate(() => { window.__mid = 0; window.__midT = setInterval(() => { if (document.querySelector('#duelw.play .duel-rad .mid')) window.__mid++; }, 100); });
 ok(await waitFor(async () => /СОПЕРНИК.*Медик/.test(await dv(pA)) && /СОПЕРНИК.*Инженер/.test(await dv(pB))), 'обоим — кто соперник');
 ok(await waitFor(async () => /^play/.test(await dv(pA)) && /^play/.test(await dv(pB)), 5000), 'выбор: три луча');
 await pA.evaluate(() => window.sgPlayer.P.duelPick('p')); await pB.evaluate(() => window.sgPlayer.P.duelPick('s'));
@@ -53,8 +55,9 @@ let y = await dp();
 ok(y.res.w === 'aA' && (y.a === 'aB' ? y.la : y.lb) === 1, 'финал, часть 1: мошенник проиграл, хоть и выбрал ножницы против бумаги');
 ok(await waitFor(async () => /ВЫ ВЫИГРАЛИ/.test(await dv(pA)) && /ВЫ ПРОИГРАЛИ/.test(await dv(pB))), 'итог хода — у обоих');
 await waitFor(async () => /^play/.test(await dv(pB)), 5000);
-ok(await waitFor(async () => (await pB.locator('.duel-rad .mid').count()) === 1) && !(await pA.locator('.duel-rad .mid').count()), 'часть 2: мошенник видит выбор соперника, соперник — нет');
+ok(await waitFor(() => pB.evaluate(() => window.__mid > 0)) && await pA.evaluate(() => window.__mid === 0), 'часть 2: мошенник видит выбор соперника, соперник — нет');
 await pB.evaluate(() => window.sgPlayer.P.duelPick('r'));
+for (const p of [pA, pB]) await p.evaluate(() => clearInterval(window.__midT));
 ok(await waitFor(async () => (await pM.evaluate(() => (window.SGNet.state.duel || {}).win)) === 'aA', 15000), 'победитель определён');
 ok(await waitFor(async () => /ОТДАЙТЕ ПРЕДМЕТ.*Инженер/.test(await dv(pB))), 'остальным — отдать победителю');
 await pA.locator('#duelw [data-a=got]').click();
