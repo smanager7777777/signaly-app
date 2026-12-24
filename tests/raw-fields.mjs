@@ -200,6 +200,11 @@ console.log('Редактор: вкладки и строки списков с 
   await field('Раздел 8').fill('Свалка');
   g = SG.normalize(clone(await G()));
   ok(g.story.docSecs === true && SG.docSecNames(g)[7] === 'Свалка' && SG.docSecNum(g, g.blocks.find((x) => x.id === 'b_st')) === 8 && g.blocks.find((x) => x.id === 'b_st').showName === '−2 года. Имя' && g.flowers.min === 2, 'редактор: раздел файла и имя для всех, название раздела, предмет на бейдж');
+  await press('#nav button', 'Сцены');
+  await ed.locator('.tcam-card label', { hasText: 'Показывать на телефоне значок' }).locator('input').check();
+  await ed.locator('.tcam-card .checks input').first().check();
+  g = await G();
+  ok(g.tcam.on === true && g.tcam.mark === true && g.tcam.who.length === 1 && SG.normTcam({ on: false, who: 'x' }).on === false && SG.normTcam({ who: 'x' }).who.length === 0, 'редактор: камеры телефонов на терминале');
   await press('#nav button', 'Блоки данных');
   await press('#panel .list .row', 'Сюжетный тест');
   await ed.locator('.tablet-card label', { hasText: 'Файл лежит в планшете' }).locator('input').uncheck();

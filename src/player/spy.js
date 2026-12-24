@@ -532,6 +532,7 @@
   var VW = 480, VH = 360, FPS = 24;
   var vc = { on: false, stream: null, video: null, cv: null, timer: 0, asked: false, noneAt: 0, failAt: 0, starting: false, side: '', out: {} };
   function vidSessions() { return mySessions().filter(function (s) { return s.vid; }); }
+  P.spyVidOn = function () { return vidSessions().length > 0; };   // П74: камера занята перехватом
   function vidSide() { var l = vidSessions(), G = g(); return (l[0] && l[0].cam) || (G && G.spy.videoCam) || 'front'; }
   function vidSend(src, d, list) {
     if (!Net.up) return;

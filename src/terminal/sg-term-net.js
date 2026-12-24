@@ -144,6 +144,8 @@
     } else if (o.t === 'state') {
       if (o.value === null) delete N.state[o.key]; else N.state[o.key] = o.value;
       fire('state', o);
+    } else if (o.t === 'live') {
+      camGot(o); fire('live', o);
     } else if (o.t === 'stale') {
       // П17: этот центр уступил новому (поднят из копии на другом телефоне) — искать другой
       if ((o.gen || 0) > N.gen) N.gen = o.gen;
@@ -231,6 +233,51 @@
   N.chapter = function (n) { return N.set('chapter', { n: Math.max(1, Math.round(+n || 1)), at: N.now(), force: true }); };
   N.countdown = function (seconds, title) {
     return N.set('countdown', seconds === false ? { on: false } : { on: true, title: String(title || ''), until: N.now() + Math.max(1, +seconds || 60) * 1000, at: N.now() });
+  };
+
+  /* ---------- П74 (526): камера телефона — каналом на экране терминала ----------
+     N.camAsk(done[, мс]) — кто сейчас может: done(['<персонаж>', …]) через 1,2 с (выбрать случайного — дело вызвавшего).
+     N.cam(кто, fn) — номер, id или имя; fn({img: 'data:image/jpeg;base64,…', who}) раз в секунду; кадров нет —
+     fn({off: 'busy' | 'hide' | 'none' | 'away' | 'lost', who}) (занята, свёрнут, нет камеры, не показывать, не отвечает 5 с).
+     Возвращает функцию «канал закрыт» — вызвать при переключении и уходе с экрана; забыли — телефон перестанет сам, когда
+     терминал закроют. Живой поток: в журнал и в очередь не пишется. */
+  var cams = [], asks = {}, camTimer = null;
+  function camLive(to, body) { raw({ t: 'live', to: to, body: body }); }
+  function camTick() {
+    cams.forEach(function (c) {
+      camLive(['acc:' + c.who], { k: 'tcam', on: true });
+      if (!c.lost && Date.now() - c.at > 5000) { c.lost = true; camCall(c, { off: 'lost', who: c.who }); }
+    });
+  }
+  function camCall(c, o) { try { c.fn(o); } catch (e) {} }
+  function camGot(o) {
+    var b = o.body || {}, who = o.from && o.from.acc;
+    if (b.k !== 'tcam' || !who) return;
+    if (b.can) { var l = asks[b.can]; if (l && l.indexOf(who) < 0) l.push(who); return; }
+    cams.slice().forEach(function (c) {
+      if (c.who !== who) return;
+      c.at = Date.now(); c.lost = false;
+      camCall(c, typeof b.img === 'string' ? { img: 'data:image/jpeg;base64,' + b.img, who: who } : { off: String(b.off || 'none'), who: who });
+    });
+  }
+  N.camAsk = function (done, ms) {
+    var q = id();
+    asks[q] = [];
+    camLive(['all'], { k: 'tcam', ask: q });
+    setTimeout(function () { var l = asks[q]; delete asks[q]; done(l); }, ms || 1200);
+  };
+  N.cam = function (who, fn) {
+    var c = { who: N.accOf(who) || String(who), fn: fn, at: Date.now(), lost: false };
+    cams.push(c);
+    camLive(['acc:' + c.who], { k: 'tcam', on: true });
+    if (!camTimer) camTimer = setInterval(camTick, 2000);
+    return function () {
+      var i = cams.indexOf(c);
+      if (i < 0) return;
+      cams.splice(i, 1);
+      if (!cams.some(function (x) { return x.who === c.who; })) camLive(['acc:' + c.who], { k: 'tcam', on: false });
+      if (!cams.length) { clearInterval(camTimer); camTimer = null; }
+    };
   };
 
   /* ---------- поиск центра: адрес по умолчанию у точки доступа Android и iPhone ---------- */

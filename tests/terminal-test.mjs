@@ -78,6 +78,25 @@ try {
   // П23 (движок 36 → модуль): к «num:N» терминал добавляет «acc:<id>» — для телефонов на старом APK; подсказка движка важнее «accs»
   ok(await page.evaluate(() => SgTermNet.withAcc({ t: 'msg', to: ['num:3'] }).to.join()) === 'num:3,acc:cap', 'П23: withAcc — к num:3 добавлен acc:cap (по «accs» центра)');
   ok(await page.evaluate(() => { window.SgAccHint = (n) => n === '3' ? 'hint3' : ''; const r = SgTermNet.withAcc({ t: 'msg', to: ['num:3', 'all'] }).to.join(); delete window.SgAccHint; return r; }) === 'num:3,all,acc:hint3', 'П23: withAcc — W.SgAccHint из движка важнее');
+  // П74 (06, 526): камера телефона — каналом: опрос, просьба раз в 2 с, снимок, «занята», «не отвечает», конец
+  await page.evaluate(() => { window.CAN = null; SgTermNet.camAsk((l) => { window.CAN = l.join(); }, 900); });
+  const ask = await ph3.wait((o) => o.t === 'live' && o.body.k === 'tcam' && o.body.ask);
+  ph3.ws.send(JSON.stringify({ t: 'live', to: ['dev:' + (ask ? ask.from.dev : '')], body: { k: 'tcam', can: ask && ask.body.ask } }));
+  await page.waitForFunction(() => window.CAN !== null, null, { timeout: 4000 });
+  ok(await page.evaluate(() => window.CAN) === 'cap' && !ask.from.acc, 'П74: камеры — ответил только тот, кто может');
+  await page.evaluate(() => { window.CM = []; window.camOff = SgTermNet.cam('3', (o) => window.CM.push(o)); });
+  const isOn = (o) => o.t === 'live' && o.body.k === 'tcam' && o.body.on === true;
+  await ph3.wait(isOn); await sleep(2300);
+  ok(ph3.got.filter(isOn).length === 2 && !phone.got.some(isOn), 'П74: просьба — только выбранному, повторяется');
+  const camSay = (b) => ph3.ws.send(JSON.stringify({ t: 'live', to: ['dev:' + ask.from.dev], body: Object.assign({ k: 'tcam' }, b) }));
+  camSay({ img: 'AAAA' }); camSay({ off: 'busy' }); await sleep(300);
+  ok(await page.evaluate(() => JSON.stringify(window.CM)) === '[{"img":"data:image/jpeg;base64,AAAA","who":"cap"},{"off":"busy","who":"cap"}]', 'П74: снимок и «занята» — в канал');
+  await page.waitForFunction(() => window.CM.length === 3, null, { timeout: 9000 }).catch(() => {});
+  ok(await page.evaluate(() => (window.CM[2] || {}).off) === 'lost', 'П74: молчит — «не отвечает»');
+  await page.evaluate(() => window.camOff());
+  ok(!!(await ph3.wait((o) => o.t === 'live' && o.body.k === 'tcam' && o.body.on === false)), 'П74: канал закрыт — телефон знает');
+  const nOn = ph3.got.filter(isOn).length; await sleep(2300);
+  ok(ph3.got.filter(isOn).length === nOn && await page.evaluate(() => SgTermNet.queued()) === 0, 'П74: больше не просит; в очереди ничего');
   const seq1 = await page.evaluate(() => SgTermNet.seq);
   await page.reload();
   await page.waitForFunction(() => window.SgTermNet && window.SgTermNet.on, null, { timeout: 5000 });

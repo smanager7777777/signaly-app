@@ -146,6 +146,7 @@
     inkOk: 'ВЕРНО',
     inkNo: 'НЕВЕРНО',
     crewYour: 'ВАША ГРУППА',
+    tcamMark: 'КАМЕРА ВКЛЮЧЕНА',
     finalWait: 'ОЖИДАНИЕ РЕШЕНИЯ',
     finalVote: 'ВАШ ГОЛОС',
     lockTitle: 'ИГРА ОКОНЧЕНА',
@@ -659,6 +660,7 @@
     g.cascade = normCascade(g.cascade);   // П69
     g.flowers = normFlowers(g.flowers);   // П70
     g.final = normFinal(g.final);   // П72
+    g.tcam = normTcam(g.tcam);   // П74
     g.rest = normRest(g.rest);   // П66 (К12-в)
     g.speeches = (Array.isArray(g.speeches) ? g.speeches : []).map(normSpeech);   // П67 (К13)
     g.psy = (Array.isArray(g.psy) ? g.psy : []).map(normPsy);
@@ -891,6 +893,12 @@
     f.app = String(f.app || ''); f.min = numOr(f.min, 3, 0.5, 60); f.music = String(f.music || '');
     f.color = /^#[0-9a-f]{6}$/i.test(f.color || '') ? f.color : '#ff7ab8';
     return f;
+  }
+  /* П74 (06, 526): камера телефона — каналом на терминале; who — у кого (пусто — у всех), mark — значок на телефоне, пока камера в эфире */
+  function normTcam(t) {
+    t = t && typeof t === 'object' ? t : {};
+    t.on = t.on !== false; t.mark = !!t.mark; t.who = Array.isArray(t.who) ? t.who.map(String) : [];
+    return t;
   }
   /* П70 (06, 886): терминал занят другим — ключ центра termbusy = {acc, num, at, until}; старше 10 мин без until — не считается */
   function termBusy(v, acc, now) {
@@ -3747,6 +3755,8 @@
     // П70: предмет на бейдж другого
     if (game.flowers && game.flowers.app && !byId(game.apps || [], game.flowers.app)) err('«Предмет на бейдж другого»: предмет удалён.');
     if (game.flowers && game.flowers.music && files && !files[game.flowers.music]) err('«Предмет на бейдж другого»: нет файла ' + game.flowers.music);
+    // П74: камеры телефонов на терминале
+    if (game.tcam && game.tcam.on !== false) (game.tcam.who || []).forEach(function (id) { if (!byId(game.accounts || [], id)) err('«Камеры телефонов на терминале»: персонаж удалён.'); });
     // П72: финал
     var fa = (game.final || {}).after || {}, fu = JSON.stringify(game.codes.concat(game.rules, game.tasks || [], game.games || []));
     Object.keys(fa).forEach(function (id) { if (accIds(game).indexOf(id) < 0) err('Финал: личное «после» у удалённого персонажа.'); });
@@ -4351,7 +4361,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

@@ -519,7 +519,7 @@
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneScan: 'Сцена: кнопка сканера', sceneScanHint: 'Сцена: подсказка сканера', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
       letterSend: 'Письмо: кнопка', letterSure: 'Письмо: второе нажатие', letterHold: 'Письмо: отложить', letterLate: 'Письмо: время вышло', letterYour: 'Письмо: в выполненном задании', letterBack: 'Письмо вернулось: заголовок', letterBackWhy: 'Письмо вернулось: почему', finalWait: 'Финал: ожидание', finalVote: 'Финал: голос',
-      sayRole: 'Сбой: что произнести (вместо {роль})', inkAsk: 'Цвета: вопрос', inkOk: 'Цвета: верно', inkNo: 'Цвета: неверно', crewYour: 'Камеры вместе: группа',
+      sayRole: 'Сбой: что произнести (вместо {роль})', inkAsk: 'Цвета: вопрос', inkOk: 'Цвета: верно', inkNo: 'Цвета: неверно', crewYour: 'Камеры вместе: группа', tcamMark: 'Камера на терминале: значок',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись', radioEar: 'Радио: нет наушника',
       tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
       sayTitle: 'Голос: произнесите', sayHint: 'Голос: не расслышано', sayKbd: 'Голос: ввести текстом', perfGo: 'Задание голосом: начать', perfScan: 'Задание голосом: наведите на', perfNoMate: 'Дебаты: нет напарника', perfTurn: 'Дебаты: ваш ход', perfWait: 'Дебаты: ход напарника', perfSys: 'Счёт: систем', perfAcc: 'Счёт: персонажей', perfDup: 'Бейдж уже засчитан', perfCheck: 'Незаметное задание: проверка', perfHeard: 'Незаметное задание: услышали', sloganAsk: 'Лозунг: запрос', sloganFail: 'Лозунг: провал (экран закрыт)',
@@ -1579,6 +1579,13 @@
       h('div', { class: 'grid3' }, fld('Предмет', f, 'app', { options: [['', '— нет —']].concat((g.apps || []).map(function (a) { return [a.id, a.name]; })) }), fld('Сколько минут', f, 'min', { type: 'number' }), fld('Цвет экранов', f, 'color', { type: 'color' })),
       h('div', { class: 'f' }, h('label', { text: 'Музыка' }), mediaSelect({ type: 'audio', get file() { return f.music; }, set file(v) { f.music = v || ''; } }, render)));
   }
+  /* П74 (526): камера телефона — каналом на экране терминала */
+  function tcamEd(g) {
+    var t = g.tcam = SG.normTcam(g.tcam);
+    return h('div', { class: 'card tcam-card' }, h('h3', { text: 'Камеры телефонов на терминале' }), h('div', { class: 'hint', text: 'Пока на терминале открыт канал с камерой телефона, телефон шлёт туда снимок с фронтальной камеры раз в секунду, без звука. Сканеру, перехвату и снимкам камера отдаётся сразу. Не снимают: свёрнутое приложение, телефон мастера, персонаж в авторежиме, в Рекреации и на экране финала.' }),
+      check('Телефоны отдают камеру терминалу', t, 'on'), check('Показывать на телефоне значок, пока камера на терминале', t, 'mark'),
+      h('div', { class: 'f' }, h('label', { text: 'Чьи камеры' }), whoEditor(t.who, 'Остальных терминал не покажет.', null, 'Ничего не отмечено — у всех.')));
+  }
   /* П72 (204): финал — личное «после» */
   function finalEd(g) {
     var f = g.final = SG.normFinal(g.final);
@@ -1688,7 +1695,7 @@
               return h('div', { class: 'f' }, h('label', { text: a.name || '?' }), mediaSelect({ type: 'audio', get file() { return d.fallBy[a.id]; }, set file(v) { if (v) d.fallBy[a.id] = v; else delete d.fallBy[a.id]; } }, render));
             })), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g), flowersEd(g), finalEd(g)];
+      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g), flowersEd(g), finalEd(g), tcamEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
