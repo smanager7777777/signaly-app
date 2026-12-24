@@ -70,7 +70,10 @@
     real.forEach(function (id) { chans.push({ at: free(), kind: 'real', id: id, label: SG.freqOf(SG.byId(G().accounts, id)) }); });
     for (var k = 0; k < traps; k++) chans.push({ at: free(), kind: 'trap', label: 'К-' + (100 + Math.floor(Math.random() * 900)) });
     // П26 (06, 150, 153): mp3 «для шкалы» — каналы-музыка (поймать нельзя, слышно, если звук шкалы включён)
-    (w.music || []).forEach(function (m) { if (+w.musicCh[m] > 0 && +w.musicCh[m] !== (P.state.chapter || 1)) return; if (P.mediaUrl && P.mediaUrl(m)) chans.push({ at: free(), kind: 'music', file: m, label: 'FM ' + (87 + Math.floor(Math.random() * 210) / 10).toFixed(1) }); });
+    var air = (w.music || []).filter(function (m) { return !(+w.musicCh[m] > 0 && +w.musicCh[m] !== (P.state.chapter || 1)) && P.mediaUrl && P.mediaUrl(m); });
+    // В3 (06, 403): у временного инструмента запись «для шкалы» звучит на месте помех, а не сверх них
+    if (o.real) { air = air.map(function (m) { return [Math.random(), m]; }).sort(function (a, b) { return a[0] - b[0]; }).slice(0, o.noise).map(function (x) { return x[1]; }); n -= air.length; }
+    air.forEach(function (m) { chans.push({ at: free(), kind: 'music', file: m, label: 'FM ' + (87 + Math.floor(Math.random() * 210) / 10).toFixed(1) }); });
     while (chans.length < n + chans.filter(function (c) { return c.kind === 'music'; }).length) chans.push({ at: free(), kind: 'noise' });
     var cur = 50, hold = 0, onTrap = 0, last = Date.now(), done = false, on = !!(o.key && rdOn[o.key]), radio = null, rvCh = null, rvAt = 0;
     var lbl = '';

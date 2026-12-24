@@ -109,6 +109,7 @@ ok(await waitFor(async () => /Тоник ×2/.test(await text(pA))), 'QR син�
 await closeDlg(pA);
 await setK('scene', { st: 'dead', victim: 'aB', at: await nowC() });
 ok(await waitFor(() => pA.evaluate(() => window.sgPlayer.P.isDead('aB'))) && (await pA.evaluate(() => window.sgPlayer.P.msgColor({ from: { acc: 'aB' }, color: '#ff0000' }) !== '#ff0000' && window.sgPlayer.P.msgColor({ from: { acc: 'aA' }, color: '#ff0000' }) === '#ff0000')), 'цвет жертвы в чате — серый');
+ok(await pA.evaluate(() => { const S = window.SG, d = S.normDuel({ on: true, fallAudio: 'общая.mp3', fallBy: { aB: 'своя.mp3' } }), g = S.normalize({ accounts: [{ id: 'aB', name: 'Б' }], duel: d }); return d.fallBy.aB === 'своя.mp3' && S.normDuel({}).fallBy.aB === undefined && Object.keys(S.usedFiles(g)).filter((x) => /мp3|mp3/.test(x)).sort().join() === 'общая.mp3,своя.mp3'; }), 'своя запись жертвы — в пакете рядом с общей');
 await setK('scene', null); await sleep(300);
 const duel = async (o) => { const at = await nowC(); await setK('duelreq', null); await setK('shot', null); await setK('dp:0', null); if (o.dp) await setK('dp:0', Object.assign({ id: at, at }, o.dp)); await setK('duel', Object.assign({ id: at, n: 1, at, free: '', out: '' }, o.duel)); return at; };
 for (const p of PAGES) await p.evaluate(() => { window.sgPlayer.P.game.duel.pickSec = 60; });

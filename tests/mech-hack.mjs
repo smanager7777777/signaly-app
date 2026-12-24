@@ -145,7 +145,14 @@ await setMin(pB, 65);   // второй час: у aB — речь
 await pB.evaluate(() => window.sgPlayer.P.tempOpen());
 ok(await waitFor(async () => (await pB.locator('#spy-wave .wv-scale').count()) === 1) && /ТЕКСТ/.test(await pB.locator('.spy-av').textContent()), 'второй час — захват речи');
 const tw = await pB.evaluate(() => document.querySelector('#spy-wave').wave.chans.map((c) => c.kind + ':' + (c.id || '')));
-ok(!tw.includes('real:aC') && !tw.some((x) => /^trap/.test(x)) && tw.filter((x) => /^noise/.test(x)).length === 1, 'на шкале — персонажи без исключённых и один ложный канал');
+ok(!tw.includes('real:aC') && !tw.some((x) => /^trap/.test(x)) && tw.filter((x) => /^(noise|music)/.test(x)).length === 1, 'на шкале — персонажи без исключённых и один ложный канал');
+const tm = await pB.evaluate(() => {   // В3 (403): есть записи «для шкалы» — на месте помех звучит одна из них, а не все сверх
+  const P = window.sgPlayer.P, w = P.game.wave, was = [w.music, P.mediaUrl], d = document.createElement('div');
+  w.music = ['n1.mp3', 'n2.mp3', 'n3.mp3']; P.mediaUrl = (x) => 'data:audio/mpeg;base64,' + x.length; document.body.appendChild(d);
+  P.waveTuner(d, { targets: ['aA', 'aC', 'aD'], real: 2, noise: 1, onCatch: () => {} });
+  const l = d.wave.chans.map((c) => c.kind).sort().join(); d.remove(); w.music = was[0]; P.mediaUrl = was[1]; return l;
+});
+ok(tm === 'music,real,real', 'запись «для шкалы» — на месте помех: ' + tm);
 await pB.evaluate(() => { const w = document.querySelector('#spy-wave').wave, c = w.chans.find((x) => x.kind === 'real'); c.id = 'aA'; w.set(c.at); });
 {
   ok(await waitFor(async () => !!(await st(pA, 'spy:aA:aB')), 8000), 'поймал — сеанс');

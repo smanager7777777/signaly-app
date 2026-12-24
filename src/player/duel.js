@@ -194,7 +194,7 @@
     hushed = h;
     if (!s || P.acc().tester) { if (!sbox.hidden) { sbox.hidden = true; sbox.innerHTML = ''; sdrawn = ''; play('', false); } return; }
     var v = s.victim === me(), k = s.st + s.at + v + (v && s.st === 'back' ? P.mine().sceneCol || '' : '');
-    if (v && s.st !== 'back') play(s.st === 'fall' ? d.fallAudio : d.deadAudio, s.st !== 'fall', s.at); else play('', false);
+    if (v && s.st !== 'back') play(s.st === 'fall' ? d.fallBy[me()] || d.fallAudio : d.deadAudio, s.st !== 'fall', s.at); else play('', false);
     if (k === sdrawn) return;
     sdrawn = k;
     sbox.innerHTML = '';

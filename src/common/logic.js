@@ -1069,6 +1069,7 @@
     d.on = !!d.on; d.scene = d.scene !== false;
     n('pickSec', 5, 1); n('restSec', 15, 1); n('lives', 2, 1); n('maxDraw', 10, 1); n('minPick', 2, 1); n('fallMin', 13, 0); n('goneSec', 60, 0); n('deadMin', 4, 0); n('backSec', 60, 0); n('doseLeft', 5, -1);
     ['cheat', 'goneImg', 'fallAudio', 'deadAudio', 'fallInfo', 'fallSynth', 'backColor'].forEach(function (k) { d[k] = String(d[k] || ''); });
+    d.fallBy = d.fallBy && typeof d.fallBy === 'object' && !Array.isArray(d.fallBy) ? d.fallBy : {};   // В3 (245, 679): своя запись у каждого — {персонаж: файл}
     return d;
   }
   function shuffle(l, rnd) { l = l.slice(); for (var i = l.length - 1; i > 0; i--) { var j = Math.floor((rnd || Math.random)() * (i + 1)), x = l[i]; l[i] = l[j]; l[j] = x; } return l; }
@@ -4140,6 +4141,7 @@
     if (game.flowers && game.flowers.music) used[game.flowers.music] = true;   // П70
     if (game.cascade) (game.cascade.screams || []).concat(game.cascade.last || []).forEach(function (f) { used[f] = true; });   // П69
     if (game.duel) ['goneImg', 'fallAudio', 'deadAudio'].forEach(function (k) { if (game.duel[k]) used[game.duel[k]] = true; });   // П64
+    if (game.duel) Object.keys(game.duel.fallBy || {}).forEach(function (a) { if (game.duel.fallBy[a]) used[game.duel.fallBy[a]] = true; });
     var r = game.radio;
     if (r) { (r.views || []).forEach(function (v) { if (v.noise) used[v.noise] = true; }); (r.tx || []).concat(r.jams || []).forEach(function (t) { if (t.file) used[t.file] = true; }); }
     return used;

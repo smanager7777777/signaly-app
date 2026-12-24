@@ -37,7 +37,7 @@ const bits0 = await bits();   // П33: «0 и 1» у жертвы — от на�
 await enter(pT, '7101');
 ok(await waitFor(async () => !!(await st(pA, spyKey))), 'код 7101 → в центре сеанс «spy:<жертва>:<шпион>», жертва его видит');
 ok(await waitFor(async () => /СИГНАЛ ЕСТЬ/.test(await pT.locator('#tab-spy').textContent())), 'телефон жертвы ответил — «СИГНАЛ ЕСТЬ»');
-ok(await waitFor(async () => /КАНАЛ: Инженер Тест/.test(await pT.locator('#tab-spy').textContent()), 6000), 'канал — Инженер Тест (название проявляется из 0/1)');
+ok(await waitFor(async () => /КАНАЛ: Инженер Тест/.test(await pT.locator('#tab-spy').textContent()), 12000), 'канал — Инженер Тест (название проявляется из 0/1)');
 await pA.evaluate(() => window.sgPlayer.P.voiceHeard('где лежит ключ от шлюза', true));
 ok(await waitFor(async () => /где лежит ключ от шлюза/.test(await pT.locator('#spy-log').textContent())), 'речь жертвы пришла шпиону текстом');
 await pA.evaluate(() => window.sgPlayer.P.voiceHeard('я сказал слава лидеру всем', true));

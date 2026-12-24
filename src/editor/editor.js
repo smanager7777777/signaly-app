@@ -1666,7 +1666,10 @@
           check('После выстрела — сцена', d, 'scene', render),
           d.scene ? h('div', {}, h('div', { class: 'grid2' }, num('Музыка, минут', 'fallMin'), num('Заставка и тишина, секунд', 'goneSec')), h('div', { class: 'grid2' }, num('«Не доставлено», минут', 'deadMin'), num('Возвращение: без уведомлений, секунд', 'backSec')),
             h('div', { class: 'grid2' }, fld('Остальным открыт блок: сведения', d, 'fallInfo', { options: bl }), fld('и блок: синтезатор', d, 'fallSynth', { options: bl })),
-            med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'), med('Запись жертве — потом', 'deadAudio', 'audio'),
+            med('Заставка (пусто — надпись)', 'goneImg', 'image'), med('Запись жертве — пока играет музыка', 'fallAudio', 'audio'),
+            h('details', { class: 'fall-by' }, h('summary', { text: 'Своя запись у каждого (пусто — общая)' }), g.accounts.filter(function (a) { return !a.tester; }).map(function (a) {
+              return h('div', { class: 'f' }, h('label', { text: a.name || '?' }), mediaSelect({ type: 'audio', get file() { return d.fallBy[a.id]; }, set file(v) { if (v) d.fallBy[a.id] = v; else delete d.fallBy[a.id]; } }, render));
+            })), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
       cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g), flowersEd(g)];
   }
