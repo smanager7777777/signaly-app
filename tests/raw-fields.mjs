@@ -5,6 +5,7 @@
 // игры, приборы, события, главы…): (1) что создаёт «+ Добавить» редактора; (2) только старые обязательные поля (как k_late в e2e).
 //   — логика (без браузера): problems, visibleBlocks, resolveCode, voiceConfig, centerRules, allCodes, usedFiles,
 //     menuTabs, appsFor — без исключений и без «undefined» / «NaN» в текстах «Проверки»;
+//     «Проверка» — чем открыть файл, выдать предмет, выполнить задание (SG.packWays): что угодно в пакете — не ошибка, нечем — строка;
 //   — редактор в Chromium: каждая вкладка и каждая строка списков (сырые — тоже) без ошибок страницы;
 //   — плеер в Chromium: пакет с сырыми объектами открывается (normalize), вход, вкладки, коды — без ошибок страницы.
 // node tests/raw-fields.mjs <playwright>        (нужен dist/ — npm run build; ~30 с)
@@ -115,6 +116,32 @@ console.log('Логика: полный пакет + сырые объекты')
   tryIt('voiceConfig', () => { for (const a of accs.slice(0, 4)) SG.voiceConfig(G, st(a, 1)); });
   tryIt('centerRules, allCodes, usedFiles, menuTabs', () => { SG.centerRules(G); SG.allCodes(G); SG.usedFiles(G); SG.menuTabs(G); });
   tryIt('appsFor — каждому аккаунту', () => { for (const a of accs) SG.appsFor(G, a, 1, []); });
+  // П75: «Проверка» — закрытый предмет, файл, задание: чем бы пакет их ни открывал — не ошибка; нечем — строка
+  {
+    const P75 = (o) => SG.problems(SG.normalize(Object.assign({ accounts: [{ id: 'a', name: 'А' }, { id: 'b', name: 'Б' }],
+      apps: [{ id: 'p', name: 'ПРБ', start: false }], blocks: [{ id: 'f', title: 'ФЛ', chapter: 1 }, { id: 's', title: 'СТ', story: true, start: true, chapter: 1 }], tasks: [{ id: 't', title: 'ЗД' }] }, o)), {})
+      .map((x) => x.text).filter((t) => /ни один код его не открывает|нечем выполнить/.test(t)).map((t) => (/ПРБ|ФЛ|ЗД/.exec(t) || ['?'])[0]).sort().join();
+    const app = { type: 'app', app: 'p' }, open = { type: 'open', blocks: ['f'] }, done = { type: 'task', task: 't', op: 'done' }, all = [app, open, done];
+    const base = { a: P75({}), f: (l) => [{ id: 's', title: 'СТ', story: true, start: true, chapter: 1, readActions: l }, { id: 'f', title: 'ФЛ', chapter: 1 }] };
+    const T2 = (o) => [{ id: 't', title: 'ЗД' }, Object.assign({ id: 't2', title: 'второе', doneEvent: 'e' }, o)];
+    const good = { 'код': { codes: [{ id: 'c', code: 'C1', actions: all }] }, 'правило': { rules: [{ id: 'r', name: 'пр', on: 'event', event: 'e', actions: all }] },
+      'при получении задания': { tasks: T2({ getActions: all }) }, 'награда': { tasks: T2({ actions: all }) }, 'прочитанный файл': { blocks: base.f(all) },
+      'мини-игра': { games: [{ id: 'g', name: 'иг', okActions: all }] }, 'сбой': { glitches: [{ id: 'gl', name: 'сб', fixActions: all }] } };
+    const bad = Object.entries(good).filter(([, o]) => P75(o) !== '').map(([k, o]) => k + ': ' + P75(o));
+    ok(base.a === 'ЗД,ПРБ,ФЛ' && !bad.length, '«Проверка»: нечем открыть — три строки; открывает ' + Object.keys(good).join(', ') + ' — ни одной' + (bad.length ? ' — НЕТ: ' + bad.join(' | ') : ''));
+    const perf = SG.TASK_PERF.map((x) => x[0]).filter(Boolean).filter((k) => /ЗД/.test(P75({ tasks: [{ id: 't', title: 'ЗД', perf: k }] })));
+    ok(!perf.length && !/ЗД/.test(P75({ tasks: [{ id: 't', title: 'ЗД', examApp: 'look' }] })) && !/ЗД/.test(P75({ tasks: [{ id: 't', title: 'ЗД', doneEvent: 'e' }] })), 'особые задания, осмотр, событие — выполнимы' + (perf.length ? ' — НЕТ: ' + perf.join() : ''));
+    const none = { 'сам себя': { codes: [{ id: 'c', code: 'C1', app: 'p', actions: [app] }], blocks: [{ id: 'f', title: 'ФЛ', story: true, chapter: 1, readActions: [open] }], tasks: [{ id: 't', title: 'ЗД', actions: [done] }] },
+      'задание только открывают или снимают': { rules: [{ id: 'r', name: 'пр', on: 'event', event: 'e', actions: [{ type: 'task', task: 't', op: 'open' }, { type: 'task', task: 't', op: 'drop' }] }] } };
+    const miss = Object.entries(none).filter(([, o]) => P75(o) !== 'ЗД,ПРБ,ФЛ').map(([k, o]) => k + ': ' + P75(o));
+    ok(!miss.length, 'настоящие видны: ' + Object.keys(none).join('; ') + (miss.length ? ' — НЕТ: ' + miss.join(' | ') : ''));
+    const trap = { id: 'c', code: 'C1', app: 'p', trap: true, trapAny: true, trapText: 'x' };
+    ok(!/ПРБ/.test(P75({ codes: [trap] })) && /ПРБ/.test(P75({ codes: [trap, { id: 'c2', code: 'C2', app: 'p', answer: 'x' }] })), 'на предмете только ловушки «любым прибором» — выдавать не надо; есть обычный код — надо');
+    const sc = { on: true, scene: true, fallInfo: 'f' };
+    ok(!/ФЛ/.test(P75({ duel: sc })) && /ФЛ/.test(P75({ duel: Object.assign({}, sc, { on: false }) })) && !/ФЛ/.test(P75({ blocks: [{ id: 'f', title: 'ФЛ', story: true, chapter: 1, openMin: 5 }] })) && !/ФЛ/.test(P75({ header: { items: [{ tap: { kind: 'block', block: 'f' } }] } })), 'файл открывает сцена, срок «не позже», нажатие в шапке');
+    const cz = (perf) => SG.problems(SG.normalize({ accounts: [{ id: 'a', name: 'А' }], censor: { on: true, pairs: 'это слово | ответ' }, tasks: [{ id: 't', title: 'ЗД', perf, perfText: 'это слово' }] }), {}).some((x) => /срабатывает фильтр/.test(x.text));
+    ok(cz('speech') && !cz('dark'), 'фильтр: у «прочесть вслух» — строка, у «незаметно от других телефонов» — нет');
+  }
 }
 
 /* ---------- 3. Редактор: все вкладки и строки списков ---------- */

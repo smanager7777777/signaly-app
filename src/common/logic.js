@@ -3549,6 +3549,38 @@
   }
 
   /* Проблемы пакета — для редактора. Возвращает [{level: 'error'|'warn', text}] */
+  /* П75: чем в пакете открыть файл, выдать предмет, выполнить задание — {app, block, task}: {id: 1}. Действия — у чего угодно (код,
+     правило, задание, прочитанный файл, мини-игра, сбой, экспедиция…), поэтому обход всего пакета, а не список мест. Ещё: файл — «не
+     позже», сцена потасовки, нажатие в шапке; задание — событие, осмотр, «как выполняется» (perf); предмет — на нём только ловушки «любым
+     прибором» (выдавать его не надо). Сам себя никто не открывает: код прибора — этот прибор, «после прочтения» — этот файл, награда —
+     своё задание. «Задание → открыть» и «→ снять» — не выполнение. */
+  function packWays(game) {
+    var w = { app: {}, block: {}, task: {} };
+    function put(kind, id, own) { if (id && !(own && own[kind] === id)) w[kind][id] = 1; }
+    function walk(x, own) {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(function (y) { walk(y, own); }); return; }
+      [x.opens, x.deniedOpens, x.type === 'open' ? x.blocks : null].forEach(function (l) { if (Array.isArray(l)) l.forEach(function (id) { put('block', id, own); }); });
+      if (x.kind === 'block') put('block', x.block, own);
+      if (x.type === 'app') put('app', x.app, own);
+      if (x.type === 'task' && x.op !== 'open' && x.op !== 'drop') put('task', x.task, own);
+      Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === 'object') walk(x[k], own); });
+    }
+    Object.keys(game).forEach(function (k) {
+      (Array.isArray(game[k]) ? game[k] : [game[k]]).forEach(function (o) {
+        if (!o || typeof o !== 'object') return;
+        walk(o, k === 'codes' ? (o.app && !(o.trap && o.trapAny) ? { app: o.app } : null) : k === 'blocks' ? { block: o.id } : k === 'tasks' ? { task: o.id } : null);
+      });
+    });
+    var onApp = {};
+    (game.codes || []).forEach(function (c) { if (c.app) (onApp[c.app] = onApp[c.app] || []).push(c); });
+    Object.keys(onApp).forEach(function (id) { if (onApp[id].every(function (c) { return c.trap && c.trapAny; })) w.app[id] = 1; });
+    (game.blocks || []).forEach(function (b) { if (b.story && b.openMin > 0 && b.chapter !== 0) w.block[b.id] = 1; });
+    var d = game.duel;
+    if (d && d.on && d.scene) [d.fallInfo, d.fallSynth].forEach(function (id) { put('block', id); });
+    (game.tasks || []).forEach(function (t) { if (t && (t.doneEvent || t.examApp || t.perf)) w.task[t.id] = 1; });
+    return w;
+  }
   function problems(game, files) {
     var out = [];
     var seen = {};
@@ -3607,15 +3639,7 @@
       });
       if (c.chapter > game.chapters.length) err('Код «' + label + '»: глава ' + c.chapter + ' не существует');
     });
-    function opensBlock(id) {
-      return game.codes.some(function (c) {
-        return c.opens.indexOf(id) >= 0 || c.deniedOpens.indexOf(id) >= 0 ||
-          c.variants.some(function (v) { return v.opens.indexOf(id) >= 0; }) ||
-          (c.buttons || []).some(function (b) { return b.steps.some(function (s) { return s.opens.indexOf(id) >= 0 || s.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); }); }) ||
-          c.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; });
-      }) || game.rules.some(function (r) { return r.actions.some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); }) ||
-        game.blocks.some(function (b) { return (b.readActions || []).some(function (a) { return a.type === 'open' && (a.blocks || []).indexOf(id) >= 0; }); });
-    }
+    var ways = packWays(game);   // П75
     // П13 (Т4-3): общие переменные
     var sharedSeen = {};
     (game.shared || []).forEach(function (v) {
@@ -3685,7 +3709,7 @@
       if (!b.title) warn('Блок без названия');
       if (b.chapter > game.chapters.length) err('Блок «' + name + '»: глава ' + b.chapter + ' не существует');
       var mp = mPair(game, b);
-      if (!b.start && !b.share && !mp && !opensBlock(b.id)) warn('Блок «' + name + '» закрыт, но ни один код его не открывает');
+      if (!b.start && !b.share && !mp && !ways.block[b.id]) warn('Блок «' + name + '» закрыт, но ни один код его не открывает — и ни задание, ни правило, ни другой файл, ни срок «не позже».');
       // П32: сюжетный файл
       if (b.mOf && !mp) err('Файл «' + name + '»: пары для «М» нет (блок удалён)');
       [['audio', 'запись'], ['flash', 'вспышка (видео)']].forEach(function (f) { if (b[f[0]] && files && !files[b[f[0]]]) err('Файл «' + name + '», ' + f[1] + ': нет файла ' + b[f[0]]); });
@@ -3711,8 +3735,7 @@
       });
     }
     game.apps.forEach(function (a) {
-      if (!a.start && !game.codes.some(function (c) { return c.actions.some(function (x) { return x.type === 'app' && x.app === a.id; }); }))
-        warn('Прибор «' + a.name + '» закрыт, но ни один код его не открывает');
+      if (!a.start && !ways.app[a.id]) warn('Прибор «' + a.name + '» закрыт, но ни один код его не открывает — и ни задание, ни правило, ни прочитанный файл не выдаёт.');
     });
     game.accounts.forEach(function (a) { checkItems(a.items, 'Аккаунт «' + (a.name || '?') + '»'); });
     game.blocks.forEach(function (b) { checkItems(b.items, 'Блок «' + (b.title || '?') + '»'); });
@@ -3874,7 +3897,8 @@
       if (!rowsOf(t.perfText).length) err(nm + ': нет текста, который надо произнести.');
       if (t.perf === 'debate' && !rowsOf(t.perfText2).length) err(nm + ': нет фраз второго участника.');
       if (t.perf === 'route' && !rowsOf(t.perfSys).length) warn(nm + ': нет списка систем.');
-      if (cz && cz.on) rowsOf(t.perfText).concat(rowsOf(t.perfText2)).forEach(function (x) { var f = censorFind(cz, x); if (f) warn(nm + ': в тексте есть то, на что срабатывает фильтр у стоящих рядом: «' + f.hit + '».'); });
+      // П75: «незаметно от других телефонов» — фраза и должна быть запретной
+      if (cz && cz.on && t.perf !== 'dark') rowsOf(t.perfText).concat(rowsOf(t.perfText2)).forEach(function (x) { var f = censorFind(cz, x); if (f) warn(nm + ': в тексте есть то, на что срабатывает фильтр у стоящих рядом: «' + f.hit + '».'); });
     });
     // П59 (К9): зависимости
     (game.deps || []).forEach(function (d) {
@@ -3986,7 +4010,7 @@
   }
   /* П47 (К6-а): задания — ссылки «после», круг, открытие без события, выполнение без способа */
   function taskProblems(game, err, warn) {
-    var T = (game.tasks || []).map(tn), used = JSON.stringify([game.codes, game.rules, game.games, game.apps, T]);
+    var T = (game.tasks || []).map(tn), ways = packWays(game);
     T.forEach(function (t) {
       var nm = '«' + t.title + '»';
       t.after.forEach(function (id) { if (!byId(T, id)) err('Задание ' + nm + ': в «после заданий» — удалённое задание.'); });
@@ -3998,7 +4022,7 @@
         if (x && x.chapter === t.chapter && x.openMin > t.openMin) warn('Задание ' + nm + ': «не позже» (' + t.openMin + ' мин) раньше, чем у задания из «после» «' + x.title + '» (' + x.openMin + ' мин) — то закроется раньше своего срока.');
       });
       if (t.mode === 'one' && t.picks > 1 && taskCands(game, t).length && taskCands(game, t).length < t.picks) warn('Задание ' + nm + ': назначить ' + t.picks + ', а кандидатов ' + taskCands(game, t).length + '.');
-      if (!t.doneEvent && used.indexOf('"task":"' + t.id + '"') < 0) warn('Задание ' + nm + ': его нечем выполнить (нет действия «Задание → выполнено» у кода, правила, мини-игры и нет события) — только с пульта.');
+      if (!ways.task[t.id]) warn('Задание ' + nm + ': его нечем выполнить (нет действия «Задание → выполнено» у кода, правила, мини-игры, нет события и «Как выполняется») — только с пульта.');
       var seen = {}, stack = [t.id];
       while (stack.length) {
         var x = byId(T, stack.pop());
@@ -4396,7 +4420,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    packWays: packWays, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,
