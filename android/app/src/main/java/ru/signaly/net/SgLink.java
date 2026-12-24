@@ -167,6 +167,22 @@ public class SgLink {
     }
   }
 
+  /** Своё записанное, которое до центра ещё не дошло, новее его состояния (прибавки — нет: они могли уже дойти). */
+  boolean overlay(Map<String, Object> o) {
+    Map<String, Object> st = SgJson.m(o.get("state"));
+    boolean any = false;
+    synchronized (outbox) {
+      if (st != null) for (Sent x : sent) {
+        Map<String, Object> q = SgJson.obj(x.text);
+        String k = SgJson.s(q, "key");
+        if (!"set".equals(SgJson.s(q, "t")) || k == null || q.get("add") != null) continue;
+        if (q.get("value") == null) st.remove(k); else st.put(k, q.get("value"));
+        any = true;
+      }
+    }
+    return any;
+  }
+
   void got(Map<String, Object> o) {
     if (!cs.equals(SgJson.s(o, "cs"))) return;
     long n = SgJson.l(o, "cn", 0);
@@ -254,7 +270,7 @@ public class SgLink {
             if (o != null) {
               track(o);
               String ty = SgJson.s(o, "t");
-              if ("welcome".equals(ty)) welcome(c, SgJson.l(o, "rel", 0) > 0);
+              if ("welcome".equals(ty)) { if (overlay(o)) text = SgJson.str(o); welcome(c, SgJson.l(o, "rel", 0) > 0); }
               else if ("got".equals(ty)) { got(o); return; }   // странице не нужно
               SgReplica r = replica;
               if (r != null) r.feed(o);

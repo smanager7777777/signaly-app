@@ -153,6 +153,9 @@ try {
   await page2.evaluate(() => { SgTermNet.shareAdd('sv', 5); SgTermNet.event('f5'); });
   bad.heal(); await page2.reload(); await link();
   ok(!!(await mV.wait((o) => o.kind === 'event' && o.body.name === 'f5', 9000)), 'В4: и если терминал в этот миг перезагрузили');
+  bad.freeze(); await page2.evaluate(() => { SgTermNet.share('sv2', 3); window.WS = []; SgTermNet.listen((ty, o) => { if (ty === 'status' && o) window.WS.push(o.state['var:sv2']); }); });
+  bad.heal(); await link();
+  ok(await page2.evaluate(() => window.WS[0]) === 3, 'В4: своё, ещё не дошедшее, при новой связи не откатывается');
   await page2.reload(); await link(); await sleep(2700); await page2.reload(); await link(); await sleep(500);
   ok(mV.got.filter((o) => o.key === 'var:sv').map((o) => o.value).join() === '2,7' && mV.got.filter((o) => o.t === 'msg' && o.kind === 'event').length === 2, 'В4: повторов нет: ' + mV.got.filter((o) => o.key === 'var:sv').map((o) => o.value).join());
   mV.ws.close(); bad.close(); cV.kill(); await page2.close();

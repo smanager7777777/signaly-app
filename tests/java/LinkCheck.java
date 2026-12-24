@@ -103,8 +103,9 @@ public class LinkCheck {
     ct.start(18788);
     Pipe pipe = new Pipe(18789, 18788);
     final boolean[] upt = { false };
+    final List<String> seent = new ArrayList<>();
     SgLink lt = new SgLink(new SgLink.Listener() {
-      public void onText(String t) { }
+      public void onText(String t) { synchronized (seent) { seent.add(t); } }
       public void onStatus(boolean connected, String i) { upt[0] = connected; }
     });
     lt.start("ws://127.0.0.1:18789", "{\"t\":\"hello\",\"dev\":\"JT\",\"acc\":\"aT\"}");
@@ -115,10 +116,16 @@ public class LinkCheck {
     for (int i = 0; i < 5; i++) lt.send("{\"t\":\"set\",\"key\":\"var:n\",\"add\":1}");
     Thread.sleep(300);
     ok("1".equals(String.valueOf(val(ct, "var:n"))), "сеть пропала молча: центр ничего не получил");
+    lt.send("{\"t\":\"set\",\"key\":\"mine\",\"value\":\"new\"}");
+    synchronized (seent) { seent.clear(); }
+    Thread.sleep(300);   // посредник успел «потерять» и это: в настоящем TCP дыр посередине не бывает
     pipe.lost = false;
     lt.kick(true);
     wait(() -> "6".equals(String.valueOf(val(ct, "var:n"))), 6000);
     ok("6".equals(String.valueOf(val(ct, "var:n"))), "связь вернулась: отправленное дошло, 1 + 5 = " + val(ct, "var:n"));
+    String w0 = "";
+    synchronized (seent) { for (String x : seent) if (w0.isEmpty() && x.contains("\"welcome\"")) w0 = x; }
+    ok(w0.contains("\"mine\":\"new\""), "своё, ещё не дошедшее, при новой связи не откатывается");
     wait(() -> { synchronized (lt.pending()) { return lt.pending().isEmpty(); } }, 6000);
     ok(lt.pending().isEmpty(), "центр записал файл и подтвердил — телефон больше не хранит");
     // ответ центра потерялся: телефон повторит, центр второй раз не прибавит — и после перезапуска центра тоже

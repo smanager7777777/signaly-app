@@ -140,6 +140,8 @@
       if (typeof o.seq === 'number' && o.seq < N.seq) N.seq = o.seq;
       savePos();
       N.rel = !!o.rel;   // старый центр не подтверждает — хранить незачем
+      // своё записанное, которое до центра ещё не дошло, новее его состояния (иначе общая переменная откатится к прежней)
+      queue.forEach(function (m) { if (m.t === 'set' && m.add === undefined) { if (m.value == null) delete N.state[m.key]; else N.state[m.key] = m.value; } });
       queue.forEach(function (m) { raw(m); });
       queue = N.rel ? queue.filter(function (m) { return m.cs; }) : []; saveQueue();
       fire('status', o);

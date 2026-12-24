@@ -114,6 +114,8 @@
   var CS = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), CN = 0, sent = [], ready = null, rel = false;
   function onWelcome(o) {
     rel = !!o.rel;
+    // своё записанное, которое до центра ещё не дошло, новее его состояния (прибавки — нет: они могли уже дойти)
+    if (!plugin) sent.forEach(function (x) { var m = JSON.parse(x.text); if (m.t === 'set' && m.add === undefined) { if (m.value == null) delete N.state[m.key]; else N.state[m.key] = m.value; } });
     if (plugin || ready === ws || !ws) return;
     ready = ws;
     sent.forEach(function (x) { ws.send(x.text); });
