@@ -123,7 +123,7 @@ public class SgLink {
       String t = number(text);
       if (t == null) {   // без подтверждения
         if (up) c.send(text);
-        else if (!fleeting(text)) { outbox.add(text); while (outbox.size() > 2000) outbox.remove(0); }
+        else if (!fleeting(text) || connected()) { outbox.add(text); while (outbox.size() > 2000) outbox.remove(0); }
         return;
       }
       if (up) c.send(t);
@@ -296,7 +296,7 @@ public class SgLink {
         else { err = reason(e); errText = reasonText(err, e); fails++; }
       }
       conn = null;
-      synchronized (outbox) { ready = null; }
+      synchronized (outbox) { ready = null; outbox.removeIf(SgLink::fleeting); }
       cur = null;
       if (!running) break;
       listener.onStatus(false, errText);

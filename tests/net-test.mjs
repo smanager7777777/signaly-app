@@ -250,7 +250,7 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   await sleep(300);
   ok(nPow() === 2, 'стало ложным и снова верным — сработало ещё раз');
   A.send({ t: 'set', key: 'var:door', value: 'Open ' });
-  const p9 = await B2.wait((m) => m.t === 'state' && m.key === 'var:power' && m.value === 9, 2000);
+  const p9 = await B2.wait((m) => m.t === 'state' && m.key === 'var:power' && m.value === 9 && B2.got.indexOf(m) > B2.got.findIndex((x) => x.key === 'var:power' && x.value === 12), 2000);   // В4: не прежняя 9
   ok(!!p9, 'текст сравнивается без регистра и пробелов; действие правила — «−3» к общей переменной (12 → 9)');
 
   // П15: предел общей переменной (bounds) и правило «упёрлась в предел» (limit)
@@ -333,6 +333,30 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   // обычный браузер по адресу центра видит «центр работает»
   const page = await fetch('http://127.0.0.1:' + port + '/').then((r) => r.text()).catch(() => '');
   ok(page.includes('SIGNALY CENTER OK'), 'страница центра в браузере');
+
+  // В4: телефон сломался — персонаж входит на другом: копия данных с прежнего — до welcome, пропущенное — с её места
+  const U = `ws://127.0.0.1:${port}`, who = (dev, more) => new Client(U, Object.assign({ role: 'phone', dev, acc: 'kx', name: 'Икс' }, more));
+  const k1 = who('K1'); await k1.ready; const w1 = await k1.wait((o) => o.t === 'welcome');
+  ok(w1.rel === 1 && !k1.all((o) => o.t === 'keep').length, 'В4: первый телефон персонажа — копии нет');
+  k1.send({ t: 'msg', id: 'kx-1', to: ['acc:kx'], kind: 'open', body: { blocks: ['b1'] } }); const sk1 = (await k1.wait((o) => o.id === 'kx-1' && o.seq)).seq;
+  k1.send({ t: 'keep', seq: sk1, data: { unlocked: ['b1'], storyRead: { b1: 1 } } }); await sleep(100); k1.close(); await sleep(200);
+  const kA = who('KA', { acc: 'ky' }); await kA.ready;
+  kA.send({ t: 'msg', id: 'kx-2', to: ['acc:kx'], kind: 'open', body: { blocks: ['b2'] } });
+  for (let i = 0; i < 450; i++) kA.send({ t: 'msg', id: 'kc-' + i, to: ['acc:kx'], kind: 'chat', body: { text: 'т' + i } });
+  await sleep(500);
+  const k2 = who('K2', { epoch: w1.epoch, since: 999999 }); await k2.ready; await k2.wait((o) => o.id === 'kc-449');
+  const iK = k2.got.findIndex((o) => o.t === 'keep'), iW = k2.got.findIndex((o) => o.t === 'welcome');
+  ok(iK === 0 && iW === 1 && k2.got[0].data.unlocked[0] === 'b1' && k2.got[0].seq === sk1, 'В4: другой телефон — сначала копия данных, потом welcome');
+  ok(k2.all((o) => o.kind === 'chat').length >= 399 && k2.all((o) => o.id === 'kx-2').length === 1 && !k2.all((o) => o.id === 'kx-1').length, 'В4: пропущенное — с места копии; «открыть файл» старше 400 сообщений не теряется');
+  k2.close(); kA.close(); await sleep(150);
+  const k3 = who('K1', { epoch: w1.epoch, since: sk1 }); await k3.ready; await k3.wait((o) => o.t === 'welcome'); ok(!k3.all((o) => o.t === 'keep').length, 'В4: прежнему телефону его же копию не присылают'); k3.close(); await sleep(200);
+  // В4: ответ «можно взять» не дошёл — телефон отменяет, код снова свободен
+  const k4 = who('K4'); await k4.ready; await k4.wait((o) => o.t === 'welcome');
+  k4.send({ t: 'claim', id: 'cz1', key: 'code:z', limit: 1 }); await k4.wait((o) => o.t === 'claimed' && o.id === 'cz1');
+  k4.send({ t: 'unclaim', id: 'cz1', cs: 'q', cn: 1 }); k4.send({ t: 'unclaim', id: 'cz1', cs: 'q', cn: 1 });
+  k4.send({ t: 'claim', id: 'cz2', key: 'code:z', limit: 1 }); const cz2 = await k4.wait((o) => o.t === 'claimed' && o.id === 'cz2');
+  k4.send({ t: 'claim', id: 'cz3', key: 'code:z', limit: 1 }); const cz3 = await k4.wait((o) => o.t === 'claimed' && o.id === 'cz3');
+  ok(cz2 && cz2.ok && cz3 && !cz3.ok, 'В4: отменённая выдача возвращается один раз'); k4.close();
 
   for (const c of [A, M, T, B2, C, M2, ...many]) c.close();
   center.kill();

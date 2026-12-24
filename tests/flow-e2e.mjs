@@ -4,7 +4,8 @@
 // интерлюдия с пульта — экран, темы (свои и общие), кнопка, кого ждём, правило «интерлюдия окончена», чёрный экран; новая
 // глава — экран главы, переписка и системные события стёрты (и после перезапуска), имя по главе, выбор цвета с отсчётом, «кто
 // ещё не начал»; вернулся в сеть — сбои не играют, уведомления одной сводкой; нет связи — плашка; «перемотать к пределу»;
-// авторежим — предложение и сам, без звуков и окон, вернуть с начала следующей главы; чат с мастером вне игры.
+// авторежим — предложение и сам, без звуков и окон, вернуть с начала следующей главы; чат с мастером вне игры;
+// персонаж на другом телефоне — с того же места (В4).
 // node tests/flow-e2e.mjs <playwright> <папка для снимков>     (нужны dist/, javac/java, python3)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -216,6 +217,23 @@ ok(await waitFor(async () => (await cst('auto:aB')) === false), 'глава 3 �
 ok(await waitFor(async () => pA.evaluate(() => { const l = document.getElementById('chscr'); return l.classList.contains('on') && getComputedStyle(l).backgroundColor === 'rgb(179, 18, 29)' && getComputedStyle(l).color === 'rgb(0, 0, 0)'; })), 'A: красный экран главы 3');
 await sleep(5500);
 ok(!/ВЫБЕРИТЕ ЦВЕТ/.test(await dlgText(pA)), 'цвет главы один — выбора нет');
+
+// 7б. В4: телефон сломался — персонаж входит на другом и продолжает с того же места; то, что открыли, пока телефона не было, — тоже
+const own = await pB.evaluate(() => {
+  const P = window.sgPlayer.P, m = P.mine(), b = P.game.blocks.filter((x) => m.unlocked.indexOf(x.id) < 0).slice(0, 2).map((x) => x.id);
+  m.unlocked.push(b[0]); m.apps.push('kp'); m.notes.unshift({ id: 'nk', at: 1, text: 'своя заметка' }); m.storyRead[b[0]] = 5; P.save();
+  return { b, sent: P.keepSend(), again: P.keepSend() };
+});
+ok(own.sent && !own.again, 'копия данных — на центр, без изменений второй раз не шлётся');
+await sleep(300); await pB.context().close(); await sleep(400);
+await pM.evaluate((b) => { window.sgPlayer.net.msg(['acc:aB'], 'open', { blocks: [b] }); window.sgPlayer.net.msg(['all'], 'notify', { title: 'ВСЕМ' }); }, own.b[1]);
+const pC = await phone('B2');
+await enter(pC, NET); await sleep(500); await pC.evaluate(() => { const l = document.querySelectorAll('#dlg.on .dlg-btns .btn'); if (l.length) l[l.length - 1].click(); });
+await enter(pC, game.accounts.find((a) => a.id === 'aB').login);
+ok(await waitFor(() => pC.evaluate((b) => { const m = window.sgPlayer.P.mine(); return b.every((x) => m.unlocked.indexOf(x) >= 0); }, own.b)), 'другой телефон: открытое раньше и открытое без него — на месте');
+ok(await pC.evaluate((b) => { const m = window.sgPlayer.P.mine(); return m.apps.indexOf('kp') >= 0 && m.notes.some((n) => n.text === 'своя заметка') && m.storyRead[b] === 5 && window.sgPlayer.P.state.chapter === 3; }, own.b[0]), 'приборы, заметки, «Прочтено», глава — тоже');
+await pC.evaluate(() => { window.sgPlayer.P.mine().unlocked = ['x1']; window.sgPlayer.P.save(); }); await sleep(400); await pC.reload(); await pC.waitForFunction(() => window.SGNet && window.SGNet.up); await sleep(500);
+ok(await pC.evaluate(() => window.sgPlayer.P.mine().unlocked.indexOf('x1') >= 0 && window.sgPlayer.P.mine().notes.length > 0), 'свои данные телефона копия не затирает');
 
 // 8. на модели: умолчания, «Проверка», прибор до главы, старый пакет
 const D = await pM.evaluate(() => {

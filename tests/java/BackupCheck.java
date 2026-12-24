@@ -83,7 +83,8 @@ public class BackupCheck {
       "at", System.currentTimeMillis() + 6000));
     pm.send(SgJson.map("t", "timer", "id", "t1", "delay", 3600000L, "emit", new ArrayList<>()));
     wait(() -> p1.has("\"c1\"") && p2.has("\"c2\""), 3000);
-    wait(() -> p1.rep.upto() >= 4 && p1.rep.laterCopy().size() == 1 && p1.rep.timersCopy().containsKey("t1"), 6000);
+    wait(() -> p1.rep.upto() >= 3 && p1.rep.laterCopy().size() == 1 && p1.rep.timersCopy().containsKey("t1")
+      && p1.rep.claimsCopy().containsKey("box") && SgJson.l(SgJson.m(p1.rep.claimsCopy().get("box")), "n", 0) == 2, 5000);
 
     Map<String, Object> ca = A.snapshotCopy();
     List<Object> rl = p1.rep.logList();

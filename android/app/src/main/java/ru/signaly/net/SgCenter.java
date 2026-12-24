@@ -57,6 +57,8 @@ public class SgCenter implements SgWs.Handler {
    *  ({t:'got', cs, cn}) после записи файла: центр упал — неподтверждённое отправитель повторит. Хранится в файле центра. */
   Map<String, Object> taken = new LinkedHashMap<>();
   final Map<SgWs.Conn, Map<String, Long>> gots = new LinkedHashMap<>();
+  /** В4: персонаж → {dev, at, seq, data}: последняя копия данных с его телефона (keep.js) — для другого телефона, если этот сломался. */
+  Map<String, Object> keeps = new LinkedHashMap<>();
   /** В4: последние удачные выдачи: номер запроса → [ключ, персонаж] — отменить, если ответ до телефона не дошёл. */
   final LinkedHashMap<String, String[]> grants = new LinkedHashMap<>();
   final Map<String, Map<String, Object>> peers = new LinkedHashMap<>();
@@ -154,6 +156,12 @@ public class SgCenter implements SgWs.Handler {
           case "set": setIn(me, o); break;
           case "claim": claim(c, me, o); break;
           case "unclaim": unclaim(s(o, "id")); break;
+          case "keep":
+            if (me.get("acc") instanceof String && m(o.get("data")) != null) {
+              keeps.put(s(me, "acc"), map("dev", me.get("dev"), "at", now(), "seq", l(o, "seq", 0), "data", o.get("data")));
+              dirty = true;
+            }
+            break;
           case "rules": if ("master".equals(s(me, "role"))) rulesSet(o); break;
           case "timer": timer(o); break;
           case "stat": stat(me, o); break;
@@ -224,8 +232,14 @@ public class SgCenter implements SgWs.Handler {
     Map<String, Object> w = map("t", "welcome", "epoch", epoch, "seq", seq, "now", now(), "state", state,
       "rulesVer", rules.get("ver"), "gen", gen, "rel", 1L);
     if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); }
+    // В4: персонаж вошёл на другом телефоне — сначала копия с прежнего (до welcome: пока ничего не началось), пропущенное — с её места
+    Map<String, Object> kp = acc instanceof String ? m(keeps.get(acc)) : null;
+    if (kp != null && !dev.equals(s(kp, "dev"))) {
+      c.send(SgJson.str(map("t", "keep", "acc", acc, "at", kp.get("at"), "epoch", epoch, "seq", kp.get("seq"), "data", kp.get("data"))));
+      since = Math.min(since, l(kp, "seq", 0));
+    }
     c.send(SgJson.str(w));
-    // пропущенные сообщения (не больше 400 последних)
+    // пропущенные сообщения: 400 последних, а «открыть файл», «функция», «прибор» — все (без них дальше не сыграть)
     List<Object> miss = new ArrayList<>();
     for (Object x : log) {
       Map<String, Object> mm = m(x);
@@ -233,8 +247,9 @@ public class SgCenter implements SgWs.Handler {
     }
     int from = Math.max(0, miss.size() - 400);
     java.util.Set<Long> got = new java.util.HashSet<>();
-    for (int k = from; k < miss.size(); k++) {
+    for (int k = 0; k < miss.size(); k++) {
       Map<String, Object> mm = m(miss.get(k));
+      if (k < from && !MUST.contains(String.valueOf(mm.get("kind")))) continue;
       String full = SgJson.str(mm), v = view(mm, p, full);
       c.send(v);
       if (v.equals(full)) got.add(l(mm, "seq", 0));
@@ -251,6 +266,8 @@ public class SgCenter implements SgWs.Handler {
     sendPeers();
     if (listener != null) listener.onPeers(conns.size());
   }
+
+  static final java.util.Set<String> MUST = new java.util.HashSet<>(java.util.Arrays.asList("open", "module", "app"));
 
   /** П16: {t:'stat', bat, voice, apk, pack, heard} от телефона — на пульт «ТЕЛЕФОНЫ»; услышанное — мастеру строкой «heard». */
   void stat(Map<String, Object> me, Map<String, Object> o) {
@@ -848,6 +865,7 @@ public class SgCenter implements SgWs.Handler {
       log.clear();
       state.clear();
       claims.clear();
+      keeps.clear();
       voices.clear();
       truthsReset();
       signs.clear();
@@ -951,6 +969,7 @@ public class SgCenter implements SgWs.Handler {
       gen = l(o, "gen", 0);
       if (m(o.get("hist")) != null) hist = m(o.get("hist"));
       if (m(o.get("taken")) != null) taken = m(o.get("taken"));
+      if (m(o.get("keeps")) != null) keeps = m(o.get("keeps"));
       winsFromRules();
       Map<String, Object> v = m(o.get("vers"));
       if (v != null) { cv = Math.max(0, l(v, "c", 0)); rv = Math.max(0, l(v, "r", 0)); tv = Math.max(0, l(v, "t", 0)); lv = Math.max(0, l(v, "l", 0)); }
@@ -962,7 +981,7 @@ public class SgCenter implements SgWs.Handler {
   /** Всё состояние — для файла центра, выгрузки и копии (формат один). */
   Map<String, Object> snapshot() {
     return map("epoch", epoch, "seq", seq, "gen", gen, "state", state, "log", log, "claims", claims, "rules", rules, "timers", timers, "later", later,
-      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken);
+      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken, "keeps", keeps);
   }
 
   /** Выгрузка в один кадр WebSocket: не влезает — у самых старых сообщений снимок заменяется пометкой «photoCut». */
@@ -1051,6 +1070,7 @@ public class SgCenter implements SgWs.Handler {
     later = m(d.get("later")) != null ? m(d.get("later")) : new LinkedHashMap<>();
     hist = m(d.get("hist")) != null ? m(d.get("hist")) : new LinkedHashMap<>();
     winsFromRules();
+    keeps = m(d.get("keeps")) != null ? m(d.get("keeps")) : new LinkedHashMap<>();
     advanceTimers(timers, now());
     seq = sq;
     gen = g;

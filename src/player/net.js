@@ -88,6 +88,7 @@
       N.peers = o.peers || [];
       emit('peers', N.peers);
     } else if (o.t === 'ack') emit('ack', o);
+    else if (o.t === 'keep') emit('keep', o);   // В4: копия данных персонажа с прежнего телефона
     else if (o.t === 'busy') { N.busy = o; emit('busy', o); }
     else if (o.t === 'later') { N.later = o.list || []; emit('later', N.later); }
     else if (o.t === 'dropped') emit('dropped', o);
