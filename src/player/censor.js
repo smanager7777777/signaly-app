@@ -41,6 +41,7 @@
     if (o.cancel) { var c = el('button', 'btn dim', 'ОТМЕНА'); c.addEventListener('click', function () { stop(); if (o.onCancel) o.onCancel(); }); btns.appendChild(c); }
     box.appendChild(btns);
     box.hidden = false;
+    box.scrollTop = 0;
     if (P.voiceSync) P.voiceSync();
     if (o.kbd && P.micDead && P.micDead()) kbd();
     tick();
@@ -104,8 +105,9 @@
     if (cur.miss >= 3) { box.querySelector('.say-hint').textContent = T('sayHint'); if (o.kbd) kbd(); }
   }
   function paint() {
-    var i = 0;
-    box.querySelectorAll('.say-text span').forEach(function (s) { var k = words(s.textContent).length, all = k > 0; for (var j = 0; j < k; j++) if (!cur.got[i + j]) all = false; i += k; s.classList.toggle('got', all); });
+    var i = 0, last = null;
+    box.querySelectorAll('.say-text span').forEach(function (s) { var k = words(s.textContent).length, all = k > 0; for (var j = 0; j < k; j++) if (!cur.got[i + j]) all = false; i += k; s.classList.toggle('got', all); if (all) last = s; });
+    if (last && cur.words.length > 14 && last.scrollIntoView) last.scrollIntoView({ block: 'center' });   // читают вслух — экран идёт следом
   }
   function tick() {
     if (!cur || !cur.till) return;

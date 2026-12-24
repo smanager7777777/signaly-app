@@ -247,6 +247,14 @@ await say(pA, 'раз два три четыре'); await say(pA, 'поем мы
 ok(await pA.evaluate(() => window.sgPlayer.P.sayOn() && !window.__fin) && (await got(pA)) === '0|0', 'припев в середине — ещё не конец');
 await say(pA, 'поем мы дружно песню');
 ok(await pA.evaluate(() => window.__fin === 1), 'припев в конце — засчитано');
+const tall = await pA.evaluate(() => {
+  const P = window.sgPlayer.P, b = document.querySelector('#sayw');
+  P.say({ cls: 'perf', title: 'Т', text: Array.from({ length: 60 }, (x, i) => 'строка номер ' + i).join('\n'), cancel: true });
+  const r = { over: b.scrollHeight > b.clientHeight, top: b.querySelector('.say-title').getBoundingClientRect().top, rows: b.querySelector('.say-text').offsetHeight > 60 * 15 };
+  P.sayStop();
+  return r;
+});
+ok(tall.over && tall.top >= 0 && tall.rows, 'длинный текст: начало видно, строки — как в тексте');
 await pM.evaluate(() => window.SGNet.set('taskmate:xDb', { acc: 'aB', at: 1 }));
 await sleep(300);
 await start(pA, 'xDb');
@@ -270,6 +278,7 @@ await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'task', task: 'xDb'
 ok(await waitFor(async () => (await deb(pA)) === '' && (await deb(pB)) === '') && await pB.evaluate(() => !window.sgPlayer.P.perfOn()), 'задание снято с пульта — спор закрыт у обоих');
 await closeDlg(pA); await closeDlg(pB);
 await start(pA, 'xDk');
+await waitFor(() => pB.evaluate(() => !!(window.SGNet.state['dark:aA'] || {}).at));
 const at0 = await pB.evaluate(() => (window.SGNet.state['dark:aA'] || {}).at);
 ok(at0 && await waitFor(() => pB.evaluate((a) => (window.SGNet.state['dark:aA'] || {}).at > a, at0)), 'незаметное: пока окно открыто, телефоны рядом слушают');
 await waitFor(() => pB.evaluate(() => window.sgPlayer.P.perfHear()));

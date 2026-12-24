@@ -1039,6 +1039,9 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 #fwlay .fw-sync{position:absolute;left:0;right:0;bottom:22%;text-align:center;background:#000;color:#fff;padding:10px;font-size:16px;animation:blink 1.4s steps(2) infinite}
 /* П60 (К8): «произнесите», фильтр, «Дебаты», экран поверх всего */
 #sayw,#debw,#coverw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:62;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;overflow:auto}
+/* В2: длинный текст выше экрана — середина через поля, иначе верх уходит за край и до него не докрутить; строки — как в тексте */
+#sayw,#coverw{justify-content:flex-start}
+#sayw:before,#sayw:after,#coverw:before,#coverw:after{content:"";margin:auto}
 #debw{z-index:61;justify-content:flex-start}
 #coverw{z-index:93}
 #sayw[hidden],#debw[hidden],#coverw[hidden]{display:none}
@@ -1047,7 +1050,7 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 .say-title{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
 .say-small{font-size:15px;opacity:.8}
 .say-text{font-size:32px;line-height:1.25;font-weight:700}
-.say-text.long{font-size:18px;font-weight:400;text-align:left}
+.say-text.long{font-size:18px;font-weight:400;text-align:left;white-space:pre-line}
 .say-text span.got{color:var(--accent);text-decoration:underline}
 #sayw.censor .say-text span.got{color:#ffd0d0}
 .say-hint{min-height:20px;font-size:14px;color:var(--warn)}

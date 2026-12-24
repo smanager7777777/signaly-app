@@ -14,6 +14,7 @@
   P.tempNow = function () {
     if (!P.game || !P.acc()) return null;
     var t = P.game.temp, v = t && t.on ? S()['temp:' + me()] : null, st = S()['temp:stop'], ch = P.state.chapter || 1;
+    if (!t || !t.who.length && ['spy', 'hack'].some(function (k) { return (P.mine().mods || {})[k] === 'on'; })) return null;   // В2: свою программу выдали по ходу игры — временная не положена
     if (!v || !v.at || ch !== t.ch || (st && st.at && v.at >= st.at) || (P.greyOn && P.greyOn()) || (P.autoMe && P.autoMe())) return null;
     return { at: v.at, kind: SG.tempKind(P.game, me(), (Net.now() - (P.state.chapterAt || 0)) / 60000) };
   };
