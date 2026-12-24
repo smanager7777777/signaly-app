@@ -3751,6 +3751,11 @@
       if (!t.points.some(function (p) { return !p.opt; })) err('Экспедиция «' + t.name + '»: нет обязательных точек — кончится сразу.');
       t.points.forEach(function (p) { if (!p.code) err('Экспедиция «' + t.name + '»: у точки «' + (p.title || '?') + '» нет QR.'); });
     });
+    // В3 (418, 863): сцена после выстрела
+    if (game.duel && game.duel.on && game.duel.scene) {
+      if (!byId(game.blocks, game.duel.fallInfo)) warn('Потасовка: у сцены не выбран блок сведений — остальным нечего открыть.');
+      if (!(game.boxes || []).some(function (b) { return b.code && b.var && byId(game.res || [], b.res); })) warn('Потасовка: нет хранилища с QR, веществом и переменной — в сцене некуда отдавать дозы.');
+    }
     // П63 (К11): горячая линия
     if (game.line && game.line.on) {
       if (!game.line.code) err('Горячая линия: нет номера.');

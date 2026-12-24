@@ -30,6 +30,9 @@ const dz = await pA.evaluate(() => {
 ok(dz[0].x === 1 && dz[0].m === 4 && dz[0].c === 0 && !dz[0].v && !dz[0].av, 'после сцены — пять доз на всех: сначала не из шкафчика: ' + JSON.stringify(dz[0]));
 ok(dz[1].x === 2 && !dz[1].av && dz[1].m === 1 && dz[1].c === 2, 'меньше пяти — остальное в шкафчике: ' + JSON.stringify(dz[1]));
 
+const pb = await pA.evaluate(() => { const S = window.SG, f = (o) => S.problems(S.normalize(Object.assign({ accounts: [{ id: 'a', name: 'А' }], blocks: [{ id: 'b1', title: 'Сведения' }], res: [{ id: 'r1', name: 'Р', var: 'r' }] }, o))).filter((x) => /Потасовка/.test(x.text || x.t || JSON.stringify(x))).length; return [f({ duel: { on: true } }), f({ duel: { on: true, fallInfo: 'b1' }, boxes: [{ id: 'x', name: 'С', code: 'Q1', var: 'v', res: 'r1' }] }), f({ duel: { on: true, scene: false } }), f({})]; });
+ok(pb.join() === '2,0,0,0', '«Проверка»: сцена без сведений и без хранилища: ' + pb.join());
+
 console.log('Потасовка вдвоём (06, 187, 881)');
 for (const p of PAGES) { await closeDlg(p); await p.evaluate(() => {
   const g = window.sgPlayer.P.game;
