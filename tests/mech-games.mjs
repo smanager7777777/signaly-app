@@ -134,7 +134,7 @@ await enter(pT, '7101');
 await pT.evaluate(() => { const s = document.querySelector('#spy-slider').slider; s.set(s.band()); });
 await pA.evaluate(() => window.sgPlayer.P.voiceHeard('чистый сигнал есть', true));
 ok(await waitFor(async () => /чистый сигнал есть/.test(await pT.locator('#spy-log').textContent())), 'в коридоре — текст чистый');
-await pT.evaluate(() => { const s = document.querySelector('#spy-slider').slider; s.set(s.band() > 50 ? 5 : 95); });
+await pT.evaluate(() => { const s = document.querySelector('#spy-slider').slider; s.set(s.band() > 50 ? 15 : 95, true); });   // П72: «поставил сам» — стоит 5–15 с; прежде падал с 5 до нуля за 0,3 с, и сеанс обрывался до снимка
 await pA.evaluate(() => window.sgPlayer.P.voiceHeard('секретные слова здесь сейчас', true));
 ok(await waitFor(async () => /▒/.test(await pT.locator('#spy-log').textContent())), 'вне коридора — помехи');
 await pT.screenshot({ path: `${shots}/mech-19-spy-slider.png` });
