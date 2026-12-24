@@ -189,4 +189,28 @@ for (let i = 0; i < 3; i++) { await pB.evaluate(() => window.sgPlayer.P.startGam
 ok(await pB.evaluate(() => window.sgPlayer.P.mine().games.mgR.fails) === 2, 'вышел сам — не полный провал');
 await closeDlg(pB);
 
+console.log('Вопрос и четыре варианта (П72; 06, 615)');
+await pB.evaluate(() => { const P = window.sgPlayer.P, S = window.SG; P.game.games.push(S.normGame({ id: 'mgQ', kind: 'quiz', name: 'Памятка', title: 'НАСТРОЙКА', stages: 2, random: false, stageSec: 0, maxErr: 2, okText: 'Настроено',
+  pairs: [{ q: 'Что греет воду?', ok: 'Котёл', no: 'Насос', no2: 'Лампа', no3: 'Окно' }, { q: 'Сколько ламп?', ok: '12', no: '3', no2: '5', no3: '7' }] })); });
+const qzT = () => pB.evaluate(() => { const b = document.querySelector('#mg-play'); return { q: (b.querySelector('.quiz-q') || {}).textContent, a: [...b.querySelectorAll('.quiz-a')].map((x) => x.textContent) }; });
+const qzTap = (t) => pB.evaluate((t) => { [...document.querySelectorAll('#mg-play .quiz-a')].find((x) => x.textContent === t).click(); }, t);
+await pB.evaluate(() => window.sgPlayer.P.startGame('mgQ', 1));
+let qz = await qzT();
+ok(qz.q === 'Что греет воду?' && qz.a.slice().sort().join() === 'Котёл,Лампа,Насос,Окно', 'вопрос и четыре ответа: ' + qz.a.join());
+await sleep(700);
+await pB.screenshot({ path: `${shots}/mech-49-quiz.png` });
+await qzTap('Лампа'); qz = await qzT();
+ok(qz.q === 'Что греет воду?' && (await M.mgs(pB)).err === 1 && (await M.mgs(pB)).stage === 0, 'ошибка — тот же вопрос');
+await qzTap('Котёл'); qz = await qzT();
+ok(qz.q === 'Сколько ламп?' && qz.a.length === 4, 'верно — следующий вопрос; ответы-числа годятся');
+await qzTap('12');
+ok(await waitFor(async () => (await pB.locator('#mg-end-x').textContent()) === 'Настроено'), 'все вопросы — успех');
+await pB.locator('#mg-ok').click(); await sleep(200);
+await pB.evaluate(() => window.sgPlayer.P.startGame('mgQ', 1)); await qzTap('Насос'); await qzTap('Насос');
+ok(await waitFor(async () => (await pB.locator('#mg-end-t').textContent()) === 'ПРОВАЛ'), 'ошибок больше предела — провал');
+await pB.locator('#mg-ok').click();
+const qp = await pB.evaluate(() => { const S = window.SG, f = (x) => S.problems(S.normalize({ accounts: [{ id: 'a', name: 'А' }], games: [Object.assign({ kind: 'quiz', name: 'Тест72', stages: 1 }, x)] })).filter((e) => /Тест72/.test(JSON.stringify(e))).length;
+  return [f({ pairs: [] }), f({ pairs: [{ q: 'a', ok: '1', no: '1', no2: '2', no3: '3' }] }), f({ pairs: [{ q: 'a', ok: '1', no: '2' }] }), f({ pairs: [{ q: 'a', ok: '1', no: '2', no2: '3', no3: '4' }] })]; });
+ok(qp.join() === '1,1,1,0', '«Проверка»: нет вопросов, одинаковые ответы, меньше четырёх: ' + qp.join());
+
 await M.finish('мини-игры');

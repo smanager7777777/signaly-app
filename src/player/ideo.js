@@ -48,6 +48,7 @@
     else if (t.perf === 'debate') debStart(t);
     else if (t.perf === 'route') route(t);
     else if (t.perf === 'dark') dark(t);
+    else if (t.perf === 'letter') P.letterOpen(t);   // П72 — letter.js; фильтр в это время слушает, как в чате (875)
   };
   function sayTask(t, o) {
     running = t;

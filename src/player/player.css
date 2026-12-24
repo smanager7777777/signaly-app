@@ -961,6 +961,25 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 #dlg.rest-win .dlg-box{background:#0c2a18;border-color:#9fe8b8;color:#c8f5d6}
 body.rest-on #dayline{background:#0c2a18;color:#9fe8b8}
 /* П71: блокировка, запрет выделения, ознакомительная */
+/* П72: письмо и финал */
+#letw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:36;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;overflow:auto}
+#letw[hidden],#finw[hidden]{display:none}
+#letw>*{flex:none}
+#letw .let-ask{margin:0;text-align:center;white-space:pre-wrap}
+#letw .let-row{width:100%;display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
+#letw .let-time.late{color:var(--accent)}
+#letw .let-in{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--dim);font:inherit;font-size:17px;line-height:1.35;padding:10px;resize:none;user-select:text;-webkit-user-select:text}
+#letw .kbd{width:100%}
+#letw .btn{width:100%;margin:0}
+.let-text{white-space:pre-wrap}
+#finw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:94;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px;text-align:center;overflow:auto}
+#finw:before,#finw:after{content:"";margin:auto}
+#finw .fin-t{font-size:24px;letter-spacing:.2em;margin:0;line-height:1.5}
+#finw .fin-text{font-size:22px;line-height:1.5;max-width:520px}
+#finw .btn{width:100%;max-width:420px;flex:none}
+#finw .fin-v{padding:16px 10px}
+.quiz-q{font-size:20px;line-height:1.35;margin:0 0 16px;text-align:center}
+.quiz-a{display:block;width:100%;margin:0 0 10px;padding:14px 10px;font:inherit;font-size:17px;line-height:1.3;background:var(--panel);color:var(--text);border:1px solid var(--text);cursor:pointer}
 #lockw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;letter-spacing:.12em}
 #lockw[hidden],#lockw input[hidden]{display:none}
 #lockw .lock-t{font-size:26px;letter-spacing:.25em;margin:0 0 14px}

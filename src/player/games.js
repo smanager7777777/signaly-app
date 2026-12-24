@@ -47,7 +47,8 @@
       return false;
     }
     var pairs = x.pairs.filter(function (p) { return p.ok && p.no && SG.voiceNorm(p.ok) && SG.voiceNorm(p.no); });
-    if (x.kind === 'voice2' && !pairs.length) return false;
+    if (x.kind === 'quiz') pairs = x.pairs.filter(function (p) { return p.q && p.ok && p.no; });   // П72
+    if ((x.kind === 'voice2' || x.kind === 'quiz') && !pairs.length) return false;
     var parts = null;
     if (x.kind === 'qr2') {   // П29: вдвоём и больше — участники: кто запустил + отмеченные в игре
       parts = [me()].concat(x.partners.filter(function (a) { return a !== me() && SG.byId(G.accounts, a); }));
@@ -322,6 +323,21 @@
   };
   var KINDS = {
     voice2: {},
+    /* П72 (06, 615): вопрос и до четырёх ответов — нажать верный; ответы в случайном порядке, ошибка — тот же вопрос, ответы перемешаны */
+    quiz: {
+      stage: function (r, box) {
+        if (!r.qz || r.qz.stage !== r.stage) r.qz = { stage: r.stage, p: r.x.random ? pick() : r.pairs[r.stage % r.pairs.length] };
+        var p = r.qz.p, seq = r.seq, l = [p.ok, p.no, p.no2, p.no3].filter(Boolean).map(function (t, i) { return { t: t, ok: !i, r: Math.random() }; }).sort(function (a, b) { return a.r - b.r; });
+        if (seq === 1) $('mg-hint').textContent = 'НАЖМИТЕ ВЕРНЫЙ ОТВЕТ';
+        box.innerHTML = '';
+        var q = document.createElement('p'); q.className = 'quiz-q'; q.textContent = p.q; box.appendChild(q);
+        l.forEach(function (o) {
+          var b = document.createElement('button'); b.className = 'quiz-a'; b.textContent = o.t;
+          b.addEventListener('click', function () { if (run === r && !r.done && !r.fork && r.seq === seq && !qrBlocked()) { if (o.ok) stageOk(); else stageErr(); } });
+          box.appendChild(b);
+        });
+      }
+    },
     slider: {
       stage: function (r, box) {
         var x = r.x, k = 1 + 0.25 * (r.level - 1);

@@ -37,7 +37,7 @@
     if (P.mgActive && P.mgActive()) { c.phrases = P.mgPhrases().concat(c.phrases); c.digits = false; c.preload = true; }
     else if (P.game && P.game.games && P.game.games.length) c.preload = true;
     if (P.hearOn && P.hearOn()) { c.fwd = true; c.words = P.hearWords(); c.free = P.hearFree(); }   // П60: услышанное целиком — censor.js
-    if (P.modState('dictate') === 'on') c.preload = true;   // П40: голосовой ввод — модель загружена заранее
+    if (P.modState('dictate') === 'on' || (P.letterNeed && P.letterNeed())) c.preload = true;   // П40: голосовой ввод — модель загружена заранее
     return c;
   }
   function realMode() {
@@ -63,7 +63,7 @@
     mode = modeNow();
     if (mode !== 'button') on = false;
     if (plugin) {
-      var c = realMode() === 'off' ? { phrases: [], digits: false, spyable: !!(P.game && SG.spyInGame(P.game)), preload: !!(P.game && P.game.games && P.game.games.length) || P.modState('dictate') === 'on' } : cfg();   // П25: «Перехват» — микрофон и без голоса
+      var c = realMode() === 'off' ? { phrases: [], digits: false, spyable: !!(P.game && SG.spyInGame(P.game)), preload: !!(P.game && P.game.games && P.game.games.length) || P.modState('dictate') === 'on' || !!(P.letterNeed && P.letterNeed()) } : cfg();   // П25: «Перехват» — микрофон и без голоса
       var key = JSON.stringify([realMode(), c, P.game ? P.game.voice.sens : 1]);
       if (key !== sent) {
         sent = key;

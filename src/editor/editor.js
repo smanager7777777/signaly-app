@@ -518,6 +518,7 @@
       tabSilent: '«Допрос»: не вышло',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneScan: 'Сцена: кнопка сканера', sceneScanHint: 'Сцена: подсказка сканера', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
+      letterSend: 'Письмо: кнопка', letterSure: 'Письмо: второе нажатие', letterHold: 'Письмо: отложить', letterLate: 'Письмо: время вышло', letterYour: 'Письмо: в выполненном задании', letterBack: 'Письмо вернулось: заголовок', letterBackWhy: 'Письмо вернулось: почему', finalWait: 'Финал: ожидание', finalVote: 'Финал: голос',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись', radioEar: 'Радио: нет наушника',
       tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
       sayTitle: 'Голос: произнесите', sayHint: 'Голос: не расслышано', sayKbd: 'Голос: ввести текстом', perfGo: 'Задание голосом: начать', perfScan: 'Задание голосом: наведите на', perfNoMate: 'Дебаты: нет напарника', perfTurn: 'Дебаты: ваш ход', perfWait: 'Дебаты: ход напарника', perfSys: 'Счёт: систем', perfAcc: 'Счёт: персонажей', perfDup: 'Бейдж уже засчитан', perfCheck: 'Незаметное задание: проверка', perfHeard: 'Незаметное задание: услышали', sloganAsk: 'Лозунг: запрос', sloganFail: 'Лозунг: провал (экран закрыт)',
@@ -1204,6 +1205,9 @@
         case 'temp': return [selF('Что сделать', a, 'op', [['open', 'открыть'], ['stop', 'больше никому не открывать']], function () { render(); }), a.op === 'stop' ? null : toEd(a)];
         case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
         case 'lock': return [selF('Что сделать', { get on() { return a.on === false ? '0' : '1'; }, set on(v) { a.on = v !== '0'; } }, 'on', [['1', 'заблокировать на всех телефонах'], ['0', 'снять']])];
+        case 'final': return [selF('Что на телефонах', a, 'st', [['wait', 'чёрный экран «ожидание решения» (и голосование на нём)'], ['after', 'личное «после»'], ['off', 'убрать']], function () { render(); }),
+          a.st === 'after' ? selF('Чей итог', { get end() { return String(a.end || 0); }, set end(v) { a.end = +v; } }, 'end', [['0', 'любой'], ['1', 'итог 1'], ['2', 'итог 2'], ['3', 'итог 3']]) : null, h('div', { class: 'hint', text: 'Тексты — «Сцены» → «Финал».' })];
+        case 'letterback': return [h('div', { class: 'hint', text: 'У каждого, кто выполнил задание «письмо», — окно «не доставлено» и его письмо.' })];
         case 'dep': return [selF('Зависимость', a, 'dep', [['', 'все у персонажа']].concat((g.deps || []).map(function (x) { return [x.id, x.name]; }))), selF('Что сделать', a, 'op', [['calm', 'снять (как доза)'], ['start', 'начать сейчас'], ['hold', 'приостановить'], ['go', 'продолжить'], ['off', 'выключить совсем']]), toEd(a)];
         case 'app': return [selF('Прибор', a, 'app', g.apps.map(function (x) { return [x.id, x.name]; })), toEd(a),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Прибор появится, только если персонаж отмечен у прибора в «Кому доступен».' })];
@@ -1280,6 +1284,7 @@
         if (a.type === 'vote' && g.votes[0]) a.vote = g.votes[0].id;
         if (a.type === 'room') { a.st = 'open'; if (g.rooms && g.rooms[0]) a.room = g.rooms[0].id; }
         if (a.type === 'dep') a.op = 'calm';
+        if (a.type === 'final') { a.st = 'wait'; a.end = 0; }
         if (a.type === 'duel') a.to = [];
         if (a.type === 'speech' && g.speeches[0]) a.speech = g.speeches[0].id;
         if (a.type === 'temp') { a.op = 'open'; a.to = []; }
@@ -1573,6 +1578,17 @@
       h('div', { class: 'grid3' }, fld('Предмет', f, 'app', { options: [['', '— нет —']].concat((g.apps || []).map(function (a) { return [a.id, a.name]; })) }), fld('Сколько минут', f, 'min', { type: 'number' }), fld('Цвет экранов', f, 'color', { type: 'color' })),
       h('div', { class: 'f' }, h('label', { text: 'Музыка' }), mediaSelect({ type: 'audio', get file() { return f.music; }, set file(v) { f.music = v || ''; } }, render)));
   }
+  /* П72 (204): финал — личное «после» */
+  function finalEd(g) {
+    var f = g.final = SG.normFinal(g.final);
+    return h('div', { class: 'card final-card' }, h('h3', { text: 'Финал: личное «после»' }), h('div', { class: 'hint', text: 'Коротко: одна-две фразы на чёрном экране. Показывает действие «Финал» (например, по событию терминала) или пульт. Для итога пусто — берётся «любой итог»; пусто всё — экран у персонажа просто закроется.' }),
+      check('Кнопка «ЗАКРЫТЬ» под текстом', f, 'close'),
+      g.accounts.filter(function (a) { return !a.tester; }).map(function (a) {
+        var x = f.after[a.id] || { any: '', e1: '', e2: '', e3: '' };
+        function put() { f.after[a.id] = x; }
+        return h('details', { class: 'fin-acc' }, h('summary', { text: a.name || '?' }), [['any', 'Любой итог'], ['e1', 'Итог 1'], ['e2', 'Итог 2'], ['e3', 'Итог 3']].map(function (k) { return fld(k[1], x, k[0], { area: true, rows: 2, after: put }); }));
+      }));
+  }
   /* П69: каскад поломок */
   function cascadeEd(g) {
     var c = g.cascade = SG.normCascade(g.cascade), rings = (g.games || []).filter(function (x) { return x.kind === 'circle'; });
@@ -1671,7 +1687,7 @@
               return h('div', { class: 'f' }, h('label', { text: a.name || '?' }), mediaSelect({ type: 'audio', get file() { return d.fallBy[a.id]; }, set file(v) { if (v) d.fallBy[a.id] = v; else delete d.fallBy[a.id]; } }, render));
             })), med('Запись жертве — потом', 'deadAudio', 'audio'),
             h('div', { class: 'grid2' }, num('Сколько доз останется на всех (−1 — не менять)', 'doseLeft'), fld('Цвет вернувшегося через минуту', d, 'backColor', { options: [['', 'прежний']].concat(g.palette.map(function (c) { return [c.id, c.name]; })) }))) : null) : null),
-      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g), flowersEd(g)];
+      cascadeEd(g), tabletsEd(g), theftEd(g), bagsEd(g), tripsEd(g), restEd(g), psyEd(g), speechEd(g), flowersEd(g), finalEd(g)];
   }
   /* П63 (К11): горячая линия и чужие записи на радио */
   function lineEd(g) {
@@ -1691,12 +1707,13 @@
   /* П60: особое задание, которое ведёт приложение */
   function perfEd(t) {
     var k = t.perf;
-    return h('div', { class: 'card perf-card' }, h('h3', { text: 'Голосом' }), fld('Как выполняется', t, 'perf', { options: SG.TASK_PERF, after: render }),
-      k === 'visit' ? fld('Отсек (владелец разрешит — выполнено)', t, 'perfSys', { options: [['', '— не выбран —']].concat((P.game.rooms || []).filter(function (r) { return r.owner; }).map(function (r) { return [r.id, r.name]; })) }) : k ? fld(k === 'debate' ? 'Фразы того, кому назначено (каждая с новой строки)' : k === 'route' ? 'Лозунги по порядку (каждый с новой строки)' : 'Текст', t, 'perfText', { area: true, rows: k === 'speech' || k === 'anthem' || k === 'debate' || k === 'route' ? 8 : 2 }) : null,
+    return h('div', { class: 'card perf-card' }, h('h3', { text: 'Ведёт приложение' }), fld('Как выполняется', t, 'perf', { options: SG.TASK_PERF, after: render }),
+      k === 'visit' ? fld('Отсек (владелец разрешит — выполнено)', t, 'perfSys', { options: [['', '— не выбран —']].concat((P.game.rooms || []).filter(function (r) { return r.owner; }).map(function (r) { return [r.id, r.name]; })) }) : k ? fld(k === 'debate' ? 'Фразы того, кому назначено (каждая с новой строки)' : k === 'route' ? 'Лозунги по порядку (каждый с новой строки)' : k === 'letter' ? 'Подсказка над полем (пусто — нет)' : 'Текст', t, 'perfText', { area: true, rows: k === 'speech' || k === 'anthem' || k === 'debate' || k === 'route' ? 8 : 2 }) : null,
       k === 'anthem' ? fld('Сколько последних слов засчитать', t, 'perfTail', { type: 'number' }) : null,
       k === 'debate' ? h('div', {}, fld('Фразы напарника', t, 'perfText2', { area: true, rows: 8 }), fld('Ход, минут', t, 'perfMin', { type: 'number' })) : null,
       k === 'route' ? fld('Системы по порядку', t, 'perfSys', { area: true, rows: 6, hint: '«название | QR», каждая с новой строки. Потом — бейджи всех остальных.' }) : null,
-      k && k !== 'slogan' && k !== 'visit' ? fld('Сколько % слов хватит (0 — как у игры)', t, 'perfStrict', { type: 'number' }) : null);
+      k === 'letter' ? h('div', { class: 'grid2' }, fld('Минут на письмо (0 — без счёта)', t, 'letterMin', { type: 'number', hint: 'Время вышло — только напоминание, текст не пропадёт.' }), fld('Не больше знаков (0 — без предела)', t, 'letterMax', { type: 'number', hint: 'Письма печатает терминал: чем длиннее, тем дольше.' })) : null,
+      k && k !== 'slogan' && k !== 'visit' && k !== 'letter' ? fld('Сколько % слов хватит (0 — как у игры)', t, 'perfStrict', { type: 'number' }) : null);
   }
   /* ---------- П59 (К9; 06, 185, 303, 355–360, 422): зависимости ---------- */
   function pDeps() {
@@ -2092,7 +2109,7 @@
     var g = P.game;
     if (!Array.isArray(g.games)) g.games = [];
     return [h('h1', { text: 'Мини-игры' }),
-      h('p', { class: 'lead', text: 'Виды: «два выбора голосом», ползунок, код под таймером, провода (схема — у напарника), круг (остановить стрелку в зоне), камера на QR (загрузка) и камеры на QR вдвоём и больше; у любой игры можно включить «держать камеру на QR». Уровень (у действия «Мини-игра») делает игру труднее: быстрее ползунок, длиннее код, больше проводов. «Два выбора голосом»: на экране телефона два варианта (и вопрос, если нужен) — игрок говорит верный. Только голос; кнопки — если задать «через N с». Ошибка — её действия и новая пара; провал — много ошибок или вышло время; успех — все этапы. Запуск — действием «Мини-игра» (у кода, правила) или с пульта мастера («ИГРА» → «МИНИ-ИГРЫ»). Выйти из игры до конца — провал.' }),
+      h('p', { class: 'lead', text: 'Виды: «два выбора голосом», вопрос и четыре варианта, ползунок, код под таймером, провода (схема — у напарника), круг (остановить стрелку в зоне), камера на QR (загрузка) и камеры на QR вдвоём и больше; у любой игры можно включить «держать камеру на QR». Уровень (у действия «Мини-игра») делает игру труднее: быстрее ползунок, длиннее код, больше проводов. «Два выбора голосом»: на экране телефона два варианта (и вопрос, если нужен) — игрок говорит верный. Только голос; кнопки — если задать «через N с». Ошибка — её действия и новая пара; провал — много ошибок или вышло время; успех — все этапы. Запуск — действием «Мини-игра» (у кода, правила) или с пульта мастера («ИГРА» → «МИНИ-ИГРЫ»). Выйти из игры до конца — провал.' }),
       twoCol({ key: 'games', items: g.games, label: function (x) { return x.name; }, small: function (x) { return x.stages + ' эт. · пар ' + x.pairs.length + (x.forks.length ? ' · развилок ' + x.forks.length : ''); },
         add: function () { var x = SG.normGame({ name: 'Два выбора', title: 'ВЫБЕРИТЕ ВЕРНОЕ', pairs: [{ q: '', ok: '', no: '' }] }); g.games.push(x); return x; },
         form: function (x, drawList) {
@@ -2102,6 +2119,10 @@
             pairsBox.innerHTML = '';
             x.pairs.forEach(function (p, i) {
               var del = h('button', { class: 'small danger', text: '✕', title: 'Убрать пару', on: { click: function () { x.pairs.splice(i, 1); changed(); drawPairs(); drawList(); } } });
+              if (x.kind === 'quiz') {   // П72
+                pairsBox.appendChild(h('div', { class: 'mg-pair mg-quiz' }, h('div', { class: 'inline' }, fld('Вопрос ' + (i + 1), p, 'q'), del), h('div', { class: 'grid2' }, fld('Верный', p, 'ok'), fld('Неверный', p, 'no')), h('div', { class: 'grid2' }, fld('Неверный', p, 'no2'), fld('Неверный', p, 'no3'))));
+                return;
+              }
               pairsBox.appendChild(h('div', { class: 'grid3 mg-pair' }, fld('Вопрос (по желанию)', p, 'q'), fld('Верный вариант', p, 'ok'),
                 h('div', { class: 'f' }, h('label', { text: 'Неверный вариант' }), h('div', { class: 'inline' }, (function () {
                   var inp = h('input', { type: 'text', value: p.no });
@@ -2109,7 +2130,7 @@
                   return inp;
                 })(), del))));
             });
-            pairsBox.appendChild(h('button', { text: '+ Пара', on: { click: function () { x.pairs.push({ q: '', ok: '', no: '' }); changed(); drawPairs(); drawList(); } } }));
+            pairsBox.appendChild(h('button', { text: x.kind === 'quiz' ? '+ Вопрос' : '+ Пара', on: { click: function () { x.pairs.push({ q: '', ok: '', no: '', no2: '', no3: '' }); changed(); drawPairs(); drawList(); } } }));
           }
           drawPairs();
           return [moveDel(g.games, x, null),
@@ -2118,10 +2139,11 @@
               h('div', { class: 'grid2' }, fld('Название (для мастера и действий)', x, 'name', { after: drawList }), fld('Заголовок на экране', x, 'title')),
               h('div', { class: 'grid3' }, nm('Этапов', 'stages'), nm('Ошибок до провала', 'maxErr'), fld('Повтор', x, 'repeat', { options: SG.GAME_REPEAT, after: function () { render(); } })),
               x.repeat === 'pause' ? nm('Пауза перед новой игрой, минут', 'pauseMin') : null,
-              x.kind === 'voice2' ? check('Пары — случайно (иначе по порядку)', x, 'random') : null,
+              x.kind === 'voice2' || x.kind === 'quiz' ? check(x.kind === 'quiz' ? 'Вопросы — случайно (иначе по порядку)' : 'Пары — случайно (иначе по порядку)', x, 'random') : null,
               fld('После провала — снова', x, 'failFrom', { options: [['zero', 'с нуля'], ['stage', 'с этапа, на котором проиграл']] })),
             x.kind === 'voice2' ? h('div', { class: 'card' }, h('h3', { text: 'Пары вариантов' }),
               h('div', { class: 'hint', text: 'Варианты говорят вслух: пишите словами, как слышится (цифры — словами). Варианты на экране меняются местами случайно. Пар лучше не меньше этапов.' }), pairsBox) : null,
+            x.kind === 'quiz' ? h('div', { class: 'card' }, h('h3', { text: 'Вопросы' }), h('div', { class: 'hint', text: 'Ответы на экране — в случайном порядке, нажимают верный. Ошибся — тот же вопрос, ответы перемешаны. Ответы может держать напарник: положите их в ответ кода или QR.' }), pairsBox) : null,
             x.kind === 'slider' ? h('div', { class: 'card' }, h('h3', { text: 'Ползунок' }), h('div', { class: 'hint', text: 'Ползунок падает сам — игрок ведёт пальцем вверх. Этап — продержать его в коридоре N секунд (коридор понемногу ходит); упал до нуля — ошибка. «Тихие падения» — резкие провалы без подсказки.' }),
               h('div', { class: 'grid2' }, nm('Скорость падения (из 100 в секунду)', 'speed'), nm('Ширина коридора (из 100)', 'band')),
               h('div', { class: 'grid2' }, nm('Держать в коридоре, с', 'holdSec'), nm('«Тихие падения», % в секунду', 'silent'))) : null,

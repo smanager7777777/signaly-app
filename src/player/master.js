@@ -847,6 +847,8 @@
     if ((g.rooms || []).length && P.roomsCard) box.appendChild(P.roomsCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П57 (К5)
     if (P.logCard) box.appendChild(P.logCard({ h: h, card: card, btn: btn, need: need, done: done, stamp: stamp, save: function (n, t) { saveState(t, n); } }));   // П67 (888)
     if ((g.trips || []).length && P.tripCard) box.appendChild(P.tripCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П65
+    if (g.tasks.some(function (t) { return t.perf === 'letter'; })) box.appendChild(P.letterCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П72
+    box.appendChild(P.finalCard({ h: h, card: card, btn: btn, need: need, done: done }));
     if (P.lockCard) box.appendChild(P.lockCard({ h: h, card: card, btn: btn, need: need, done: done }, ask));   // П71
     if (P.cascadeCard && ((g.cascade && g.cascade.rows.length) || (Net.state || {}).cascade)) box.appendChild(P.cascadeCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П69
     if (P.tabletCard && g.blocks.some(function (b) { return b.tablet; })) box.appendChild(P.tabletCard({ h: h, card: card, btn: btn, need: need, done: done }));   // П68

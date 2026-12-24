@@ -690,13 +690,13 @@
   function voteState(v) {
     var prev = vote;
     vote = v && v.on ? v : null;
-    if (!vote && prev && v && v.id === prev.id && !v.quiet && P.acc() && (!v.to || !v.to.length || v.to.indexOf(P.state.account) >= 0)) {
+    if (!vote && prev && v && v.id === prev.id && !v.quiet && !(P.finalOn && P.finalOn()) && P.acc() && (!v.to || !v.to.length || v.to.indexOf(P.state.account) >= 0)) {
       var n = tally(v), best = Math.max.apply(null, n.concat([0]));
       var win = v.options.filter(function (o, i) { return n[i] === best && best > 0; });
       P.dialog({ title: 'ИТОГ ГОЛОСОВАНИЯ', text: '**' + (v.title || '') + '**\n\n' + v.options.map(function (o, i) { return o + ': ' + n[i]; }).join('\n') +
         (win.length ? '\n\nВыбрано: **' + win.join(', ') + '**' : '') });
     }
-    if (vote && voteForMe() && (!prev || prev.id !== vote.id)) { P.sound('note'); if (navigator.vibrate) navigator.vibrate([100, 50, 100]); if (vote.win) P.later(function () { if (vote && myVote() == null) voteDialog(); }); }
+    if (vote && voteForMe() && (!prev || prev.id !== vote.id)) { P.sound('note'); if (navigator.vibrate) navigator.vibrate([100, 50, 100]); if (vote.win && !(P.finalOn && P.finalOn())) P.later(function () { if (vote && myVote() == null) voteDialog(); }); }
     banners();
   }
   function voteDialog() {
@@ -841,9 +841,9 @@
   /* В2 (06, 875): микрофон — и записи, и фильтру, и шпиону (в APK шпиону шлёт служба) */
   function spoken(d, t) { d.fn(t); if (P.spyRelay) P.spyRelay(t, false); if (P.censorHeard) setTimeout(function () { P.censorHeard(t); }, 60); }
   P.dictateOn = function () { return !!(dict && !dict.wait); };
-  P.dictateBtn = function (b, fn) {
+  P.dictateBtn = function (b, fn, free) {   // free — П72: письмо; и без функции «Голосовой ввод»
     function down(e) {
-      if (P.modState('dictate') !== 'on' || dict) return;
+      if ((!free && P.modState('dictate') !== 'on') || dict) return;
       e.preventDefault();
       dict = { fn: fn, b: b };
       b.classList.add('on');
@@ -872,7 +872,7 @@
     b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     b.addEventListener('click', function () {
       var st = P.modState('dictate');
-      if (st === 'on') return;
+      if (free || st === 'on') return;
       P.sound('err');
       P.dialog({ title: st === 'broken' ? P.game.texts.broken : P.game.texts.denied, warn: true });
     });
