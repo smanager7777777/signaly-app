@@ -89,6 +89,38 @@ ok(/duel-start,(.*,)?duel-win,(.*,)?duel-got,(.*,)?shot,scene-gone,scene-dead,sc
 await closeDlg(pB);
 
 
+console.log('Сцена, потасовка: сканер, выбывшие (В3; 06, 187, 368, 863)');
+const st = (k) => pM.evaluate((x) => window.SGNet.state[x] || null, k), setK = (k, v) => pM.evaluate(([a, b]) => window.SGNet.set(a, b), [k, v]), nowC = () => pM.evaluate(() => window.SGNet.now());
+for (const p of PAGES) await p.evaluate(() => { const g = window.sgPlayer.P.game, S = window.SG; g.res = [S.normRes({ id: 'rsT', name: 'Тоник', var: 'tonic' })]; g.boxes.push(S.normBox({ id: 'bxS', name: 'Синтез', code: 'QR-SYNTH', var: 'syn', res: 'rsT' })); });
+await pA.evaluate(() => window.sgPlayer.P.sendChat && window.SGNet.set('scene', null));
+await setK('scene', { st: 'fall', victim: 'aB', at: await nowC() });
+ok(await waitFor(async () => (await pA.locator('#scenew .scene-scan').count()) === 1), 'сцена: у остальных есть кнопка сканера синтезатора');
+await pA.locator('#scenew .scene-scan').click();
+ok(await waitFor(async () => (await pA.locator('#scanlay.on').count()) === 1), 'сканер открывается поверх сцены');
+await pA.evaluate(() => window.sgPlayer.P.sceneScan('QR-CABINET'));
+ok(await waitFor(async () => /СИНТЕЗАТОР/.test(await title(pA))) && !(await pA.locator('#scanlay.on').count()), 'чужой QR в сцене ничего не открывает');
+await closeDlg(pA);
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'term', name: 'tonic', op: '=', value: 2, accs: ['aA'] }])); await sleep(300);
+await pA.evaluate(() => window.sgPlayer.P.sceneScan('QR-SYNTH'));
+ok(await waitFor(async () => /Тоник ×2/.test(await text(pA))), 'QR синтезатора — «сколько отдать»');
+await closeDlg(pA);
+await setK('scene', { st: 'dead', victim: 'aB', at: await nowC() });
+ok(await waitFor(() => pA.evaluate(() => window.sgPlayer.P.isDead('aB'))) && (await pA.evaluate(() => window.sgPlayer.P.msgColor({ from: { acc: 'aB' }, color: '#ff0000' }) !== '#ff0000' && window.sgPlayer.P.msgColor({ from: { acc: 'aA' }, color: '#ff0000' }) === '#ff0000')), 'цвет жертвы в чате — серый');
+await setK('scene', null); await sleep(300);
+const duel = async (o) => { const at = await nowC(); await setK('duelreq', null); await setK('shot', null); await setK('dp:0', null); if (o.dp) await setK('dp:0', Object.assign({ id: at, at }, o.dp)); await setK('duel', Object.assign({ id: at, n: 1, at, free: '', out: '' }, o.duel)); return at; };
+for (const p of PAGES) await p.evaluate(() => { window.sgPlayer.P.game.duel.pickSec = 60; });
+await duel({ duel: { n: 2, pl: ['aA', 'aC', 'aB'], all: ['aA', 'aB', 'aC'], pairs: [['aA', 'aC']], free: 'aB' }, dp: { n: 2, a: 'aA', b: 'aC', win: '-' } });
+ok(await waitFor(async () => { const w = ((await st('duel')) || {}).win; return w && w !== 'aB'; }, 9000), 'соперники выбыли вничью — мошенник без боя не побеждает: ' + ((await st('duel')) || {}).win);
+await duel({ duel: { pl: ['aA', 'aD'], all: ['aA', 'aD'], pairs: [['aA', 'aD']] } });
+await waitFor(async () => /^play/.test(await dv(pA)));
+await setK('auto:aD', { on: true, at: await nowC() });
+ok(await waitFor(async () => ((await st('duel')) || {}).win === 'aA', 9000), 'соперник выбыл посреди боя — победа, бой не ждёт');
+await setK('auto:aA', { on: true, at: await nowC() }); await setK('auto:aD', null);
+ok(await waitFor(async () => ((await st('duel')) || {}).win === 'aD', 12000), 'победитель выбыл, не выстрелив, — следующий');
+await setK('auto:aA', null); await setK('duel', null); await sleep(400);
+for (const p of PAGES) await closeDlg(p);
+
+
 console.log('Кража, блок, долг (П65; 06, 546, 591, 621)');
 for (const p of PAGES) { await p.evaluate(() => {
   const g = window.sgPlayer.P.game, S = window.SG;
@@ -169,6 +201,16 @@ await scan(pB, 'QR-ROOM-A', 'use');
 ok(/ОЖИДАНИЕ/.test(await text(pB)) && await waitFor(async () => /ДАТЬ ДОСТУП.*Медик Тест — Проверить фильтр/s.test(await text(pA))), 'владельцу — «дать доступ?»');
 await press(pA, '^ДА$');
 ok(await waitFor(() => pB.evaluate(() => window.sgPlayer.P.tasksDone().some((t) => t.id === 'vVi'))), 'дал — задание выполнено');
+// В3: хозяин в авторежиме — впускает система; капитану, пойманному в главе 1, обращаться не к кому (621)
+for (const p of PAGES) { await closeDlg(p); await p.evaluate(() => window.sgPlayer.P.game.tasks.push(window.SG.normTask({ id: 'vV2', title: 'Проверить лампу', chapter: 1, opt: true, open: 'manual', who: ['aB'], perf: 'visit', perfSys: 'rmA' }))); }
+await setK('taskopen:vV2', { at: await nowC() }); await setK('auto:aA', { on: true, at: await nowC() });
+await waitFor(() => pB.evaluate(() => window.sgPlayer.P.tasksOpen().some((t) => t.id === 'vV2') && !!window.SGNet.state['auto:aA']));
+await scan(pB, 'QR-ROOM-A', 'use');
+ok(await waitFor(() => pB.evaluate(() => window.sgPlayer.P.tasksDone().some((t) => t.id === 'vV2')), 3000), 'хозяин в авторежиме — задание выполнено без ожидания');
+await setK('auto:aA', null);
+await setK('blk:aT', { until: (await nowC()) + 60000, at: await nowC(), ch: 1, why: 'theft', room: 'rmA', owner: 'aA', res: '' });
+ok(await waitFor(async () => (await blk(pT)).length > 3) && !/апитан/.test((await blk(pT)).split('|')[1].replace(/^.*?ОВАНО/, '')) && !(await pT.locator('#blkw canvas, #blkw svg, #blkw img, #blkw table').count()), 'пойман капитан в главе 1 — без «обратитесь к капитану» и QR: ' + (await blk(pT)));
+await setK('blk:aT', null); await sleep(300);
 await waitFor(async () => (await pB.locator('#dlg.on').count()) > 0); await closeDlg(pB); await sleep(200); await closeDlg(pB); await closeDlg(pA);
 await scan(pB, 'QR-BAG', 'use');
 ok((await text(pB)) === 'Старый билет.', 'багаж: находка — по персонажу');
@@ -193,11 +235,28 @@ await closeDlg(pA);
 await scan(pA, 'QR-ROOM-A', 'look');
 ok(/ещё участников: 1/.test(await text(pA)), 'точка на двоих — нужен ещё один');
 await scan(pB, 'QR-ROOM-A', 'look');
+ok(await waitFor(async () => (await text(pA)) === 'Мост.' && (await text(pB)) === 'Мост.', 4000), 'сошлись — место открылось у обоих, и у ждавшего');
 ok(await waitFor(() => pA.evaluate(() => !window.sgPlayer.P.tripNow() && !!window.SGNet.state['tripdone:tr1'])), 'вдвоём — последняя точка, экспедиция закончена');
 await closeDlg(pA); await closeDlg(pB);
 await scan(pA, 'QR-TRIP', 'look');
 ok(!/НАЧАТЬ/.test((await pA.locator('#dlg .dlg-btns').textContent())), 'второй раз не начинается');
 await closeDlg(pA);
+// В3: «Начать» и точки — в одно и то же мгновение: ничего не теряется
+await pM.evaluate(() => { window.__tr = []; window.sgPlayer.P.on('msg', (o) => { if (o.kind === 'event' && /^trip-|^br/.test(o.body.name)) window.__tr.push(o.body.name); }); });
+for (const p of PAGES) await p.evaluate(() => { window.sgPlayer.P.game.trips = [window.SG.normTrip({ id: 'tr2', name: 'РАЗОМ', code: 'QR-TRIP2', who: ['aA', 'aB'], points: [{ id: 'q1', title: 'Скала', code: 'QR-BAG', text: 'Скала.' }, { id: 'q2', title: 'Мох', code: 'QR-CABINET', text: 'Мох.' }, { id: 'q3', title: 'Мост', code: 'QR-ROOM-A', need: 2, text: 'Мост.', actions: [{ type: 'event', name: 'bridge' }] }] })]; });
+await Promise.all([pA, pB].map((p) => scan(p, 'QR-TRIP2', 'look')));
+await Promise.all([pA, pB].map((p) => p.evaluate(() => [...document.querySelectorAll('#dlg.on .dlg-btns .btn')].find((b) => /НАЧАТЬ/.test(b.textContent)).click())));
+ok(await waitFor(async () => (await pA.evaluate(() => !!window.sgPlayer.P.tripNow())) && (await pB.evaluate(() => !!window.sgPlayer.P.tripNow())), 6000), 'нажали «Начать» одновременно — началась');
+await closeDlg(pA); await closeDlg(pB);
+await Promise.all([scan(pA, 'QR-ROOM-A', 'look'), scan(pB, 'QR-ROOM-A', 'look')]);
+ok(await waitFor(async () => (await text(pA)) === 'Мост.' && (await text(pB)) === 'Мост.', 5000), 'точка на двоих — сканы в одно мгновение сошлись');
+await closeDlg(pA); await closeDlg(pB);
+await Promise.all([scan(pA, 'QR-BAG', 'use'), scan(pB, 'QR-CABINET', 'use')]);
+ok(await waitFor(() => pA.evaluate(() => !window.sgPlayer.P.tripNow() && !!window.SGNet.state['tripdone:tr2']), 6000), 'последние точки одновременно — экспедиция закончена');
+await sleep(500);
+const trE = await pM.evaluate(() => window.__tr.join());
+ok(trE === 'trip-start,bridge,trip-done', 'начало, действия точки, конец — по одному разу: ' + trE);
+await closeDlg(pA); await closeDlg(pB);
 
 
 console.log('Рекреация и психотест (П66; 06, 182, 412, 799, 882)');
@@ -226,6 +285,17 @@ ok(!(await pA.locator('#dlg.on').count()), 'уведомление ждёт');
 await scan(pA, 'QR-MUS2', 'look');
 ok((await title(pA)) === 'Дождь' && await pA.evaluate(() => window.sgPlayer.P.resting()), 'другая музыка — отдых продолжается');
 await closeDlg(pA);
+// В3 (412, 689): бейдж отдыхающего отдых не прерывает; совместную игру с отдыхающим не начать; срок ответа — с конца отдыха
+for (const p of PAGES) await p.evaluate(() => { window.sgPlayer.P.game.accounts.find((a) => a.id === 'aB').badge = 'ID-MEDIC'; });
+await setK('relax:aB', { until: (await nowC()) + 600000, ch: 1, n: 1, last: await nowC() }); await sleep(300);
+await scan(pA, 'ID-MEDIC', 'look');
+ok(await pA.evaluate(() => window.sgPlayer.P.resting()), 'бейдж того, кто тоже отдыхает, — отдых продолжается');
+await closeDlg(pA);
+await setK('relax:aB', null); await sleep(300);
+await pB.evaluate(() => { window.sgPlayer.P.game.games.push(window.SG.normGame({ id: 'gCo', name: 'Вдвоём', kind: 'qr2', partners: ['aA'] })); window.sgPlayer.P.startGame('gCo'); });
+ok(/коллега отдыхает/.test(await text(pB)) && !(await pB.evaluate(() => window.sgPlayer.P.mgRunning())), 'напарник отдыхает — игра не начинается');
+await closeDlg(pB);
+ok(await pA.evaluate(() => { const P = window.sgPlayer.P, w = P.taskCfgWait(); return P.offerLeft({ id: 'нет' }) === w && P.offerLeft({ id: 'нет' }, 'aB') < 0; }), 'срок ответа на задание во время отдыха не идёт');
 await scan(pA, 'QR-CABINET', 'look');
 ok(await pA.evaluate(() => !window.sgPlayer.P.resting() && !window.sgPlayer.P.restMusic()), 'чужой QR — конец');
 await pA.locator('#dlg .dlg-btns .btn').last().click();

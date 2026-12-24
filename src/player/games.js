@@ -56,6 +56,11 @@
         P.dialog({ title: x.title || x.name, text: parts.length < 2 ? 'Нужен напарник: в игре не отмечен ни один участник.' : 'Нет связи — вдвоём не сыграть.' });
         return false;
       }
+      if (P.resting && parts.some(function (a) { return a !== me() && P.resting(a); })) {   // В3 (689): напарник отдыхает
+        P.sound('err');
+        P.dialog({ title: x.title || x.name, warn: true, text: P.game.texts.restMate });
+        return false;
+      }
     }
     var r = rec(x.id);
     r.n++; r.last = now(); P.save();

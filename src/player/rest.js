@@ -10,6 +10,8 @@
   function R() { return P.game && P.game.rest && P.game.rest.on ? P.game.rest : null; }
   function me() { return P.state && P.state.account; }
   function M() { return window.SG_REST_MIN || 60000; }
+  /* В3 (689): когда кончится или кончился отдых — срок ответа на задание считается отсюда (tasks.js) */
+  P.restEndAt = function (acc) { var v = R() ? rec(acc) : {}; return +v.until || +v.last || 0; };
   function rec(acc) { return (Net.state || {})['relax:' + (acc || me())] || {}; }
   P.resting = function (acc) { return !!(P.game && R() && (acc || (P.state && P.acc())) && +rec(acc).until > Net.now()); };
   P.restOn = function () { return !!(P.resting() || (scene0 && scene0())); };
@@ -30,12 +32,14 @@
     var r = R(), k = SG.norm(raw);
     if (!r || !P.acc()) return false;
     var mus = r.music.filter(function (m) { return m.code && SG.norm(m.code) === k; })[0], door = r.code && SG.norm(r.code) === k;
+    var mate = !mus && !door && SG.badgeAcc(P.game, raw);
+    if (mate && mate.id !== me() && P.resting() && P.resting(mate.id)) return false;   // В3 (412): бейдж того, кто тоже отдыхает, отдых не прерывает
     if (!mus && !door) { if (P.resting()) end(); else if (au) stop(); return false; }
     var v = rec(), ch = P.state.chapter || 1, n = v.ch === ch ? v.n || 0 : 0, now = Net.now();
     if (door) {
       if (P.resting()) { say(P.restLine()); return true; }
       if (n >= r.perCh) { P.sound('err'); say(r.enoughText || T('restEnough')); return true; }
-      if (v.last && now - v.last < r.gapMin * M()) { P.sound('err'); say(r.earlyText || T('restEarly')); return true; }
+      if (v.last && now - P.restEndAt() < r.gapMin * M()) { P.sound('err'); say(r.earlyText || T('restEarly')); return true; }
       armed = Date.now();
       P.sound('key');
       say(r.text || T('restPick'));

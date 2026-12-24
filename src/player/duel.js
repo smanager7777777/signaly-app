@@ -1,7 +1,8 @@
 /* СИГНАЛЫ — П64, блок К12 плана, часть а: потасовка «камень-ножницы-бумага», выстрел, сцена после него (06, 187, 188, 245, 418, 420, 798,
    863, 881, 882). Поля — SG.normDuel (src/common/logic.js).
    Ведущего телефона нет: каждый шаг пишет первый по списку участник в сети; молчит — через 2,5 с следующий.
-   Центр: duelreq = {at, to}; duel = {id, n, at, pl, pairs, free, out, win}; dp:<пара> = {id, n, a, b, la, lb, dr, t, at, res, win};
+   В3: выбыл (авторежим) посреди турнира — бой не ждёт, проходит соперник; выбыл победитель — победа последнему, кто проиграл.
+   Центр: duelreq = {at, to}; duel = {id, n, at, pl, pairs, free, out, win, all — все участники}; dp:<пара> = {id, n, a, b, la, lb, dr, t, at, res, win};
    dc:<персонаж> = {k, c}; shot = {by, list, victim, at}; scene = {st, victim, at}: fall — у остальных только два раздела, у жертвы
    темно и запись; gone — тишина и заставка; dead — жертве не доставляется; back — минута без уведомлений, жертва выбирает цвет;
    end — остаются doseLeft доз на всех. Мошенник (cheat) видит выбор соперника; в финале проиграет: части 1 и 3 — всегда. */
@@ -22,35 +23,52 @@
   /* моя очередь писать шаг, назревший в момент since */
   function lead(list, since) { var l = list.filter(function (id) { return !S()['auto:' + id]; }).sort(), i = l.indexOf(me()); return i >= 0 && Net.now() - since >= i * 2500; }
 
+  P.leadOf = lead;   // В3: и экспедиции (trip.js)
+  function gone(id) { return !!S()['auto:' + id]; }
+  /* 187: мошенник не побеждает никогда — даже если соперники выбыли вничью */
+  function winner(x, on, out) {
+    var c = [on, out, x.out].concat(x.pl, x.all || []).filter(function (id) { return id && !gone(id); });
+    return c.filter(function (id) { return id !== D().cheat; })[0] || c[0] || on || x.pl[0];
+  }
+
   /* ---------- турнир ---------- */
   function step() {
     var d = D(), s = S(), q = s.duelreq, x = s.duel, now = Net.now();
     if (!d || !Net.up) return;
     if (q && q.at && (!x || x.id !== q.at)) {
       var pl = (q.to && q.to.length ? q.to : P.game.accounts.map(function (a) { return a.id; })).filter(function (id) { var a = SG.byId(P.game.accounts, id); return a && !a.tester && !s['auto:' + id]; });
-      if (pl.length > 1 && lead(pl, q.at)) { put('duel', Object.assign({ id: q.at, n: 1, at: now + d.restSec * 1000 / 3, pl: pl, out: '' }, SG.duelPairs(pl))); ev('duel-start'); }
+      if (pl.length > 1 && lead(pl, q.at)) { put('duel', Object.assign({ id: q.at, n: 1, at: now + d.restSec * 1000 / 3, pl: pl, all: pl, out: '' }, SG.duelPairs(pl))); ev('duel-start'); }
       return;
     }
-    if (!x || !x.id || x.win) return;
+    if (!x || !x.id) return;
+    if (x.win) {   // победитель выбыл, не выстрелив
+      var w = gone(x.win) && !(s.shot && s.shot.at >= x.id) ? winner(x, '', '') : '';
+      if (w && w !== x.win && !gone(w) && lead(P.game.accounts.filter(function (a) { return !a.tester; }).map(function (a) { return a.id; }), s['auto:' + x.win].at || x.at)) { put('duel', Object.assign({}, x, { win: w, at: now })); ev('duel-win', { acc: w }); }
+      return;
+    }
     x.pairs.forEach(function (p, i) { pairStep(d, x, p, i, now); });
     var all = x.pairs.map(function (p, i) { return cur(x, i); });
     if (!all.every(function (y) { return y && y.win; })) return;
     var end = Math.max.apply(null, all.map(function (y) { return y.at; }).concat([x.at]));
     if (!lead(x.pl, end)) return;
-    var on = all.map(function (y) { return y.win; }).filter(function (w) { return w !== '-'; }).concat(x.free ? [x.free] : []);
+    var on = all.map(function (y) { return y.win; }).filter(function (w) { return w !== '-'; }).concat(x.free ? [x.free] : []).filter(function (id) { return !gone(id); });
     var lost = all.filter(function (y) { return y.win !== '-'; }).map(function (y) { return y.win === y.a ? y.b : y.a; }), out = lost.length ? lost[lost.length - 1] : x.out;
-    if (on.length < 2) { put('duel', Object.assign({}, x, { win: on[0] || out || x.pl[0], at: now })); ev('duel-win', { acc: on[0] || out || x.pl[0] }); return; }
-    put('duel', Object.assign({ id: x.id, n: x.n + 1, at: now + d.restSec * 1000, pl: on, out: out }, SG.duelPairs(on)));
+    if (on.length < 2) { var win = winner(x, on[0], out); put('duel', Object.assign({}, x, { win: win, at: now })); ev('duel-win', { acc: win }); return; }
+    put('duel', Object.assign({ id: x.id, n: x.n + 1, at: now + d.restSec * 1000, pl: on, all: x.all || x.pl, out: out }, SG.duelPairs(on)));
   }
   function cur(x, i) { var y = S()['dp:' + i]; return y && y.id === x.id && y.n === x.n ? y : null; }
   function key(x, i, t) { return x.id + '/' + x.n + '/' + i + '/' + t; }
   function pairStep(d, x, p, i, now) {
+    var y = cur(x, i), who = p.filter(function (id) { return !gone(id); });
+    if (who.length < 2) {   // выбыл — не ждём; оба — никто не проходит
+      if (!(y && y.win) && now >= x.at && lead(who.length ? who : x.all || x.pl, x.at)) put('dp:' + i, Object.assign({ id: x.id, n: x.n, a: p[0], b: p[1], la: 0, lb: 0, dr: 0, t: 1 }, y || {}, { at: now, win: who[0] || '-' }));
+      return;
+    }
     if (p.indexOf(me()) < 0) return;
-    var y = cur(x, i), who = p.filter(function (id) { return !S()['auto:' + id]; });
-    if (!y) { if (now >= x.at && lead(who.length ? who : p, x.at)) put('dp:' + i, { id: x.id, n: x.n, a: p[0], b: p[1], la: 0, lb: 0, dr: 0, t: 1, at: x.at }); return; }
+    if (!y) { if (now >= x.at && lead(who, x.at)) put('dp:' + i, { id: x.id, n: x.n, a: p[0], b: p[1], la: 0, lb: 0, dr: 0, t: 1, at: x.at }); return; }
     if (y.win) return;
     var due = y.at + d.pickSec * 1000 + 1000;
-    if (now < due || !lead(who.length ? who : p, due)) return;
+    if (now < due || !lead(who, due)) return;
     function ch(id) { var v = S()['dc:' + id]; return v && v.k && v.k.split('/').slice(0, 3).join('/') === x.id + '/' + x.n + '/' + i ? v.c : 'r'; }
     var fin = x.pairs.length === 1 && !x.free, r = SG.duelTurn(y, ch(p[0]), ch(p[1]), { cheat: d.cheat, final: fin, lives: d.lives, maxDraw: d.maxDraw });
     r.at = now + 3000;
@@ -87,7 +105,7 @@
       set('r' + opp + Math.ceil((x.at - now) / 1000), '<p class="duel-t">' + SG.esc(T('duelOpp')) + '</p><p class="duel-n">' + SG.esc(nameOf(opp)) + '</p><p class="duel-sec">' + Math.max(0, Math.ceil(((y ? y.at : x.at) - now) / 1000)) + '</p>', '');
       return;
     }
-    if (y.win) { if (now < y.at + 1) { result(d, y, opp); return; } set('e' + y.win, '<p class="duel-out">' + SG.esc(y.win === me() ? T('duelNext') : T('duelOut')) + '</p>', y.win === me() ? '' : 'out'); return; }
+    if (y.win) { if (y.res && now < y.at + 1) { result(d, y, opp); return; } set('e' + y.win, '<p class="duel-out">' + SG.esc(y.win === me() ? T('duelNext') : T('duelOut')) + '</p>', y.win === me() ? '' : 'out'); return; }
     var left = Math.ceil((y.at + d.pickSec * 1000 - now) / 1000), k = key(x, i, y.t), v = S()['dc:' + me()], ov = S()['dc:' + opp];
     if (!v || v.k !== k) { put('dc:' + me(), { k: k, c: mineC }); }
     var part = y.la + y.lb, fin = x.pairs.length === 1 && !x.free, peek = d.cheat === me() && !(fin && (part === 0 || part === 2));
@@ -102,7 +120,7 @@
   }
   var pick = [];
   function winView(d, x) {
-    var w = x.win === me(), got = S()['duelgot:' + x.id];
+    var w = x.win === me(), got = +S()['duelgot:' + x.id] >= x.at;
     if (!w) { set('W' + x.win, '<p class="duel-out">' + SG.esc(T('duelGive')) + '</p><p class="duel-n">' + SG.esc(nameOf(x.win)) + '</p>', ''); return; }
     if (!got) { set('G', '<p class="duel-t">' + SG.esc(T('duelTake')) + '</p><button class="btn" data-a="got">' + SG.esc(T('duelGot')) + '</button>', ''); return; }
     var can = pick.length >= d.minPick || pick.indexOf(me()) >= 0;
@@ -160,7 +178,15 @@
     var due = s.at + len(d, s.st);
     if (Net.now() >= due && lead(P.game.accounts.filter(function (a) { return a.id !== s.victim && !a.tester; }).map(function (a) { return a.id; }), due)) sceneNext(s);
   }
-  function play(name, loop) { var u = name && P.mediaUrl ? P.mediaUrl(name) : ''; if (aud && aud.nm === name) return; if (aud) { aud.pause(); aud = null; } if (!u) return; try { aud = new Audio(u); aud.nm = name; aud.loop = !!loop; if (window.SG_STAND && window.SG_STAND.mute) aud.muted = true; P.audioOut(aud, 't'); aud.play().catch(function () {}); } catch (e) { /* без звука */ } }
+  /* since — когда запись началась: перезапустили приложение — продолжает с нужного места, а не с начала */
+  function play(name, loop, since) { var u = name && P.mediaUrl ? P.mediaUrl(name) : ''; if (aud && aud.nm === name) return; if (aud) { aud.pause(); aud = null; } if (!u) return; try { aud = new Audio(u); aud.nm = name; aud.loop = !!loop; if (since) (function (a) { a.addEventListener('loadedmetadata', function () { var t = (Net.now() - since) / 1000; if (t > 3 && isFinite(a.duration) && a.duration > 0) a.currentTime = loop ? t % a.duration : Math.min(t, a.duration); }); })(aud); if (window.SG_STAND && window.SG_STAND.mute) aud.muted = true; P.audioOut(aud, 't'); aud.play().catch(function () {}); } catch (e) { /* без звука */ } }
+  /* сканер сцены: только синтезатор */
+  P.sceneScan = function (code) {
+    var b = SG.boxOf(P.game, code);
+    if (P.stack.length && P.stack[P.stack.length - 1].id === 'scanlay') P.closeTop();
+    if (!b || !b.var) { P.sound('err'); P.dialog({ title: T('sceneSynth'), warn: true, cls: 'instr', text: T('lookNone') }); return; }
+    setTimeout(function () { P.storeScan(code, 'use'); }, 60);
+  };
   var hushed = false;
   function sceneView() {
     var s = P.game && P.acc() && !(P.autoMe && P.autoMe()) ? SC() : null, d = D(), h = P.hushOn();
@@ -168,7 +194,7 @@
     hushed = h;
     if (!s || P.acc().tester) { if (!sbox.hidden) { sbox.hidden = true; sbox.innerHTML = ''; sdrawn = ''; play('', false); } return; }
     var v = s.victim === me(), k = s.st + s.at + v + (v && s.st === 'back' ? P.mine().sceneCol || '' : '');
-    if (v && s.st !== 'back') play(s.st === 'fall' ? d.fallAudio : d.deadAudio, s.st !== 'fall'); else play('', false);
+    if (v && s.st !== 'back') play(s.st === 'fall' ? d.fallAudio : d.deadAudio, s.st !== 'fall', s.at); else play('', false);
     if (k === sdrawn) return;
     sdrawn = k;
     sbox.innerHTML = '';
@@ -192,6 +218,11 @@
         b.addEventListener('click', function () { P.sound('key'); P.openBlock(bl); if (x[1] === 'sceneInfo') ev('scene-info'); });
         sbox.appendChild(b);
       });
+      if (P.game.boxes.some(function (x) { return x.code && x.var; })) {   // В3 (863): остальные вкладки скрыты — сканер синтезатора здесь же
+        var sc = el('button', 'btn scene-scan', T('sceneScan'));
+        sc.addEventListener('click', function () { P.sound('key'); P.scanOverlay(T('sceneSynth'), T('sceneScanHint'), P.sceneScan, 'instr', { cam: true }); });
+        sbox.appendChild(sc);
+      }
     } else if (s.st === 'gone') {
       var u = d.goneImg && P.mediaUrl(d.goneImg);
       if (u) { var im = el('img'); im.src = u; sbox.appendChild(im); } else sbox.appendChild(el('p', 'duel-out', T('sceneCut')));

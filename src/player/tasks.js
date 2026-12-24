@@ -462,7 +462,10 @@
   P.taskIdleOn = function () { return !!(P.game && P.acc() && idleMine() && !busyNow() && !SG.dayEnded(stateMap(), me(), P.state.chapter || 1)); };
   /* задание с выбором (Т72-37 а): принять — taskans; отказаться — задание другому (система, без отказавшихся), без последствий (634) */
   /* П51 (Т83-7 в): на ответ — wait мин (полоса); вышло — отказ, задание другому; Т83-8 — SG.taskRefuse */
-  function offerLeft(t, s) { return (+(s['taskasg:' + t.id] || {}).at || 0) + cfg().wait * 60000 - Net.now(); }
+  /* В3 (689): предложено отдыхающему — срок идёт с конца отдыха */
+  function offerLeft(t, s, acc) { var w = cfg().wait * 60000; return Math.min(w, Math.max(+(s['taskasg:' + t.id] || {}).at || 0, P.restEndAt ? P.restEndAt(acc || me()) : 0) + w - Net.now()); }
+  P.offerLeft = function (t, acc) { return offerLeft(t, stateMap(), acc); };   // проверки
+  P.taskCfgWait = function () { return cfg().wait * 60000; };
   function offered(t) { return P.tasksOffer().some(function (x) { return x.id === t.id; }); }
   var offerTimer = 0;
   P.taskOfferOpen = function (t) {
@@ -505,8 +508,8 @@
     var s = stateMap(), ch = P.state.chapter || 1;
     T().forEach(function (t) {
       if (!SG.taskIn(t, ch) || t.mode !== 'one' || !s['taskasg:' + t.id] || SG.isTaskClosed(s[SG.taskKey(t.id)])) return;
-      var late = cfg().wait > 0 ? -offerLeft(t, s) : -1;   // 0 — ответа ждать сколько угодно
       SG.taskAssignees(P.game, t, s).some(function (id) {
+        var late = cfg().wait > 0 ? -offerLeft(t, s, id) : -1;   // 0 — ответа ждать сколько угодно
         if (!SG.taskOffered(P.game, t, s, id)) return false;
         // П53: день завершён мастером — ответа не ждать, сразу другому
         if (!SG.dayForced(s, id, ch) && (late < 0 || (id !== me() && late < 3000))) return false;

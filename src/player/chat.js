@@ -355,9 +355,11 @@
   function msgColor(x) {
     var c = C();
     if (x.from.anon) return SG.paletteColor(P.game, c.anonColor) || '';
+    if (x.from.acc && P.isDead && P.isDead(x.from.acc)) return '#8a8a8a';   // В3 (368, 418): жертва — серым, пока её «нет»
     if (x.from.acc === BOSS || (x.ch === 'sys' && x.from.role === 'master')) return SG.paletteColor(P.game, c.bossColor) || x.color;
     return x.color;
   }
+  P.msgColor = msgColor;   // проверки
   function dark(hex) { var c = SG.rgbOf(hex); return c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 60; }
   /* «Расшифровка» (П-56): текст сначала из 0 и 1, буквы проступают по одной за N секунд; один раз на сообщение. */
   var dec = { list: [], t: 0, start: {} };

@@ -155,7 +155,8 @@
             put('blk:' + me(), w); paint();
             P.frontShot().then(function (img) { var n = P.blockOf(); if (img && n) put('blk:' + me(), Object.assign({}, n, { photo: img })); }).catch(function () { /* без снимка */ });
           }));
-          else { box.appendChild(el('div', 'say-title', late ? (H().boss === me() ? T('blkOwner') : T('blkBoth')) : T('blkText'))); if (window.qrcode) box.appendChild(P.qr('SGBLK' + me(), 220)); }
+          else if (late || H().boss !== me()) {   // В3 (621 (4)): пойман сам капитан в главе 1 — обращаться не к кому
+            box.appendChild(el('div', 'say-title', late ? (H().boss === me() ? T('blkOwner') : T('blkBoth')) : T('blkText'))); if (window.qrcode) box.appendChild(P.qr('SGBLK' + me(), 220)); }
         }
         box.appendChild(el('div', 'say-time'));
       }
@@ -171,6 +172,7 @@
     var t = (P.tasksOpen ? P.tasksOpen() : []).filter(function (x) { return x.perf === 'visit' && x.perfSys === room.id; })[0];
     if (!t || !Net.up) return false;
     asked = Date.now();
+    if (S()['auto:' + room.owner]) { allowed({ room: room.id, task: t.id }); return true; }   // В3 (351): хозяин в авторежиме — впускает система, не ждём
     Net.msg(['acc:' + room.owner], 'visitask', { room: room.id, task: t.id, title: t.title });
     P.dialog({ title: room.name, cls: 'instr visit-wait', text: T('visitWait'), buttons: [{ label: 'ОТМЕНА', cls: 'dim' }] });
     setTimeout(function () { if (document.querySelector('#dlg.on.visit-wait')) { P.closeTop(); P.sound('err'); P.later(function () { P.dialog({ title: room.name, warn: true, cls: 'instr', text: T('cabinShut') }); }); } }, window.SG_VISIT_MS || 30000);
@@ -185,9 +187,12 @@
   P.on('kind:visitok', function (b) {
     if (!b || !document.querySelector('#dlg.on.visit-wait') || Date.now() - asked > (window.SG_VISIT_MS || 30000)) return;
     P.closeTop();
+    allowed(b);
+  });
+  function allowed(b) {
     P.taskDone(b.task);
     if (H() && dosesOf(ownerOf(b.room)).length) P.later(function () { P.dialog({ title: roomName(b.room), cls: 'instr visit-rob', text: T('visitRob'), buttons: [{ label: 'ДА', fn: function () { rob(b.room); } }, { label: 'НЕТ', cls: 'dim' }] }); });
-  });
+  }
 
   /* ---------- багаж (186, 309, 882) ---------- */
   function bagScan(b, app) {
