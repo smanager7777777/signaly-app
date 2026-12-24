@@ -8,7 +8,7 @@
    Голосовой ввод (feat.js) служба распознаёт отдельно и сюда не шлёт — P.censorHeard(текст) (06, 875: фильтр слушает и при записи).
    Фильтр: game.censor (SG.normCensor). Сработал — звук, красный экран: ответ крупно, над ним — что сработало; снять — произнести ответ.
    Молчит: пауза, интерлюдия, авторежим, своё «произнесите» и особое задание, censor:all / censor:<персонаж> = {off} или {until},
-   P.censorHold(мс) — горячая линия (879); речь с телефонов (P.speechOn) — её слышат все микрофоны рядом. */
+   P.censorHold(мс) — горячая линия (879); тревога на весь экран — в ней подтверждают лояльность голосом (06, 405 (8); В2); речь с телефонов (P.speechOn) — её слышат все микрофоны рядом. */
 (function () {
   'use strict';
   var P = window.SGP, SG = window.SG, Net = window.SGNet;
@@ -149,7 +149,7 @@
   P.censorOn = function () {
     var c = P.game && P.game.censor;
     return !!(c && c.on && P.acc() && !P.preview && (P.state.chapter || 1) >= c.fromCh && !P.censorOff() && !(P.greyOn && P.greyOn()) && !(P.autoMe && P.autoMe()) &&
-      !(P.restOn && P.restOn()) && !(P.speechOn && P.speechOn()) && Date.now() > holdTo && !cur && !(P.perfOn && P.perfOn()));
+      !(P.restOn && P.restOn()) && !(P.alarmFull && P.alarmFull()) && !(P.speechOn && P.speechOn()) && Date.now() > holdTo && !cur && !(P.perfOn && P.perfOn()));
   };
   /* В2 (06, 875): фильтр слушает и голосовой ввод — его текст приходит отдельно (feat.js) */
   P.censorHeard = function (text) {

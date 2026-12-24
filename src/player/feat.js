@@ -508,6 +508,7 @@
     }
     banners();
   }
+  P.alarmFull = function () { return !!(alarm && alarm.on && alarm.full !== false); };   // В2: идёт тревога на весь экран
   var hidden = false;
   $('alarm-hide').addEventListener('click', function () { hidden = true; $('alarm').classList.remove('on'); });
   function sirenStart() {

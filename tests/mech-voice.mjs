@@ -296,8 +296,14 @@ await say(pB, 'сон лучше всякой еды');
 ok(await waitFor(() => isDone(pB, 'xSl')), 'верно — выполнено');
 await closeDlg(pB);
 
-console.log('Сверка: фильтр и голосовой ввод (06, 875)');
+console.log('Сверка: фильтр — тревога и голосовой ввод (06, 405, 875)');
 await waitFor(() => pB.evaluate(() => window.sgPlayer.P.censorOn()));
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'alarm', alarm: 'al1', on: true }]));
+await waitFor(() => pB.evaluate(() => window.sgPlayer.P.alarmFull()));
+await say(pB, 'корабль плохой');
+ok((await scr(pB)) === '', 'тревога на весь экран (в ней подтверждают лояльность) — фильтр молчит');
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'alarm', on: false }]));
+ok(await waitFor(() => pB.evaluate(() => window.sgPlayer.P.censorOn())), 'отбой — снова действует');
 await pB.evaluate(() => {
   const P = window.sgPlayer.P, b = document.createElement('button'), st = P.modState;
   P.modState = (id) => (id === 'dictate' ? 'on' : st(id));
