@@ -93,7 +93,7 @@
     var w = $('dk-who');
     w.innerHTML = '';
     w.appendChild(h('span', { text: 'Кому:' }));
-    if (!pick.length) { w.appendChild(h('b', { text: 'всем' })); w.appendChild(h('em', { text: 'щёлкните карточку игрока — действия только ему' })); return; }
+    if (!pick.length) { w.appendChild(h('b', { text: 'всем' })); w.appendChild(h('em', { text: 'щелчок по карточке — только этому игроку' })); return; }
     pick.forEach(function (id) { w.appendChild(h('button', { type: 'button', class: 'dk-p', title: 'Убрать', text: U.accName(id) + ' ✕', on: { click: function () { setPick(pick.filter(function (x) { return x !== id; })); } } })); });
     w.appendChild(h('button', { type: 'button', class: 'dk-p all', id: 'dk-all', text: 'ВСЕМ', on: { click: function () { setPick([]); } } }));
   }
@@ -197,7 +197,7 @@
   }
 
   /* ---------- лента ---------- */
-  var items = [], seen = {}, flt = 'all', FLT = [['all', 'всё'], ['game', 'игра'], ['msg', 'сообщения'], ['act', 'пульты'], ['net', 'связь']], feedT = 0;
+  var items = [], seen = {}, flt = 'all', FLT = [['all', 'главное'], ['game', 'игра'], ['msg', 'сообщения'], ['act', 'пульты'], ['net', 'связь'], ['ev', 'служебное']], feedT = 0;
   function push(k, kind, at, who, text, accs) {
     at = +at || Net.now();
     var key = k + '|' + Math.round(at / 1000);
@@ -261,7 +261,7 @@
     else x = P.msgLine(o);
     var to = (o.to || []).filter(function (t) { return /^acc:/.test(t); }).map(function (t) { return t.slice(4); }), dst = x.to || (/^(glitch|fix|open)$/.test(o.kind) ? to.length ? to.map(U.accName).join(', ') : 'всем' : '');
     var text = x.text || (o.kind === 'notify' ? [b.title, b.text].filter(Boolean).join(' — ') : '');
-    push('m' + (o.id || o.seq), /^(chat|notify|report|extra)$/.test(o.kind) ? 'msg' : 'game', o.at, x.who + (dst ? ' → ' + dst : ''), text, [f.acc || b.acc].concat(to));
+    push('m' + (o.id || o.seq), /^(chat|notify|report|extra)$/.test(o.kind) ? 'msg' : o.kind === 'event' ? 'ev' : 'game', o.at, x.who + (dst ? ' → ' + dst : ''), text, [f.acc || b.acc].concat(to));
   });
   /* телефоны вышли из сети и вернулись */
   var onl = null;
@@ -281,7 +281,7 @@
     var f = $('dk-flt'), box = $('dk-list');
     if (!f.children.length) FLT.forEach(function (x) { f.appendChild(h('button', { type: 'button', 'data-f': x[0], text: x[1], on: { click: function () { flt = x[0]; feed(); } } })); });
     Array.prototype.forEach.call(f.children, function (b) { b.classList.toggle('on', b.getAttribute('data-f') === flt); });
-    var l = items.filter(function (x) { return (flt === 'all' || x.kind === flt) && (!pick.length || !x.accs.filter(Boolean).length && x.kind !== 'msg' || x.accs.some(function (a) { return pick.indexOf(a) >= 0; })); }).slice(-200).reverse();
+    var l = items.filter(function (x) { return (flt === 'all' ? x.kind !== 'ev' : x.kind === flt) && (!pick.length || !x.accs.filter(Boolean).length && x.kind !== 'msg' || x.accs.some(function (a) { return pick.indexOf(a) >= 0; })); }).slice(-200).reverse();
     var top = box.scrollTop, hgt = box.scrollHeight;
     box.innerHTML = '';
     l.forEach(function (x) {
@@ -299,18 +299,19 @@
     set('dk-tst', on ? '● на связи' : ts.length ? '○ нет связи ' + Math.max(0, Math.round((Net.now() - p.last) / 60000)) + ' мин' : '○ не подключался', on ? 'ok' : 'bad');
     var bz = s.termbusy && (s.termbusy.until ? s.termbusy.until > Net.now() : Net.now() - s.termbusy.at < 600000) ? s.termbusy : null;
     l.push(['Занят', bz ? (bz.acc ? U.accName(bz.acc) : bz.num || 'да') : 'свободен']);
-    var ev = items.filter(function (x) { return x.kind === 'game' && /^ТЕРМИНАЛ/.test(x.who); }).slice(-1)[0];
+    var ev = items.filter(function (x) { return /^ТЕРМИНАЛ/.test(x.who) && x.kind !== 'net'; }).slice(-1)[0];
     if (ev) l.push(['Последнее', ev.text.replace(/^\[событие\] /, '')]);
     if (s.radio) l.push(['Радио', s.radio.level ? s.radio.view || 'уровень ' + s.radio.level : 'нет сигнала']);
     var vals = SG.sharedValues ? SG.sharedValues(g, vars()) : {};
-    (g.shared || []).filter(function (v) { return !v.personal; }).slice(0, 12).forEach(function (v) { var x = vals[v.name]; l.push([v.label || v.name, x === true ? 'да' : x === false ? 'нет' : String(x)]); });
+    (g.shared || []).filter(function (v) { return !v.personal && String(vals[v.name]) !== String(v.value); }).slice(0, 20).forEach(function (v) { var x = vals[v.name];   // только то, что изменилось с начала игры
+      l.push([v.label || v.name, x === true ? 'да' : x === false ? 'нет' : String(x)]); });
     var k = JSON.stringify(l);
     if (k === tWas) return;
     tWas = k;
     var b = $('dk-tinfo');
     b.innerHTML = '';
-    l.forEach(function (x) { b.appendChild(h('div', { class: 'dk-kv' }, h('span', { text: x[0] }), h('b', { text: x[1] }))); });
     b.appendChild(h('button', { type: 'button', class: 'dk-go', text: 'Изменить переменную', on: { click: function () { P.consoleGo('vars', (g.shared || []).some(function (v) { return !v.personal; }) ? 'ОБЩИЕ ПЕРЕМЕННЫЕ' : 'АВТОМАТИКА И ТЕРМИНАЛ'); } } }));
+    l.forEach(function (x) { b.appendChild(h('div', { class: 'dk-kv' }, h('span', { text: x[0] }), h('b', { text: x[1] }))); });
   }
   function vars() { var o = {}, s = Net.state || {}; Object.keys(s).forEach(function (k) { if (/^var:/.test(k)) o[k.slice(4)] = s[k]; }); return o; }
 

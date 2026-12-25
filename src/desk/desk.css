@@ -86,7 +86,7 @@ body.desk.fx-glow{text-shadow:none}
 .dk-kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid var(--text-8)}
 .dk-kv span{color:var(--dim)}
 .dk-kv b{font-weight:400;text-align:right;min-width:0;overflow-wrap:anywhere}
-.dk-go{margin-top:8px}
+.dk-go{margin:4px 0 6px}
 
 /* справа — пульт целиком */
 #dk-side{min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--dim-40)}
@@ -107,7 +107,8 @@ body.desk.fx-glow{text-shadow:none}
 #dk-side .btn:hover{border-color:var(--accent)}
 #dk-side .btn.warn{border-color:var(--warn)}
 #dk-side .ctask .tbtns .btn{width:auto;margin-top:0;padding:4px 9px}
-#dk-side .cday .btn{margin-top:0;padding:3px 7px}
+#dk-side .cday .btn{margin-top:0;padding:3px 6px;font-size:11px;white-space:nowrap}
+#dk-side .cday td{padding:3px 4px}
 #dk-side .hint{margin-top:6px}
 #dk-side select{max-width:100%;padding:5px 8px;background:var(--bg);color:var(--text);border:1px solid var(--dim-40);font:inherit}
 .desk .ovc .ov-fn{display:block}
@@ -129,6 +130,8 @@ body.desk.fx-glow{text-shadow:none}
   #dk-btns{gap:4px}
   #dk-btns button{padding:4px 7px}
   #dk-low{grid-template-columns:minmax(0,1fr) 240px;gap:7px}
+  #dk-who em{display:none}
+  #dk-side .cday .btn{white-space:normal}
   #dk-chap{font-size:17px}
   #dk-time{font-size:15px}
 }

@@ -307,7 +307,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .note-ed{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--dim);font:inherit;padding:8px;user-select:text;-webkit-user-select:text}
 .note-view{white-space:pre-wrap;text-align:left;max-height:62vh;overflow-y:auto;font-size:14px;line-height:1.35;padding:4px 2px}
 .garbled{color:var(--dim);letter-spacing:.05em}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:80;background:var(--text);color:var(--bg);padding:8px 14px;letter-spacing:.1em;font-size:13px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:80;background:var(--text);color:var(--bg);padding:8px 14px;letter-spacing:.1em;font-size:13px;max-width:90%;text-align:center}
 
 /* ---------- сканер поверх и приборы ---------- */
 .scanlay-body{flex:1;overflow-y:auto;padding:14px}
@@ -1130,7 +1130,6 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 .ovc .ov-dep.d3{color:var(--warn)}
 .btn.ov-wait{margin:0 0 10px;padding:10px;border-color:#ffd23a;color:#ffd23a}
 .toast.warn{background:var(--warn);color:#000;max-width:80%}
-.toast{max-width:90%;text-align:center}
 .cl.act{opacity:.75}
 .ccard.flash{border-color:var(--accent);box-shadow:0 0 12px var(--accent-45)}
 .ccard tr.picked td{color:var(--accent)}

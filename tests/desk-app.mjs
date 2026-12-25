@@ -1,0 +1,57 @@
+// СИГНАЛЫ — ЦУ-1: программа «СИГНАЛЫ Пульт» целиком (Electron): окно открывается, пакет — файлом, вход мастерским кодом, центр
+// находится сам (desk/finder.js, настоящий центр), восемь карточек; камеры и микрофона странице не дают; закрыли и открыли —
+// пакет помнит, код спрашивает, связь возвращается.
+// node tests/desk-app.mjs [путь к программе .exe]    — без пути: desk/ через его Electron (npm ci в desk/; на Linux — под xvfb-run)
+// В сборке GitHub — на Windows: распакованная программа и установленная установщиком.
+import { createRequire } from 'node:module';
+import { mkdirSync, rmSync } from 'node:fs';
+import { resolve, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { buildJava, startCenter } from './net-test.mjs';
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const { _electron } = require('playwright');
+const JSZip = require('jszip');
+const exe = process.argv[2], PORT = 18871, tmp = join(tmpdir(), 'sg-desk-app');
+rmSync(tmp, { recursive: true, force: true });
+mkdirSync(tmp, { recursive: true });
+let passed = 0, failed = 0;
+function ok(c, what) { if (c) { passed++; console.log('  ✓', what); } else { failed++; console.log('  ✗', what); } }
+const waitFor = async (fn, ms = 25000) => { const t = Date.now() + ms; while (Date.now() < t) { if (await fn().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 200)); } return false; };
+buildJava();
+const center = await startCenter(PORT, join(tmp, 'center.json'));
+// свой маленький пакет, а не net-pack: тому нужен ffmpeg, на Windows его нет
+const g = { format: 1, title: 'ПРОБА ПУЛЬТА', version: 1, masterCode: '98765432', chapters: [{ id: 'c1', name: 'Глава 1' }], blocks: [],
+  accounts: ['Инженер', 'Медик', 'Пилот', 'Связист', 'Штурман', 'Механик', 'Биолог', 'Психолог'].map((name, i) => ({ id: 'a' + i, name, num: String(i + 1), login: '1000' + i, modules: ['chat'] })) };
+const zip = new JSZip();
+zip.file('game.json', JSON.stringify(g));
+const pack = await zip.generateAsync({ type: 'nodebuffer' });
+const errors = [];
+async function open() {
+  const app = await _electron.launch(Object.assign({ env: Object.assign({}, process.env, { SG_CENTER_PORT: String(PORT), SG_USER_DATA: join(tmp, 'data') }), timeout: 60000 },
+    exe ? { executablePath: exe, args: [] } : { executablePath: require(join(root, 'desk/node_modules/electron')), args: [join(root, 'desk'), '--no-sandbox'] }));
+  const p = await app.firstWindow();
+  p.on('pageerror', (e) => errors.push(e.message));
+  return { app, p };
+}
+let { app, p } = await open();
+ok(await waitFor(() => p.locator('#scr-boot.on').isVisible()), 'программа открылась — просит пакет');
+ok(await p.evaluate(() => typeof window.sgDesk.find === 'function' && typeof window.require === 'undefined' && !!window.sgDesk.version), 'странице — только поиск центра и версия');
+await p.setInputFiles('#file', { name: 't.sgpack', mimeType: 'application/zip', buffer: pack });
+await p.locator('#dk-login').waitFor();
+await p.fill('#dk-code', g.masterCode); await p.click('#dk-in');
+ok(await waitFor(() => p.evaluate(() => window.SGNet.up)), 'центр найден сам, связь есть: ' + await p.evaluate(() => window.SGNet.url));
+ok(await p.locator('.ovc').count() === 8, 'восемь карточек');
+ok(await p.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => false, () => true)), 'микрофон странице не даётся');
+if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
+await app.close();
+({ app, p } = await open());
+ok(await waitFor(() => p.locator('#dk-login').isVisible()), 'открыли снова — пакет помнит, спрашивает код');
+await p.fill('#dk-code', g.masterCode); await p.click('#dk-in');
+ok(await waitFor(() => p.evaluate(() => window.SGNet.up)), 'связь вернулась');
+ok(!errors.length, 'ошибок на странице нет' + (errors.length ? ': ' + errors[0] : ''));
+await app.close();
+center.kill();
+console.log(failed ? `${passed}/${passed + failed} проверок пройдено` : `ВСЁ ХОРОШО (${passed})`);
+process.exit(failed ? 1 : 0);

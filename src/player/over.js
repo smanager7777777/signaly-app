@@ -144,7 +144,8 @@
     h.appendChild(el('b', 'ov-n', (o.num ? o.num + ' · ' : '') + o.name));
     if (o.bat) h.appendChild(el('span', 'ov-bat' + (!o.bat.c && o.bat.l < LIM.bat ? ' low' : ''), (o.bat.c ? '⚡' : '') + o.bat.l + '%'));
     c.appendChild(h);
-    c.appendChild(el('div', 'ov-p', [o.prof && o.name.indexOf(o.prof) < 0 ? o.prof : '', !o.ever ? 'не входил' : o.on ? o.hands || 'на связи' : 'нет связи ' + dur(o.last), o.on && o.ui && o.ui.sc ? '«' + o.ui.sc + '»' : ''].filter(Boolean).join(' · ')));
+    c.appendChild(el('div', 'ov-p', [o.prof && o.name.indexOf(o.prof) < 0 ? o.prof : '', !o.ever ? 'не входил' : o.on ? o.hands || 'на связи' : 'нет связи ' + dur(o.last)].filter(Boolean).join(' · ')));
+    if (o.on && o.ui && o.ui.sc) c.appendChild(el('div', 'ov-p ov-sc', 'на экране: ' + o.ui.sc));
     var fl = el('div', 'ov-f');
     o.flags.forEach(function (f) {
       var x = el('button', 'ov-fl lv' + f.lv, f.t);
@@ -163,14 +164,14 @@
       if (x.at) r.appendChild(el('em', '', dur(x.at)));
       t.appendChild(r);
     });
-    else t.appendChild(el('div', 'ov-tk none', o.offer.length ? 'Решает: «' + o.offer[0] + '»' : o.wait.length ? 'Кандидат: «' + o.wait[0] + '»' : o.auto ? 'Играет система' : o.ended ? 'День завершён' : o.files ? 'Читает файлы' : o.freeAt && min(o.freeAt) < LIM.idle ? 'Свободен ' + dur(o.freeAt) : 'Заданий нет'));
+    else t.appendChild(el('div', 'ov-tk none', o.offer.length ? 'Решает: «' + o.offer[0] + '»' : o.wait.length ? 'Кандидат: «' + o.wait[0] + '»' : o.auto ? 'Играет система' : o.ended ? 'День завершён' : o.files ? 'Читает файлы' : o.freeAt && min(o.freeAt) < LIM.idle ? 'Свободен' + (min(o.freeAt) ? ' ' + dur(o.freeAt) : '') : 'Заданий нет'));
     if (o.tasks.length > 3) t.appendChild(el('div', 'ov-tk more', 'ещё ' + (o.tasks.length - 3)));
     c.appendChild(t);
     var b = el('div', 'ov-b');
     function bit(cls, text, tip) { var x = el('span', cls, text); if (tip) x.title = tip; b.appendChild(x); }
     bit('ov-files' + (o.files ? ' has' : ''), 'не прочитано: ' + (o.files == null ? '?' : o.files), o.fileNames.join('\n'));
     if (o.fileNames.length) bit('ov-fn', o.fileNames.slice(0, 2).map(function (x) { return '«' + x + '»'; }).join(', ') + (o.files > 2 ? '…' : ''));
-    if (o.dose || o.issued) bit('ov-dose', (o.dose ? o.dose.name + ' ' + dur(o.dose.at) + ' назад' + (o.dose.stolen ? ' (украдено)' : '') : 'не принимал') + (o.issued ? ' · выдано ' + o.issued : ''));
+    if (o.dose || o.issued) bit('ov-dose', (o.dose ? 'принял ' + o.dose.name + ' ' + dur(o.dose.at) + ' назад' + (o.dose.stolen ? ' (украдено)' : '') : 'не принимал') + (o.issued ? ' · выдано ' + o.issued : ''));
     o.deps.filter(function (d) { return d.lv; }).forEach(function (d) { bit('ov-dep d' + d.lv, d.name + ': ' + LV[d.lv] + ' ' + dur(d.at)); });
     if (o.gl.length) bit('ov-gl', '⚠ ' + o.gl.join(', '));
     c.appendChild(b);

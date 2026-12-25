@@ -32,7 +32,7 @@ else {
     win = new BrowserWindow({
       width: 1600, height: 900, minWidth: 1180, minHeight: 640, show: false, autoHideMenuBar: true, backgroundColor: '#0d1412',
       title: 'СИГНАЛЫ Пульт', icon: path.join(__dirname, 'icon.png'),
-      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, additionalArguments: ['--sg-version=' + app.getVersion()] },
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false, additionalArguments: ['--sg-version=' + app.getVersion()] },
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) e.preventDefault(); });

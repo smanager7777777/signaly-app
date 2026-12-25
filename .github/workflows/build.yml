@@ -63,6 +63,7 @@ jobs:
           $R node tests/vox-e2e.mjs playwright shots
           $R node tests/day-e2e.mjs playwright shots
           $R node tests/flow-e2e.mjs playwright shots
+          $R node tests/desk-e2e.mjs playwright shots
 
       - name: Снимки проверки
         if: always()
@@ -135,4 +136,72 @@ jobs:
             "dist/signaly-stand-$SG_VERSION_NAME.html" \
             dist/test-net-pack.sgpack \
             --title "СИГНАЛЫ $SG_VERSION_NAME" \
-            --notes "Приложение для Android (APK), редактор пакетов и стенд телефонов (оба — открыть в Chrome). П25: шпионаж текстом — программа «ПЕРЕХВАТ» (функция «Перехват (шпионаж)»; настройка — «Сеть и события» → «Шпионаж»): речь другого телефона приходит текстом, фразы кодов подсвечены, перегрев; у жертвы — глитчи 0/1, «Проверка линии» и прервать. В test-net-pack: тестировщик 555555 — «ПЕРЕХВАТ», коды прослушки 7101 (Инженер), «УХО МЕДИКА» (Медик), 7103, 7104; «Проверка линии» — ЛИНИЯ или настройки 0000; прервать — РАЗРЫВ или встряхнуть 3 раза. Мини-игра «два выбора голосом» (редактор — вкладка «Мини-игры»; в пакете — коды GAME и GAME2, пульт → «ИГРА» → «МИНИ-ИГРЫ»). Взлом — вкладка «ВЗЛОМ»: ловля волны на шкале, экран цели размыт и читается полосой; у цели — полоса, 0/1, «не те буквы»; защита — встряхнуть 3 раза или ЩИТ. Сбои BITS (0/1) и TYPO (не те буквы). Датчики: «держи ровно» у прибора (Медик → «Пульсоксиметр»), «в руках» (правило «взяли в руки», уведомление HANDS — только тем, у кого телефон в руках). Конструктор мини-игр: ползунок (SLIDE), код под таймером (CODEG), провода со схемой у напарника (WIRES, WIRES2 — уровень 2); ползунок в «ПЕРЕХВАТЕ». Свои звуки (редактор «Общее» → «Свои звуки») и видео в событии (VIDEO). Что проверить — «ЗАМЕТКИ» тестировщика, раздел 0."
+            --notes "Приложение для Android (APK), редактор пакетов и стенд телефонов (оба — открыть в Chrome). Центр управления мастера для второго ноутбука (Windows) — signaly-pult-…-setup.exe: поставить, загрузить пакет, войти мастерским кодом; центр найдётся сам. П25: шпионаж текстом — программа «ПЕРЕХВАТ» (функция «Перехват (шпионаж)»; настройка — «Сеть и события» → «Шпионаж»): речь другого телефона приходит текстом, фразы кодов подсвечены, перегрев; у жертвы — глитчи 0/1, «Проверка линии» и прервать. В test-net-pack: тестировщик 555555 — «ПЕРЕХВАТ», коды прослушки 7101 (Инженер), «УХО МЕДИКА» (Медик), 7103, 7104; «Проверка линии» — ЛИНИЯ или настройки 0000; прервать — РАЗРЫВ или встряхнуть 3 раза. Мини-игра «два выбора голосом» (редактор — вкладка «Мини-игры»; в пакете — коды GAME и GAME2, пульт → «ИГРА» → «МИНИ-ИГРЫ»). Взлом — вкладка «ВЗЛОМ»: ловля волны на шкале, экран цели размыт и читается полосой; у цели — полоса, 0/1, «не те буквы»; защита — встряхнуть 3 раза или ЩИТ. Сбои BITS (0/1) и TYPO (не те буквы). Датчики: «держи ровно» у прибора (Медик → «Пульсоксиметр»), «в руках» (правило «взяли в руки», уведомление HANDS — только тем, у кого телефон в руках). Конструктор мини-игр: ползунок (SLIDE), код под таймером (CODEG), провода со схемой у напарника (WIRES, WIRES2 — уровень 2); ползунок в «ПЕРЕХВАТЕ». Свои звуки (редактор «Общее» → «Свои звуки») и видео в событии (VIDEO). Что проверить — «ЗАМЕТКИ» тестировщика, раздел 0."
+
+  # ЦУ-1: центр управления мастера — программа для Windows (папка desk/). Идёт рядом со сборкой приложения; установщик добавляется
+  # в тот же релиз. Проверяется здесь же, на Windows: распакованная программа и установленная установщиком — с настоящим центром.
+  pult:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desk/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Страница пульта
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: |
+          npm ci
+          SG_VERSION_NAME="$(node -p "require('./package.json').version").${{ github.run_number }}" npm run build
+          node tools/desk-app.mjs ${{ github.run_number }}
+      - name: Установщик
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          cd desk
+          npm ci
+          npm run dist
+          ls -la ../dist/pult
+      - name: Программа открывается и находит центр
+        run: |
+          mkdir -p shots
+          SHOT=shots/pult-windows.png node tests/desk-app.mjs "$PWD/dist/pult/win-unpacked/signaly-pult.exe"
+      - name: Установить и проверить установленную
+        run: |
+          "$PWD/dist/pult/signaly-pult-0.1.${{ github.run_number }}-setup.exe" //S
+          sleep 5
+          EXE=$(find "$LOCALAPPDATA/Programs" -name signaly-pult.exe | head -1)
+          echo "установлено: $EXE"
+          node tests/desk-app.mjs "$(cygpath -w "$EXE")"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pult
+          path: |
+            dist/pult/*-setup.exe
+            shots/*.png
+          if-no-files-found: ignore
+
+  pult-release:
+    needs: [build, pult]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pult
+      - name: Установщик пульта — в релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "build-${{ github.run_number }}" dist/pult/*-setup.exe --repo "$GITHUB_REPOSITORY"

@@ -73,7 +73,7 @@
     if (!by) return 'ДРУГОЙ ПУЛЬТ';
     if (P.state && by.dev === P.state.dev) return DESK ? 'ЭТОТ НОУТБУК' : 'ЭТОТ ТЕЛЕФОН';
     if (/^Ноутбук/.test(by.name || '')) return 'НОУТБУК';
-    return 'ТЕЛЕФОН МАСТЕРА' + (by.acc ? ' (' + accName(by.acc) + ')' : '');
+    return (DESK ? '' : 'ДРУГОЙ ') + 'ТЕЛЕФОН МАСТЕРА' + (by.acc ? ' (' + accName(by.acc) + ')' : '');
   };
   Net.on('acted', function (o) {
     if (o.dup) { P.sound('err'); toast('УЖЕ СДЕЛАНО — ' + P.actBy(o.by) + ': ' + (o.was || o.n || ''), true); return; }
@@ -260,9 +260,10 @@
             done('СНЯТО');
           } }, { label: 'Отмена', cls: 'dim' }] });
       }, 'dim ctask-drop'));
-      return h('div', { class: 'ctask', 'data-task': t.id }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
+      return h('div', { class: 'ctask', 'data-task': t.id, 'data-o': allDone ? 3 : !isOpen ? 2 : /^ЖДЁТ/.test(stTxt) ? 0 : 1 }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
         btns.length ? h('div', { class: 'tbtns' }, btns) : null);
     });
+    if (DESK) rows.sort(function (a, b) { return +a.getAttribute('data-o') - +b.getAttribute('data-o'); });   // ноутбук: ждут назначения, идут, закрытые, сделанные
     return card('ЗАДАНИЯ — ГЛАВА ' + ch, pick.length ? h('p', { class: 'hint pickh', text: 'Показаны только задания: ' + pick.map(accName).join(', ') + '.' }) : null, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
   }
   /* П49 (923; Т81-18 а): вызов назначающего идёт — «ВЫЗОВ: <имя>, M:SS» (сколько звонит); назначили с пульта — снять */

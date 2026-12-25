@@ -159,9 +159,9 @@ await pM.evaluate(() => window.sgPlayer.net.set('chapter', { n: 1, at: window.sg
 await pM.locator('#console-tabs button', { hasText: 'ГЛАВА' }).click();
 const dcard = pM.locator('.ccard', { hasText: 'ДЕНЬ И АВТОРЕЖИМ' });
 ok(await waitFor(async () => (await dcard.count()) === 1), 'пульт: карточка «ДЕНЬ И АВТОРЕЖИМ»');
-ok((await pM.locator('#console-tabs button').allTextContents()).join() === 'ГЛАВА,ЗАДАНИЯ,ПЕРЕПИСКА,ЭФФЕКТЫ,ТЕЛЕФОНЫ,ГОЛОСА,ПЕРЕМЕННЫЕ,СЕТЬ', 'П53: порядок восьми вкладок пульта');
+ok((await pM.locator('#console-tabs button').allTextContents()).join() === 'ГЛАВА,ОБЗОР,ЗАДАНИЯ,ПЕРЕПИСКА,ЭФФЕКТЫ,ТЕЛЕФОНЫ,ГОЛОСА,ПЕРЕМЕННЫЕ,СЕТЬ', 'П53: порядок восьми вкладок пульта');
 const ctab = (t) => pM.evaluate((t) => [...document.querySelectorAll('#console-tabs button')].find((b) => b.textContent === t).click(), t);
-ok(await pM.evaluate(() => { const n = document.getElementById('console-tabs'), b = n.querySelectorAll('button'); return n.scrollWidth > n.clientWidth && b[0].offsetTop === b[7].offsetTop; }), 'П52: вкладки — одной строкой, листаются');
+ok(await pM.evaluate(() => { const n = document.getElementById('console-tabs'), b = n.querySelectorAll('button'); return n.scrollWidth > n.clientWidth && b[0].offsetTop === b[8].offsetTop; }), 'П52: вкладки — одной строкой, листаются');
 await ctab('ПЕРЕПИСКА');
 ok(await pM.evaluate(() => { const n = document.getElementById('console-tabs').getBoundingClientRect(), b = document.querySelector('#console-tabs .on').getBoundingClientRect(); return b.left >= n.left - 1 && b.right <= n.right + 1; }) &&
   (await pM.locator('.ccard', { hasText: 'УВЕДОМЛЕНИЕ' }).count()) === 1, 'П52: открытая вкладка на виду; «УВЕДОМЛЕНИЕ» — в ПЕРЕПИСКЕ');

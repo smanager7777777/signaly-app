@@ -154,7 +154,7 @@ console.log('Действия: всем и выбранному');
 await pD.locator(card('aA') + ' .ov-n').click();
 ok(await pD.evaluate(() => document.querySelectorAll('#dk-who .dk-p').length) === 2 && await pD.locator(card('aA') + '.picked').count() === 1, 'щелчок по карточке — «Кому» только он');
 await pD.locator('#dk-btns button', { hasText: 'Задания' }).click();
-ok(await pD.evaluate(() => [...document.querySelectorAll('#console .ctask')].map((x) => x.dataset.task).join()) === 't1,t2,t3', 'задания — только выбранного');
+ok(await pD.evaluate(() => [...document.querySelectorAll('#console .ctask')].map((x) => x.dataset.task).join()) === 't3,t1,t2', 'задания — только выбранного');
 await pD.evaluate(() => document.querySelector('.ctask[data-task=t2]').querySelector('.tbtns .btn').click());
 await pD.locator('#dlg.on .btn', { hasText: 'Выполнено' }).click();
 ok(await waitFor(() => ph.aA.evaluate(() => (window.SGNet.state['task:t2'] || {}).st === 'done')), 'задание засчитано с ноутбука');
@@ -251,6 +251,7 @@ const fits = () => pD.evaluate(() => {
   document.querySelectorAll('.ovc').forEach((c) => { const b = r(c); c.querySelectorAll('.ov-h,.ov-t,.ov-b').forEach((x) => { const y = r(x); if (y.bottom > b.bottom + 1 || y.right > b.right + 1) bad.push(c.dataset.acc + ' ' + x.className); }); });
   const net = r(document.querySelector('.dk-net')), on = r(document.getElementById('dk-on')); if (on.right > net.left + 1) bad.push('шапка');
   if (r(document.getElementById('dk-list')).height < 80) bad.push('лента');
+  document.querySelectorAll('#console-tabs button').forEach((b) => { b.click(); const c = document.getElementById('console-body'); if (c.scrollWidth > c.clientWidth + 1) bad.push('вкладка ' + b.textContent); });
   return bad.join(', ');
 });
 await clear(pD);
