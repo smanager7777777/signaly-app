@@ -46,6 +46,11 @@ public class SgNetPlugin extends Plugin {
         o.put("info", info);
         notifyListeners("status", o);
       }
+      public void onScr(String text) {
+        JSObject o = new JSObject();
+        o.put("text", text);
+        notifyListeners("scr", o);
+      }
     };
   }
 

@@ -64,6 +64,7 @@ public class SgNetService extends Service {
   interface Sink {
     void onText(long idx, String text);
     void onStatus(boolean up, String info);
+    void onScr(String text);   // ЦУ-2: копия экрана — просьба пульта или ответ ему
   }
 
   /* ---------- общее состояние ---------- */
@@ -373,6 +374,13 @@ public class SgNetService extends Service {
   static void received(String text) {
     // П17: пачки копии разбирает SgLink (SgReplica) — странице они не нужны и не должны вытеснять сообщения из буфера
     if (text.startsWith("{\"t\":\"rep\"")) return;
+    // ЦУ-2: копии экранов — мимо буфера (не вытеснять игру); приложение свёрнуто или экран погашен — пульту сразу «погашен»
+    if (SgLink.scr(text)) {
+      Sink s = sink;
+      if (foreground && s != null) s.onScr(text);
+      else { String off = SgLink.scrOff(text); if (off != null) send(off); }
+      return;
+    }
     inbox.add(text);
     try { react(SgJson.obj(text)); } catch (RuntimeException ignored) { /* не JSON */ }
   }

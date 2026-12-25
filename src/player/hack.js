@@ -368,32 +368,6 @@
     for (var i = st.length - 1; i >= 0; i--) if (st[i].id === 'hklay') st.splice(i, 1);
     lay.classList.remove('on');
   }
-  function items(f) {
-    var C = f.C || [], F = f.F || [], out = [];
-    (f.items || []).forEach(function (it) {
-      var pos = 'left:' + it[1] + 'px;top:' + it[2] + 'px;';
-      if (it[0] === 'b') {
-        var st = pos + 'width:' + it[3] + 'px;height:' + it[4] + 'px;';
-        if (it[5] >= 0) st += 'background:' + C[it[5]] + ';';
-        if (it[6] >= 0) st += 'border-style:solid;border-color:' + C[it[6]] + ';border-width:' + (it[7] || [1, 1, 1, 1]).join('px ') + 'px;';
-        if (it[8]) st += 'border-radius:' + it[8] + 'px;';
-        out.push('<i class="hk-b" style="' + esc(st) + '"></i>');
-      } else {
-        out.push('<b class="hk-t" data-w="' + it[3] + '" data-h="' + it[4] + '" style="' + esc(pos + 'color:' + C[it[6]] + ';font-size:' + it[7] + 'px;font-weight:' + it[8] +
-          ';font-family:' + (F[it[9]] || 'inherit')) + '">' + esc(it[5]) + '</b>');
-      }
-    });
-    return out.join('');
-  }
-  /* Строка текста — точно в свой прямоугольник (ширина и высота — как у жертвы, шрифт у шпиона может быть другим). */
-  function fit(layer) {
-    var list = layer.querySelectorAll('.hk-t'), m = [];
-    for (var i = 0; i < list.length; i++) m.push([list[i].offsetWidth || 1, list[i].offsetHeight || 1]);
-    for (var j = 0; j < list.length; j++) {
-      var e = list[j], sx = (+e.dataset.w || m[j][0]) / m[j][0], sy = (+e.dataset.h || m[j][1]) / m[j][1];
-      e.style.transform = 'scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')';
-    }
-  }
   function drawFrame() {
     if (!sess) return;
     var f = sess.frame, s = $('hk-stat');
@@ -403,8 +377,8 @@
     var W = lay.clientWidth || window.innerWidth, H = lay.clientHeight || window.innerHeight, k = Math.min(W / f.w, H / f.h);
     view.style.width = f.w + 'px'; view.style.height = f.h + 'px'; view.style.background = f.bg || '#000';
     view.style.transform = 'translate(' + Math.round((W - f.w * k) / 2) + 'px,' + Math.round((H - f.h * k) / 2) + 'px) scale(' + k.toFixed(4) + ')';
-    view.innerHTML = '<div class="hk-l hk-blur">' + items(f) + '</div><div class="hk-l hk-clear"></div><div class="hk-line"></div>';
-    fit(view.firstChild);
+    view.innerHTML = '<div class="hk-l hk-blur">' + P.snapHtml(f) + '</div><div class="hk-l hk-clear"></div><div class="hk-line"></div>';
+    P.snapFit(view.firstChild);
     view.children[1].innerHTML = view.firstChild.innerHTML;
     place();
   }
@@ -492,70 +466,8 @@
   }
   var typo0 = P.typoLevel;
   P.typoLevel = function () { return Math.max(typo0 ? typo0() : 0, vict.typo || 0); };
-  /* П27: снимок своего экрана — раскладка (см. окно взломщика): прямоугольники с фоном или рамкой и строки текста
-     с местом на экране; картинки и видео — серые прямоугольники; поле ввода — его текст. Цвета и шрифты — списками C и F. */
-  var rg = document.createRange(), cv = document.createElement('canvas').getContext('2d');
-  function snap() {
-    var W = window.innerWidth, H = window.innerHeight, out = [], C = [], F = [], cm = {}, fm = {};
-    function ci(c) { if (!(c in cm)) { cm[c] = C.length; C.push(c); } return cm[c]; }
-    function fi(f) { f = String(f || '').replace(/"/g, "'").slice(0, 80); if (!(f in fm)) { fm[f] = F.length; F.push(f); } return fm[f]; }
-    function clear(c) { return !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c); }
-    function cut(r, k) { var x0 = Math.max(r.left, k[0]), y0 = Math.max(r.top, k[1]), x1 = Math.min(r.right, k[2]), y1 = Math.min(r.bottom, k[3]); return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null; }
-    function R(v) { return Math.round(v * 10) / 10; }
-    function tt(s, t) { return s.textTransform === 'uppercase' ? t.toUpperCase() : s.textTransform === 'lowercase' ? t.toLowerCase() : t; }
-    function line(x0, y0, x1, y1, t, s, k) {
-      var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-      if (cx < k[0] || cx > k[2] || cy < k[1] || cy > k[3] || x1 <= x0 || y1 <= y0) return;
-      out.push(['t', R(x0), R(y0), R(x1 - x0), R(y1 - y0), tt(s, t), ci(s.color), R(parseFloat(s.fontSize) || 14), s.fontWeight, fi(s.fontFamily)]);
-    }
-    function text(tn, s, k) {
-      var txt = tn.nodeValue;
-      if (!txt || !/\S/.test(txt)) return;
-      var re = /\S+/g, m, L = null;
-      while ((m = re.exec(txt)) && out.length < 2000) {
-        rg.setStart(tn, m.index); rg.setEnd(tn, m.index + m[0].length);
-        var r = rg.getClientRects()[0];
-        if (!r || !r.width) continue;
-        if (L && Math.abs(r.top - L[1]) < r.height / 2 && r.left >= L[2] - 2) { L[2] = Math.max(L[2], r.right); L[3] = Math.max(L[3], r.bottom); L[4] += ' ' + m[0]; }
-        else { if (L) line(L[0], L[1], L[2], L[3], L[4], s, k); L = [r.left, r.top, r.right, r.bottom, m[0]]; }
-      }
-      if (L) line(L[0], L[1], L[2], L[3], L[4], s, k);
-    }
-    function walk(el, k) {
-      if (out.length > 2000) return;
-      var t = el.tagName;
-      if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|AUDIO|LINK|META)$/.test(t) || el.id === 'hk-own' || el.id === 'hklay' || el.id === 'spy-ripple') return;
-      var s = getComputedStyle(el);
-      if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return;
-      if (s.position === 'fixed') k = [0, 0, W, H];
-      var r = el.getBoundingClientRect(), v = cut(r, k), media = /^(IMG|VIDEO|CANVAS|IFRAME|svg)$/.test(t);
-      if (v) {
-        var bc = [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor];
-        var bw = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(function (x, i) { return clear(bc[i]) ? 0 : Math.round(parseFloat(x) || 0); });
-        var bi = -1;
-        for (var i = 0; i < 4; i++) if (bw[i]) { bi = ci(bc[i]); break; }
-        var bg = media ? 'rgba(60,60,80,.85)' : s.backgroundColor;
-        if (!clear(bg) || bi >= 0) out.push(['b', R(v[0]), R(v[1]), R(v[2] - v[0]), R(v[3] - v[1]), clear(bg) ? -1 : ci(bg), bi, bw, Math.round(parseFloat(s.borderTopLeftRadius) || 0)]);
-      }
-      if (media) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(t)) {
-        var val = t === 'SELECT' ? (el.options[el.selectedIndex] || {}).text : el.value || el.placeholder;
-        if (v && val) {
-          cv.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
-          var fs = parseFloat(s.fontSize) || 14, x0 = r.left + (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.borderLeftWidth) || 0), y0 = r.top + (r.height - fs * 1.2) / 2;
-          val = String(val).split('\n')[0];
-          line(x0, y0, Math.min(r.right - 2, x0 + cv.measureText(val).width), y0 + fs * 1.2, val, s, k);
-        }
-        return;
-      }
-      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') { if (!v) return; k = v; }
-      for (var n = el.firstChild; n; n = n.nextSibling) { if (n.nodeType === 3) text(n, s, k); else if (n.nodeType === 1) walk(n, k); }
-    }
-    walk(document.body, [0, 0, W, H]);
-    var bg = getComputedStyle(document.body).backgroundColor;
-    if (clear(bg)) bg = getComputedStyle(document.documentElement).backgroundColor;
-    return { items: out, C: C, F: F, bg: clear(bg) ? '#000' : bg, w: W, h: H };
-  }
+  /* П27: снимок своего экрана — раскладка (см. окно взломщика); с ЦУ-2 — в screen.js, общий с пультом мастера. */
+  function snap() { return P.snap(); }
   P.hackSnap = snap;
   function sendFrame() {
     if (!Net.up || document.hidden) return;

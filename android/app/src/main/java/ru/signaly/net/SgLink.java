@@ -115,9 +115,21 @@ public class SgLink {
     synchronized (waker) { kicked = true; waker.notifyAll(); }
   }
 
+  /** ЦУ-2: копия экрана для пульта ({t:'scr'}, docs/06, раздел 2в) — не ждёт связи, не хранится, при затыке пропускается. */
+  static final long SCR_LAG = 64 * 1024;
+  public static boolean scr(String text) { return text.startsWith("{\"t\":\"scr\""); }
+  /** Просьба пульта, а приложение не на экране: ответить за страницу. null — это не просьба (копия, пришедшая пульту). */
+  public static String scrOff(String text) {
+    try {
+      Map<String, Object> o = SgJson.obj(text);
+      return o.get("ask") == null ? null : SgJson.str(SgJson.map("t", "scr", "to", o.get("by"), "id", o.get("ask"), "off", 1L));
+    } catch (RuntimeException e) { return null; }
+  }
+
   /** Отправить сейчас или, если связи нет, — как только появится. */
   public void send(String text) {
     synchronized (outbox) {
+      if (scr(text)) { SgWs.Conn r = ready; if (r != null && r.isOpen() && r.waiting() < SCR_LAG) r.send(text); return; }
       SgWs.Conn c = ready;
       boolean up = c != null && c.isOpen();
       String t = number(text);

@@ -43,6 +43,7 @@ game.tasks = [
 game.taskBoss = 'aC';
 game.influence = { idle: 0.05, hold: 1, wait: 5, rest: 0 };
 game.chapters[0].limit = 240;
+game.accounts.find((a) => a.id === 'aE').name = 'Штурман Константинопольская';   // длинное имя: кнопки «ДНЯ» не должны выйти за рамку
 const pack = await makePack(game);
 const pack2 = await makePack(Object.assign(JSON.parse(JSON.stringify(game)), { version: 9, rules: [] }));
 
@@ -251,10 +252,13 @@ const fits = () => pD.evaluate(() => {
   document.querySelectorAll('.ovc').forEach((c) => { const b = r(c); c.querySelectorAll('.ov-h,.ov-t,.ov-b').forEach((x) => { const y = r(x); if (y.bottom > b.bottom + 1 || y.right > b.right + 1) bad.push(c.dataset.acc + ' ' + x.className); }); });
   const net = r(document.querySelector('.dk-net')), on = r(document.getElementById('dk-on')); if (on.right > net.left + 1) bad.push('шапка');
   if (r(document.getElementById('dk-list')).height < 80) bad.push('лента');
-  document.querySelectorAll('#console-tabs button').forEach((b) => { b.click(); const c = document.getElementById('console-body'); if (c.scrollWidth > c.clientWidth + 1) bad.push('вкладка ' + b.textContent); });
+  document.querySelectorAll('#console-tabs button').forEach((b) => { b.click(); const c = document.getElementById('console-body'); if (c.scrollWidth > c.clientWidth + 1) bad.push('вкладка ' + b.textContent);
+    c.querySelectorAll('.ccard').forEach((k) => { const w = r(k).right; k.querySelectorAll('table,.btn,select,input').forEach((x) => { for (let e = x.parentElement; e !== k; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX)) return;   /* широкая таблица листается вбок в своей рамке */ if (r(x).width && r(x).right > w - 3) bad.push(b.textContent + ': за рамкой — ' + (x.textContent || x.tagName).slice(0, 20)); }); }); });
   return bad.join(', ');
 });
 await clear(pD);
+await pM.evaluate(() => { const N = window.SGNet; ['aA', 'aB', 'aE'].forEach((a) => { N.set('dayleft:' + a, { ch: 1, f: 12 }); N.set('rest:' + a, { ch: 1, at: N.now() - 125 * 60000 }); }); N.set('dayend:aB', { ch: 1, at: N.now(), by: 'master' }); });
+await waitFor(() => pD.evaluate(() => !!window.SGNet.state['dayend:aB']));
 for (const [w, hh] of [[1920, 1080], [1600, 900], [1366, 768], [1280, 720]]) {
   await pD.setViewportSize({ width: w, height: hh }); await sleep(250);
   const b = await fits();

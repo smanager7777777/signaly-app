@@ -172,6 +172,7 @@ public class SgCenter implements SgWs.Handler {
           case "timer": timer(o); break;
           case "stat": stat(me, o); break;
           case "live": live(me, o); break;
+          case "scr": scr(c, me, o); break;
           case "admin": if ("master".equals(s(me, "role"))) admin(c, o); break;
           default: break;
         }
@@ -281,7 +282,7 @@ public class SgCenter implements SgWs.Handler {
     long since = same ? Math.min(l(o, "since", 0), seq) : 0;
     Map<String, Object> w = map("t", "welcome", "epoch", epoch, "seq", seq, "now", now(), "state", state,
       "rulesVer", rules.get("ver"), "gen", gen, "rel", 1L);
-    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); }
+    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); w.put("scr", 1L); }
     // В4: персонаж вошёл на другом телефоне — сначала копия с прежнего (до welcome: пока ничего не началось), пропущенное — с её места
     Map<String, Object> kp = acc instanceof String ? m(keeps.get(acc)) : null;
     if (kp != null && !dev.equals(s(kp, "dev"))) {
@@ -359,6 +360,30 @@ public class SgCenter implements SgWs.Handler {
         if (t.equals("all") && p.get("acc") != null) hit = true;   // П25: «всем персонажам» (кто в руках — решает сам телефон)
       }
       if (hit) x.send(txt);
+    }
+  }
+
+  /** ЦУ-2: экран телефона на пульте. Просьба {t:'scr', to: телефон, id, have} — только от мастера и только телефону; ответ
+   *  {t:'scr', to: пульт, id, h, f | same | off} — только мастеру. Не хранится, в журнал и в копию центра не пишется. Получатель не
+   *  успевает принять прежнее (очередь больше SCR_LAG) — копия пропускается: сообщения игры важнее. */
+  static final long SCR_LAG = 64 * 1024;
+  void scr(SgWs.Conn c, Map<String, Object> me, Map<String, Object> o) {
+    boolean ask = "master".equals(s(me, "role"));
+    String to = s(o, "to");
+    if (to == null) return;
+    for (SgWs.Conn x : conns) {
+      Map<String, Object> p = m(x.tag);
+      if (p == null || !x.isOpen() || !to.equals(s(p, "dev")) || !(ask ? "phone" : "master").equals(s(p, "role"))) continue;
+      boolean lag = x.waiting() > SCR_LAG;
+      if (ask) {
+        if (lag) c.send(SgJson.str(map("t", "scr", "dev", to, "id", o.get("id"), "lag", 1L)));
+        else x.send(SgJson.str(map("t", "scr", "by", me.get("dev"), "ask", o.get("id"), "have", o.get("have"), "at", now())));
+      } else if (!lag) {
+        Map<String, Object> r = map("t", "scr", "dev", me.get("dev"), "id", o.get("id"));
+        for (String k : new String[] { "h", "f", "same", "off" }) if (o.get(k) != null) r.put(k, o.get(k));
+        x.send(SgJson.str(r));
+      }
+      return;
     }
   }
 

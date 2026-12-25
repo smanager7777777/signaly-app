@@ -47,6 +47,7 @@
        и центр не выполнит одно и то же с двух пультов (docs/06, раздел 2б). acts — кто что сделал (последние у центра). */
     act: null,
     acts: [],
+    scr: false,        // ЦУ-2: центр умеет передавать копии экранов (screen.js)
     strict: false      // ноутбук: нажатие без связи не копится, а отменяется (событие «lost»)
   };
   var ACT_T = /^(msg|set|timer|admin|rules)$/, ACT_TTL = 20000;
@@ -82,6 +83,7 @@
       N.offset = o.now - Date.now();
       N.state = o.state || {};
       N.rulesVer = o.rulesVer;
+      N.scr = !!o.scr;
       if (o.peers) N.peers = o.peers;
       if (o.later) N.later = o.later;
       if (o.acts) N.acts = o.acts;
@@ -124,6 +126,7 @@
     else if (o.t === 'pong') N.offset = o.now - Date.now();
     else if (o.t === 'voice' || o.t === 'voice-status') emit('voice', o);
     else if (o.t === 'heard') emit('heard', o);
+    else if (o.t === 'scr') emit('scr', o);     // ЦУ-2: копия экрана — просьба телефону или ответ пульту
     else if (o.t === 'live') emit('live', o);   // П25: живой поток (шпионаж) — не из журнала
     else if (o.t === 'dump') emit('dump', o);
     else if (o.t === 'phone') emit('phone', o);   // П17: служба — сработало правило «на самом телефоне»     // П17: выгрузка состояния центра (мастеру)
@@ -290,6 +293,7 @@
     o = actMark(o);
     if (plugin) { plugin.send({ text: JSON.stringify(o) }); return; }
     var up = ws && ready === ws && ws.readyState === 1;
+    if (o.t === 'scr') { if (up && ws.bufferedAmount < 65536) ws.send(JSON.stringify(o)); return; }   // ЦУ-2: копия экрана — только сейчас; связь не успевает — пропустить
     if (/^(msg|set|timer|unclaim)$/.test(o.t)) {
       var t = JSON.stringify(Object.assign({}, o, { cs: CS, cn: ++CN }));
       if (up) ws.send(t);
@@ -325,6 +329,7 @@
       nativeIdx = e.idx + 1;
       onText(e.text);
     });
+    plugin.addListener('scr', function (e) { onText(e.text); });   // ЦУ-2: копии экранов — мимо буфера службы
     plugin.addListener('status', function (e) {
       if (!e.up) { N.info = e.info || ''; N.tries++; status(false); }
       else if (/^ws:\/\//.test(e.info || '') && e.info !== N.url) { N.url = e.info; emit('moved', e.info); }

@@ -420,6 +420,7 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .cday{width:100%;border-collapse:collapse;font-size:13px}
 .cday td{padding:3px 6px;border-bottom:1px solid var(--dim)}
 .cday .btn{padding:4px 8px;font-size:12px}
+.cday td:first-child,.cday .cleft{overflow-wrap:anywhere;hyphens:auto}   /* ЦУ-2: длинное имя переносится — кнопки не выходят за рамку */
 .crest{color:#ffd23a}
 .ccard .hint.warn{color:var(--warn)}
 .peers{display:flex;flex-direction:column;gap:4px}
@@ -1133,3 +1134,29 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 .cl.act{opacity:.75}
 .ccard.flash{border-color:var(--accent);box-shadow:0 0 12px var(--accent-45)}
 .ccard tr.picked td{color:var(--accent)}
+
+/* ЦУ-2: экраны телефонов на пульте мастера (screen.js) */
+.ovc .ov-sc{cursor:pointer;text-decoration:underline;text-decoration-color:var(--dim);text-underline-offset:2px}
+.ov-mode{display:flex;margin:0 0 10px}
+.ov-mode button{flex:1;padding:8px;border:1px solid var(--dim);color:var(--dim);font-size:13px}
+.ov-mode button.on{color:var(--accent);border-color:var(--accent)}
+.sw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:6px}
+.sw{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--dim);background:var(--panel);color:var(--text)}
+.sw-small{cursor:pointer;height:46vw;min-height:210px}
+.sw.lv1{border-color:#ffd23a}
+.sw.lv2{border-color:var(--warn)}
+.sw-h{flex:none;display:flex;align-items:center;padding:3px 6px;font-size:11px}
+.sw-n{flex:1 1 auto;min-width:0;font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw-at{flex:none;margin-left:6px;color:var(--dim)}
+.sw .ov-dot{flex:none;width:7px;height:7px;border-radius:50%;margin-right:5px;background:var(--dim)}
+.sw.on .ov-dot{background:var(--accent)}
+.sw.lv2 .ov-dot{background:var(--warn)}
+.sw-b{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#000}
+.sw-st{text-shadow:none}
+.sw.old .sw-st{opacity:.35}
+.sw-m{position:absolute;left:4px;right:4px;top:42%;margin:0;padding:4px;text-align:center;font-size:11px;background:rgba(0,0,0,.75);color:#fff}
+.sw-m:empty{display:none}
+.sw-big .sw-h{padding:6px 10px;font-size:15px}
+.sw-big .sw-m{font-size:15px;padding:10px}
+.sw-full{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.sw-full .sw{flex:1 1 auto;border:0}

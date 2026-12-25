@@ -145,7 +145,7 @@
     if (o.bat) h.appendChild(el('span', 'ov-bat' + (!o.bat.c && o.bat.l < LIM.bat ? ' low' : ''), (o.bat.c ? '⚡' : '') + o.bat.l + '%'));
     c.appendChild(h);
     c.appendChild(el('div', 'ov-p', [o.prof && o.name.indexOf(o.prof) < 0 ? o.prof : '', !o.ever ? 'не входил' : o.on ? o.hands || 'на связи' : 'нет связи ' + dur(o.last)].filter(Boolean).join(' · ')));
-    if (o.on && o.ui && o.ui.sc) c.appendChild(el('div', 'ov-p ov-sc', 'на экране: ' + o.ui.sc));
+    if (o.on && o.ui && o.ui.sc) { var sc = el('div', 'ov-p ov-sc', 'на экране: ' + o.ui.sc); sc.setAttribute('data-scr', id); sc.title = 'Показать экран'; c.appendChild(sc); }
     var fl = el('div', 'ov-f');
     o.flags.forEach(function (f) {
       var x = el('button', 'ov-fl lv' + f.lv, f.t);
@@ -180,13 +180,19 @@
 
   /* ---------- вкладка ОБЗОР на телефоне мастера ---------- */
   var box = null, T = 0;
+  var scr = false;   // ЦУ-2: вместо карточек — экраны телефонов (screen.js)
   function openTab() { return box && document.body.contains(box); }
   function changed() { clearTimeout(T); T = setTimeout(function () { if (openTab()) draw(); if (P.overChanged) P.overChanged(); }, 250); }
   P.overDirty = changed;
   function draw() {
     var w = P.overWaiting(), U = P.consoleApi;
+    if (scr && box.querySelector('.sw')) return;   // окна обновляет сам screen.js
     box.innerHTML = '';
     if (!isMaster()) { box.appendChild(U.h('p', { class: 'hint', text: 'Обзор виден на мастерском телефоне (вкладка «СЕТЬ»).' })); return; }
+    box.appendChild(U.h('div', { class: 'ov-mode' }, [['Карточки', false], ['Экраны телефонов', true]].map(function (x) {
+      return U.h('button', { type: 'button', class: scr === x[1] ? 'on' : '', text: x[0], on: { click: function () { scr = x[1]; box.innerHTML = ''; P.screens.gridOff(); draw(); } } });
+    })));
+    if (scr) { var gr = el('div', ''); box.appendChild(gr); P.screens.grid(gr, P.screenBig); return; }
     if (w.length) box.appendChild(U.h('button', { class: 'btn ov-wait', text: 'ЖДУТ НАЗНАЧЕНИЯ: ' + w.length, on: { click: function () { P.consoleGo('tasks', 'ЗАДАНИЯ'); } } }));
     P.overAll().sort(function (a, b) { return b.lv - a.lv; }).forEach(function (o) { box.appendChild(P.overCard(o.id)); });
   }
@@ -196,6 +202,7 @@
     box.addEventListener('click', function (e) {
       var f = e.target.closest('[data-flag]'), c = e.target.closest('.ovc');
       if (f && c) P.overFlag(c.getAttribute('data-acc'), f.getAttribute('data-flag'));
+      else if (c && e.target.closest('[data-scr]')) P.screenBig(c.getAttribute('data-acc'));
     });
     b.appendChild(box);
     draw();

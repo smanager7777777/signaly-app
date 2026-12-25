@@ -1,10 +1,11 @@
 // СИГНАЛЫ — проверка центра сети (Java, тот же код, что в APK): маршруты, повтор пропущенного,
-// общее состояние, «сколько раз взяли» (гонка), две подписи, правила, таймеры, сброс, сохранение.
+// общее состояние, «сколько раз взяли» (гонка), две подписи, правила, таймеры, сброс, сохранение; два пульта (ЦУ-1); экран телефона на пульте (ЦУ-2).
 // node tests/net-test.mjs   (нужны javac и java)
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import net from 'node:net';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cls = '/tmp/sg-java' + (process.env.SG_SHIFT || '');   // SG_SHIFT — вторая ветка рядом (mech-common.mjs)
@@ -396,7 +397,32 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   ok(P1.got.some((o) => o.t === 'ui' && o.dev === 'pl7' && o.ui.n === 2) && !P1.got.some((o) => o.t === 'peers') && !Pl.got.some((o) => o.t === 'ui'), 'ЦУ-1: экран телефона — только пультам и без всего списка');
   Pl.send({ t: 'ping' }); P3.got.length = 0; Pl.send({ t: 'stat', bat: { l: 50, c: false } }); await sleep(200);
   ok((P3.got.find((o) => o.t === 'peers') || { peers: [] }).peers.some((p) => p.dev === 'pl7' && p.ui && p.ui.sc === 'ДОК' && p.bat.l === 50), 'ЦУ-1: и в списке телефонов он остаётся');
-  for (const c of [P1, P2, P3, Pl]) c.close();
+  // ЦУ-2: экран телефона — просьба только от мастера и только телефону, копия — только тому пульту; в журнал и в файл не пишется
+  const W3 = await P3.wait((o) => o.t === 'peers') && w3, Pw = new Client(url, { role: 'phone', dev: 'pl8', acc: 'aQ8', name: 'Q8' }); await Pw.ready; const w8 = await Pw.wait((o) => o.t === 'welcome');
+  ok(W3.scr === 1 && w8.scr === undefined, 'ЦУ-2: центр говорит пульту, что копии экранов умеет; игроку — нет');
+  for (const c of [P1, P3, Pl, Pw]) c.got.length = 0;
+  P3.send({ t: 'scr', to: 'pl7', id: 1, have: 'h0' }); await sleep(150);
+  const q1 = Pl.got.find((o) => o.t === 'scr');
+  ok(q1 && q1.ask === 1 && q1.by === 'pc3' && q1.have === 'h0' && Math.abs(q1.at - Date.now()) < 2000 && !Pw.got.some((o) => o.t === 'scr'), 'ЦУ-2: просьба пульта — только этому телефону');
+  Pl.send({ t: 'scr', to: 'pc3', id: 1, h: 'h1', f: { items: [['t', 1, 2, 3, 4, 'проба']], w: 400 } }); await sleep(150);
+  const f1 = P3.got.find((o) => o.t === 'scr');
+  ok(f1 && f1.dev === 'pl7' && f1.id === 1 && f1.h === 'h1' && f1.f.items[0][5] === 'проба' && !P1.got.concat(Pw.got).some((o) => o.t === 'scr'), 'ЦУ-2: копия — только тому пульту, который просил');
+  Pl.got.length = 0;
+  Pw.send({ t: 'scr', to: 'pl7', id: 2, have: '' }); Pw.send({ t: 'scr', to: 'pl7', ask: 3, by: 'pl8', at: Date.now() }); Pl.send({ t: 'scr', to: 'pl8', id: 4, f: {} }); P3.send({ t: 'scr', to: 'ph', id: 5 }); await sleep(200);
+  ok(![Pl, Pw, P1].some((c) => c.got.some((o) => o.t === 'scr')), 'ЦУ-2: игрок просит чужой экран или шлёт копию игроку, пульт просит экран пульта — центр не передаёт');
+  // телефон на связи, но не успевает принимать (очередь к нему забита) — просьба пропускается, пульту сразу «слабая связь»
+  const slow = net.connect(port, '127.0.0.1'); slow.on('error', () => {});
+  await new Promise((r) => { slow.write('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n'); slow.once('data', r); });
+  const hi = Buffer.from(JSON.stringify({ t: 'hello', role: 'phone', dev: 'pl9', acc: 'aQ9', name: 'Q9' })); slow.write(Buffer.concat([Buffer.from([0x81, 0x80 | hi.length, 0, 0, 0, 0]), hi]));
+  await sleep(200); slow.pause();
+  const bulk = 'я'.repeat(700000);
+  for (let k = 0; k < 8; k++) P3.send({ t: 'live', to: ['dev:pl9'], body: { k: 'big', bulk } });
+  await sleep(600); P3.got.length = 0;
+  P3.send({ t: 'scr', to: 'pl9', id: 6, have: '' });
+  const lag = await P3.wait((o) => o.t === 'scr', 3000);
+  ok(lag && lag.id === 6 && lag.lag === 1 && lag.dev === 'pl9', 'ЦУ-2: телефон не успевает принимать — просьба пропущена, пульту — «слабая связь»');
+  slow.destroy();
+  for (const c of [P1, P2, P3, Pl, Pw]) c.close();
 
   for (const c of [A, M, T, B2, C, M2, ...many]) c.close();
   center.kill();

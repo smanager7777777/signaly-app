@@ -38,6 +38,8 @@ else {
     win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) e.preventDefault(); });
     win.on('page-title-updated', (e) => e.preventDefault());
     win.once('ready-to-show', () => { win.maximize(); win.show(); });
+    // ЦУ-2: backgroundThrottling: false — страница сама не узнает, что окно свернули
+    for (const [ev, v] of [['minimize', false], ['hide', false], ['restore', true], ['show', true]]) win.on(ev, () => win.webContents.send('seen', v));
     win.on('closed', () => { win = null; });
     win.loadFile(path.join(__dirname, 'app', 'index.html'));
   });

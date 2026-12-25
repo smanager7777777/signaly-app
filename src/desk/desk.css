@@ -61,6 +61,35 @@ body.desk.fx-glow{text-shadow:none}
 .desk .ovc .ov-b{margin-top:auto;padding-top:5px;max-height:3.4em;overflow:hidden}
 .desk .ovc .ov-dep.d2,.desk .ovc .ov-gl{color:#e9b949}
 
+/* ЦУ-2: экраны телефонов — восемь окон слева, справа крупное (нет его — лента и терминал) */
+#dk-mode{flex:none;display:flex}
+#dk-mode button{padding:4px 12px;border:1px solid var(--dim-40);color:var(--dim)}
+#dk-mode button+button{border-left:0}
+#dk-mode button.on{color:#0d1412;background:var(--accent);border-color:var(--accent)}
+#dk-scr,#dk-big{display:none}
+#dk-main.scr{display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto auto minmax(0,1fr)}
+.scr #dk-cards,.scr.big #dk-low{display:none}
+.scr #dk-warn,.scr #dk-btns{grid-column:1/3}
+.scr #dk-btns{grid-row:2}
+.scr #dk-warn[hidden]~#dk-btns{margin-top:-10px}
+.scr #dk-scr{display:grid;grid-row:3;grid-column:1;min-height:0;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-gap:8px}
+.scr #dk-low{grid-row:3;grid-column:2;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 220px}
+.scr #dk-feed .dk-t b{display:none}
+.scr #dk-flt button{padding:2px 6px}
+.scr.big #dk-big{display:flex;flex-direction:column;grid-row:3;grid-column:2;min-height:0}
+.desk .sw{border-color:var(--dim-40)}
+.desk .sw.lv1{border-color:#e9b949}
+.desk .sw.lv2{border-color:var(--warn)}
+.desk .sw.sel{box-shadow:0 0 0 2px var(--accent)}
+.desk .sw-small{height:auto;min-height:0}
+.desk .sw-small:hover{background:var(--text-8)}
+.desk .sw-small .sw-h{font-size:13px}
+.desk .sw-small .sw-m{font-size:12px}
+.desk .sw-big{flex:1 1 auto}
+.desk .sw-big .sw-h{font-size:16px}
+.dk-x{margin-left:10px;padding:0 6px;color:var(--dim)}
+.dk-x:hover{color:var(--text)}
+
 #dk-btns{flex:none;display:flex;flex-wrap:wrap;gap:6px}
 #dk-btns button,.dk-go{padding:6px 12px;border:1px solid var(--dim-40);background:var(--panel)}
 #dk-btns button:hover,.dk-go:hover,#dk-flt button:hover{border-color:var(--accent)}
@@ -131,7 +160,15 @@ body.desk.fx-glow{text-shadow:none}
   #dk-btns button{padding:4px 7px}
   #dk-low{grid-template-columns:minmax(0,1fr) 240px;gap:7px}
   #dk-who em{display:none}
-  #dk-side .cday .btn{white-space:normal}
+  #dk-side .cday{font-size:12.5px}
+  #dk-side .cday td{padding:3px 2px}
+  #dk-side .cday .btn{padding:3px 4px}
+  #dk-main.scr{grid-template-columns:minmax(0,1fr) 300px}
+  .scr #dk-scr{grid-gap:6px}
+  .scr #dk-warn[hidden]~#dk-btns{margin-top:-7px}
+  .scr #dk-low{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 150px}
+  .desk .sw-small .sw-h{padding:2px 5px;font-size:11.5px}
+  #dk-mode button{padding:3px 8px}
   #dk-chap{font-size:17px}
   #dk-time{font-size:15px}
 }

@@ -44,6 +44,14 @@ await p.fill('#dk-code', g.masterCode); await p.click('#dk-in');
 ok(await waitFor(() => p.evaluate(() => window.SGNet.up)), 'центр найден сам, связь есть: ' + await p.evaluate(() => window.SGNet.url));
 ok(await p.locator('.ovc').count() === 8, 'восемь карточек');
 ok(await p.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => false, () => true)), 'микрофон странице не даётся');
+// ЦУ-2: экраны телефонов — открыты, окно свернули — не просит, развернули — снова (под Xvfb оконного диспетчера нет — событием)
+await p.locator('#dk-mode button', { hasText: 'Экраны' }).click();
+const looks = () => p.evaluate(() => window.sgPlayer.P.scrWatch().on);
+ok(await p.locator('#dk-scr .sw').count() === 8 && await looks(), 'экраны телефонов: восемь окон, программа смотрит');
+const winDo = (m) => app.evaluate(({ BrowserWindow }, x) => { const w = BrowserWindow.getAllWindows()[0]; if (process.platform === 'win32') w[x](); else w.emit(x); }, m);
+await winDo('minimize'); ok(await waitFor(async () => !(await looks())), 'окно свернули — экраны не просит');
+await winDo('restore'); ok(await waitFor(looks), 'развернули — снова смотрит');
+await p.locator('#dk-mode button', { hasText: 'Обзор' }).click();
 if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
 await app.close();
 ({ app, p } = await open());

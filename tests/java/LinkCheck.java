@@ -42,6 +42,11 @@ public class LinkCheck {
     Thread.sleep(800);
     link.send("{\"t\":\"msg\",\"id\":\"j-2\",\"to\":[\"acc:aJ\"],\"kind\":\"chat\",\"body\":{\"text\":\"два\"}}");
     ok(link.queued() == 1, "без связи сообщение ждёт в очереди");
+    // ЦУ-2: копия экрана для пульта — только сейчас; просьба, когда приложение не на экране, — ответ «погашен» за страницу
+    link.send("{\"t\":\"scr\",\"to\":\"pc\",\"id\":5,\"f\":{}}");
+    ok(link.queued() == 1, "копия экрана без связи не копится");
+    String off = SgLink.scrOff("{\"t\":\"scr\",\"by\":\"pc\",\"ask\":7,\"at\":1}");
+    ok(off != null && SgLink.scr(off) && off.contains("\"to\":\"pc\"") && off.contains("\"id\":7") && off.contains("\"off\":1") && SgLink.scrOff("{\"t\":\"scr\",\"dev\":\"p1\",\"id\":7,\"f\":{}}") == null, "свёрнутое приложение: на просьбу пульта — «погашен», на чужую копию — ничего");
     SgCenter c2 = new SgCenter(f);
     ok(c2.port() == 0, "центр перезапущен с тем же файлом");
     c2.start(port);

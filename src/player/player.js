@@ -2302,6 +2302,7 @@
     enter: enter, voiceCode: voiceCode, doActions: doActions, toMe: toMe, onMsg: onMsg, onState: onState, helloNet: helloNet, startNet: startNet, setChapter: setChapter,
     hasModule: hasModule, modState: modState, scanCb: function () { return scan.cb; }, makePad: makePad, scanOverlay: scanOverlay, startCam: startCam, stopCam: stopCam,
     mediaUrl: function (name) { return urls[name] || ''; },   // П20: картинка и mp3 события
+    mediaName: function (u) { return Object.keys(urls).filter(function (k) { return urls[k] === u; })[0] || ''; },   // ЦУ-2: какой это файл пакета
     renderItems: renderItems, openBlock: openBlock, itemButton: itemButton, audioPlayer: audioPlayer, fmtTime: fmtTime,
     audioTrack: function (a) { audios.push(a); }, audioSolo: function (a) { audios.forEach(function (o) { if (o !== a) o.pause(); }); }, fresh: fresh, master: master, sstvCode: null
   });

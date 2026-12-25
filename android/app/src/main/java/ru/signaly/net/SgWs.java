@@ -65,6 +65,9 @@ public final class SgWs {
 
     public boolean isOpen() { return open; }
 
+    /** ЦУ-2: сколько байт ещё не ушло — связь не успевает. */
+    public long waiting() { synchronized (outq) { return outBytes; } }
+
     public void send(String text) {
       if (!open) return;
       try { frame(1, text.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { close(); }

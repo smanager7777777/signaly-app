@@ -14,11 +14,13 @@
   var root = h('section', { id: 'desk', hidden: true },
     h('header', { id: 'dk-head' },
       h('div', { class: 'dk-ch' }, h('b', { id: 'dk-chap' }), h('span', { id: 'dk-time' }), h('i', { id: 'dk-bar' }, h('i', {}))),
+      h('div', { id: 'dk-mode' }, [['cards', 'Обзор'], ['scr', 'Экраны']].map(function (x) { return h('button', { type: 'button', 'data-m': x[0], class: x[0] === 'cards' ? 'on' : '', text: x[1], on: { click: function () { setMode(x[0]); } } }); })),
       h('div', { id: 'dk-on' }),
       h('div', { class: 'dk-net' }, h('button', { type: 'button', id: 'dk-link', title: 'Связь с центром' }), h('span', { id: 'dk-ph' }), h('span', { id: 'dk-term' }), h('time', { id: 'dk-clock' }))),
     h('div', { id: 'dk-main' },
       h('div', { id: 'dk-warn', hidden: true }),
       h('div', { id: 'dk-cards' }),
+      h('div', { id: 'dk-scr' }), h('div', { id: 'dk-big' }),
       h('nav', { id: 'dk-btns' }),
       h('div', { id: 'dk-low' },
         h('section', { id: 'dk-feed' }, h('div', { class: 'dk-t' }, h('b', { text: 'ЛЕНТА' }), h('span', { id: 'dk-flt' })), h('div', { id: 'dk-list' })),
@@ -77,7 +79,7 @@
     $('dk-pack').textContent = '«' + (g.title || 'СИГНАЛЫ') + '», версия ' + g.version;
     var n = P.state.net;
     if (!on) { if (n && n.manual && n.url) addr.value = n.url.replace(/^ws:\/\//, ''); setTimeout(function () { code.focus(); }, 50); }
-    else { P.console(); paint(); }
+    else { P.console(); paint(); if (mode === 'scr') setMode('scr'); }
   });
 
   /* ---------- «Кому»: выбранные персонажи ---------- */
@@ -119,10 +121,34 @@
     if (e.button) return;
     var c = e.target.closest('.ovc'), f = e.target.closest('[data-flag]');
     if (!c) return;
+    if (e.target.closest('[data-scr]')) { setMode('scr'); bigOn(c.getAttribute('data-acc')); return; }
     var id = c.getAttribute('data-acc'), k = f && f.getAttribute('data-flag');
     if (f) { if (k !== 'wrote') setPick([id]); setTimeout(function () { P.overFlag(id, k); }, 0); return; }
     setPick(pick.indexOf(id) >= 0 ? pick.filter(function (x) { return x !== id; }) : e.ctrlKey || e.shiftKey ? pick.concat([id]) : [id]);
   });
+
+  /* ---------- ЦУ-2: экраны телефонов (screen.js) ----------
+     Вместо карточек — восемь маленьких окон; щелчок — крупное справа, и «Кому» — этот игрок; ещё щелчок, ✕ или Esc — закрыть. */
+  var mode = 'cards';
+  function setMode(m) {
+    var was = P.screens.who();
+    mode = m;
+    $('dk-main').classList.toggle('scr', m === 'scr');
+    Array.prototype.forEach.call($('dk-mode').children, function (b) { b.classList.toggle('on', b.getAttribute('data-m') === m); });
+    if (m === 'scr') { P.screens.grid($('dk-scr'), function (id) { bigOn(P.screens.who() === id ? '' : id); }); if (was) bigOn(SG.byId(P.game.accounts, was) ? was : ''); }
+    else { bigOn(''); P.screens.gridOff(); $('dk-scr').innerHTML = ''; }
+  }
+  function bigOn(id) {
+    var was = P.screens.who();
+    $('dk-main').classList.toggle('big', !!id);   // сначала место, потом окно: спрятанное не измерить
+    if (id) P.screens.big(id, $('dk-big')); else P.screens.bigOff();
+    if (id) $('dk-big').querySelector('.sw-h').appendChild(h('button', { type: 'button', class: 'dk-x', title: 'Закрыть', text: '✕', on: { click: function () { bigOn(''); } } }));
+    P.screens.redraw();
+    if (id) setPick([id]);
+    else if (was && pick.length === 1 && pick[0] === was) setPick([]);
+  }
+  P.deskMode = setMode;
+  if (window.sgDesk && window.sgDesk.seen) window.sgDesk.seen(P.scrSeen);   // окно свёрнуто — экраны не просить
 
   /* ---------- шапка ---------- */
   function hm(ms) { var t = Math.max(0, Math.floor(ms / 60000)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
@@ -327,5 +353,5 @@
   Net.on('state', function () { if (P.deskIn) { clearTimeout(paint.t); paint.t = setTimeout(paint, 200); } });
   ['link', 'status', 'reset'].forEach(function (k) { Net.on(k, function () { if (P.deskIn && P.game) { head(); warns(); } }); });
   Net.on('reset', function () { items = []; seen = {}; feed(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && P.stack.length) P.closeTop(); });
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if (P.stack.length) P.closeTop(); else if (P.screens.who()) bigOn(''); });
 })();
