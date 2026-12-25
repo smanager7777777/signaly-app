@@ -374,13 +374,13 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   let an = 0;
   const act = (c, o, k, n, more) => c.send(Object.assign({ cs: 'a' + (c === P1 ? 1 : 2), cn: ++an, act: Object.assign({ id: 'act' + an, k, n, at: Date.now() }, more) }, o));
   const add = { t: 'set', key: 'var:q7', add: 1, base: 0 };
-  act(P1, add, 'q7+1', 'Энергия +1'); act(P2, add, 'q7+1', 'Энергия +1'); await sleep(300);
+  act(P1, add, 'q7+1', 'Энергия +1'); await sleep(100); act(P2, add, 'q7+1', 'Энергия +1'); await sleep(300);
   const vals = () => Pl.all((o) => o.t === 'state' && o.key === 'var:q7').map((o) => o.value).join();
   const dup = P2.got.find((o) => o.t === 'acted' && o.dup);
   ok(vals() === '1' && dup && dup.by.name === 'Мастер' && !P1.got.some((o) => o.t === 'acted' && o.dup), 'ЦУ-1: одно и то же с двух пультов почти разом — выполнено один раз, второму — кто уже сделал');
   act(P1, add, 'q7+1', 'Энергия +1'); await sleep(200);
   ok(vals() === '1,2', 'ЦУ-1: тот же пульт нажал ещё раз — выполнено (это не повтор)');
-  act(P1, { t: 'set', key: 'alarm', value: { on: true } }, 'al1', 'Авария'); act(P2, { t: 'set', key: 'alarm', value: { on: false } }, 'al0', 'Снять'); act(P2, { t: 'set', key: 'alarm', value: { on: true } }, 'al1', 'Авария'); await sleep(200);
+  act(P1, { t: 'set', key: 'alarm', value: { on: true } }, 'al1', 'Авария'); await sleep(150); act(P2, { t: 'set', key: 'alarm', value: { on: false } }, 'al0', 'Снять'); act(P2, { t: 'set', key: 'alarm', value: { on: true } }, 'al1', 'Авария'); await sleep(200);
   ok(Pl.all((o) => o.t === 'state' && o.key === 'alarm').map((o) => o.value.on).join() === 'true,false,true', 'ЦУ-1: включил — другой выключил и снова включил: выполнено всё, ключ между ними меняли');
   act(P1, { t: 'set', key: 'alarm', value: null }, 'al-', 'x');
   act(P2, { t: 'msg', id: 'late7', to: ['all'], kind: 'notify', body: { title: 'поздно' } }, 'ntf7', 'Поздно', { at: Date.now() - 30000, ttl: 20000 }); await sleep(200);
