@@ -42,8 +42,30 @@
       if (plugin) return plugin.status().catch(function () { return { tries: N.tries, errText: N.info }; });
       return Promise.resolve({ tries: N.tries, err: N.tries ? 'timeout' : '', errText: N.info, browser: true });
     },
-    plugin: plugin || null
+    plugin: plugin || null,
+    /* ЦУ-1: два пульта сразу. act — нажатие, которое сейчас выполняется ({id, n, at}): всё, что уйдёт от него центру, помечено,
+       и центр не выполнит одно и то же с двух пультов (docs/06, раздел 2б). acts — кто что сделал (последние у центра). */
+    act: null,
+    acts: [],
+    strict: false      // ноутбук: нажатие без связи не копится, а отменяется (событие «lost»)
   };
+  var ACT_T = /^(msg|set|timer|admin|rules)$/, ACT_TTL = 20000;
+  /* Что именно делается — без времени и случайных номеров: у двух пультов совпадёт. */
+  function actKey(o) {
+    return JSON.stringify(o, function (k, v) {
+      if (k === 'at' || k === 'until' || (this === o && k === 'ver')) return undefined;
+      if (k === 'id' && /^(msg|set|timer)$/.test(this.t)) return undefined;             // номер сообщения или таймера
+      if (k === 'id' && typeof v === 'string') return v.replace(/-\d{13}$/, '');        // голосование: <id>-<время>
+      if (k === 'ev' && /^p[a-z0-9]{8}$/.test(v)) return undefined;                     // своя бегущая строка: p<время>
+      return v;
+    });
+  }
+  function actMark(o) {
+    if (!N.act || o.act || !ACT_T.test(o.t) || (o.t === 'admin' && o.op === 'dump')) return o;
+    var a = { id: N.act.id, n: N.act.n, at: N.act.at, k: o.t === 'admin' && o.op === 'restore' ? 'restore' : actKey(o) };
+    if (N.strict) a.ttl = ACT_TTL;
+    return Object.assign({}, o, { act: a });
+  }
   var handlers = {};
   function emit(type, a, b, c) { (handlers[type] || []).forEach(function (fn) { try { fn(a, b, c); } catch (e) { console.error(e); } }); }
 
@@ -62,6 +84,7 @@
       N.rulesVer = o.rulesVer;
       if (o.peers) N.peers = o.peers;
       if (o.later) N.later = o.later;
+      if (o.acts) N.acts = o.acts;
       N.up = true;
       N.info = '';
       N.tries = 0;
@@ -87,6 +110,12 @@
     } else if (o.t === 'peers') {
       N.peers = o.peers || [];
       emit('peers', N.peers);
+    } else if (o.t === 'ui') {   // ЦУ-1: что на экране телефона — отдельно от всего списка
+      N.peers.forEach(function (x) { if (x.dev === o.dev) x.ui = o.ui; });
+      emit('ui', o.dev, o.ui);
+    } else if (o.t === 'acted') {
+      if (!o.dup && !o.late) { N.acts.push(o); if (N.acts.length > 300) N.acts.shift(); }
+      emit('acted', o);
     } else if (o.t === 'ack') emit('ack', o);
     else if (o.t === 'keep') emit('keep', o);   // В4: копия данных персонажа с прежнего телефона
     else if (o.t === 'busy') { N.busy = o; emit('busy', o); }
@@ -161,13 +190,18 @@
     function pump() { while (!over && live < 32 && next < list.length) one(next++); }
     pump();
   }
+  /* ЦУ-1: программа на ноутбуке ищет центр сама — по всем своим сетям (window.sgDesk.find; прежний адрес, который уступил, — не он). */
+  function canFind() { return !!(window.SG_NET_FIND || (window.sgDesk && window.sgDesk.find)); }
+  if (window.sgDesk && window.sgDesk.find) find = function (done) {
+    window.sgDesk.find(Object.keys(staleUrls).filter(function (u) { return Date.now() - staleUrls[u] < 120000; })).then(done, function () { done(null); });
+  };
   N.AUTO = 'auto';
   N.find = find;
   function wsOpen() {
     clearTimeout(timer);
     if (stopped || !N.url) return;
     if (N.url === N.AUTO) {
-      if (!window.SG_NET_FIND) { N.info = 'поиск центра — только в приложении; отсканируйте QR «СЕТЬ»'; emit('link'); return; }
+      if (!canFind()) { N.info = 'поиск центра — только в приложении; отсканируйте QR «СЕТЬ»'; emit('link'); return; }
       N.info = 'ищу центр в сети Wi-Fi…';
       emit('link');
       find(function (u) {
@@ -179,7 +213,7 @@
       });
       return;
     }
-    if (findNow || (fails >= N.findAfter && fails % N.findAfter === 0 && window.SG_NET_FIND)) {
+    if (findNow || (fails >= N.findAfter && fails % N.findAfter === 0 && canFind())) {
       // П17: центр пропал (или уступил) — найти новый в сети
       findNow = false;
       N.info = 'ищу центр в сети Wi-Fi…';
@@ -252,6 +286,8 @@
     else if (ws && ws.readyState === 1) ws.send(helloText());
   }
   function send(o) {
+    if (N.act && N.strict && ACT_T.test(o.t) && !(ws && ready === ws && ws.readyState === 1)) { emit('lost', N.act); return; }   // ЦУ-1
+    o = actMark(o);
     if (plugin) { plugin.send({ text: JSON.stringify(o) }); return; }
     var up = ws && ready === ws && ws.readyState === 1;
     if (/^(msg|set|timer|unclaim)$/.test(o.t)) {

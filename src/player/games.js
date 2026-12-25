@@ -1057,6 +1057,7 @@
 
   /* Пульт мастера → «ЗАДАНИЯ» → «МИНИ-ИГРЫ»: запустить выбранным (или всем). */
   var form = { id: '', who: {} };
+  P.gamesPick = function (ids) { form.who = {}; ids.forEach(function (id) { form.who[id] = true; }); };   // ЦУ-1: выбраны на карточках
   P.gamesCard = function (card, h, btn, need, sel) {
     var G = P.game;
     if (!G || !G.games || !G.games.length) return null;

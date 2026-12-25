@@ -1097,3 +1097,40 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 .deb-line{margin:2px 0;width:100%;text-align:left;font-size:17px}
 .deb-line.got{color:var(--dim);text-decoration:line-through}
 .red-flash{position:fixed;top:0;right:0;bottom:0;left:0;z-index:97;background:#c00000;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:36px;font-weight:700;padding:20px}
+/* ЦУ-1: ОБЗОР — карточки игроков у мастера (over.js) */
+.ovc{border:1px solid var(--dim);background:var(--panel);padding:8px 10px;margin-bottom:8px;font-size:13px;line-height:1.35;color:var(--dim)}
+.ovc.on{color:var(--text)}
+.ovc.lv1{border-color:#ffd23a}
+.ovc.lv2{border-color:var(--warn)}
+.ovc .ov-h{display:flex;align-items:center}
+.ovc .ov-dot{flex:none;width:9px;height:9px;border-radius:50%;margin-right:7px;background:var(--dim)}
+.ovc.on .ov-dot{background:var(--text)}
+.ovc.lv2 .ov-dot{background:var(--warn)}
+.ovc .ov-n{flex:1 1 auto;min-width:0;font-weight:normal;font-size:15px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovc .ov-bat{flex:none;margin-left:8px}
+.ovc .ov-bat.low{color:var(--warn)}
+.ovc .ov-p{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovc .ov-f{display:flex;flex-wrap:wrap}
+.ovc .ov-fl{margin:4px 5px 0 0;padding:2px 6px;border:1px solid #ffd23a;color:#ffd23a;font-size:12px;letter-spacing:.04em}
+.ovc .ov-fl.lv2{border-color:var(--warn);background:var(--warn);color:#000}
+.ovc .ov-fl.au{border-color:var(--dim);color:var(--dim)}
+.ovc .ov-w{margin-top:4px;color:var(--accent);font-size:12px;max-height:2.7em;overflow:hidden}
+.ovc .ov-t{margin-top:5px}
+.ovc .ov-tk{display:flex}
+.ovc .ov-tk span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovc .ov-tk em{flex:none;margin-left:8px;font-style:normal;color:var(--accent)}
+.ovc .ov-tk.more,.ovc .ov-tk.none,.ovc .ov-tk.more em{color:var(--dim)}
+.ovc .ov-tk.opt span::before{content:'+ '}
+.ovc .ov-b{margin-top:5px;font-size:12px;color:var(--dim)}
+.ovc .ov-b span{margin-right:10px}
+.ovc .ov-files.has{color:var(--accent)}
+.ovc .ov-fn{display:none;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccard .hint.pickh{color:var(--accent)}
+.ovc .ov-dep.d2,.ovc .ov-gl{color:#ffd23a}
+.ovc .ov-dep.d3{color:var(--warn)}
+.btn.ov-wait{margin:0 0 10px;padding:10px;border-color:#ffd23a;color:#ffd23a}
+.toast.warn{background:var(--warn);color:#000;max-width:80%}
+.toast{max-width:90%;text-align:center}
+.cl.act{opacity:.75}
+.ccard.flash{border-color:var(--accent);box-shadow:0 0 12px var(--accent-45)}
+.ccard tr.picked td{color:var(--accent)}

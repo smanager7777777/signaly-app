@@ -1,0 +1,35 @@
+{
+  "name": "signaly-pult",
+  "productName": "СИГНАЛЫ Пульт",
+  "version": "0.1.0",
+  "description": "СИГНАЛЫ — центр управления мастера (программа для Windows)",
+  "author": "signaly-app",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "43.10.1",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "ru.signaly.pult",
+    "productName": "СИГНАЛЫ Пульт",
+    "executableName": "signaly-pult",
+    "directories": { "output": "../dist/pult" },
+    "files": ["main.js", "preload.js", "finder.js", "app/**/*", "icon.png"],
+    "electronLanguages": ["ru", "en-US"],
+    "win": { "icon": "icon.png", "target": "nsis" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "СИГНАЛЫ Пульт",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "signaly-pult-${version}-setup.${ext}"
+    }
+  }
+}

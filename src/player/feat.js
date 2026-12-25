@@ -502,7 +502,7 @@
       if (!Net.up) plugin.alarm({ on: on, siren: on && alarm.siren !== false, vibrate: on && alarm.vibrate !== false, torch: on && alarm.torch !== false,
         title: on ? alarm.title || '' : '', text: on ? alarm.text || '' : '' });
     } else {
-      if (on && alarm.siren !== false && !siren) sirenStart();
+      if (on && alarm.siren !== false && !siren && !window.SG_DESK) sirenStart();
       if (!on || alarm.siren === false) sirenStop();
       if (navigator.vibrate) navigator.vibrate(on && alarm.vibrate !== false ? [700, 300, 700, 300, 700, 300, 700] : 0);
     }

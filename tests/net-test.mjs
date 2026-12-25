@@ -368,6 +368,36 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   ok(r5 === '1,2,2' && r6 === '1,2' && k6.all((o) => o.t === 'state' && o.key === 'req:x').length === 2, 'В5: повтор уже принятого — приславшему нынешнее значение, если оно другое; остальным ничего: ' + r5 + ' / ' + r6);
   k5.close(); k6.close();
 
+  // ЦУ-1: два пульта сразу — {act}: то же действие с другого пульта за 4 с не выполняется; просроченное (ttl) — тоже; кто что сделал — всем пультам
+  const P1 = new Client(url, { role: 'master', dev: 'ph', acc: null, name: 'Мастер' }), P2 = new Client(url, { role: 'master', dev: 'pc', acc: null, name: 'Ноутбук мастера' }), Pl = new Client(url, { role: 'phone', dev: 'pl7', acc: 'aQ7', name: 'Q7' });
+  for (const c of [P1, P2, Pl]) { await c.ready; await c.wait((o) => o.t === 'welcome'); }
+  let an = 0;
+  const act = (c, o, k, n, more) => c.send(Object.assign({ cs: 'a' + (c === P1 ? 1 : 2), cn: ++an, act: Object.assign({ id: 'act' + an, k, n, at: Date.now() }, more) }, o));
+  const add = { t: 'set', key: 'var:q7', add: 1, base: 0 };
+  act(P1, add, 'q7+1', 'Энергия +1'); act(P2, add, 'q7+1', 'Энергия +1'); await sleep(300);
+  const vals = () => Pl.all((o) => o.t === 'state' && o.key === 'var:q7').map((o) => o.value).join();
+  const dup = P2.got.find((o) => o.t === 'acted' && o.dup);
+  ok(vals() === '1' && dup && dup.by.name === 'Мастер' && !P1.got.some((o) => o.t === 'acted' && o.dup), 'ЦУ-1: одно и то же с двух пультов почти разом — выполнено один раз, второму — кто уже сделал');
+  act(P1, add, 'q7+1', 'Энергия +1'); await sleep(200);
+  ok(vals() === '1,2', 'ЦУ-1: тот же пульт нажал ещё раз — выполнено (это не повтор)');
+  act(P1, { t: 'set', key: 'alarm', value: { on: true } }, 'al1', 'Авария'); act(P2, { t: 'set', key: 'alarm', value: { on: false } }, 'al0', 'Снять'); act(P2, { t: 'set', key: 'alarm', value: { on: true } }, 'al1', 'Авария'); await sleep(200);
+  ok(Pl.all((o) => o.t === 'state' && o.key === 'alarm').map((o) => o.value.on).join() === 'true,false,true', 'ЦУ-1: включил — другой выключил и снова включил: выполнено всё, ключ между ними меняли');
+  act(P1, { t: 'set', key: 'alarm', value: null }, 'al-', 'x');
+  act(P2, { t: 'msg', id: 'late7', to: ['all'], kind: 'notify', body: { title: 'поздно' } }, 'ntf7', 'Поздно', { at: Date.now() - 30000, ttl: 20000 }); await sleep(200);
+  ok(!Pl.got.some((o) => o.id === 'late7') && P2.got.some((o) => o.t === 'acted' && o.late), 'ЦУ-1: нажатие с ноутбука, которое дошло через 30 с после обрыва, не выполняется — ноутбуку сказано');
+  const id7 = 'two7';
+  P1.send({ t: 'set', key: 'x7', value: 1, act: { id: id7, k: 'x7', n: 'Два кадра', at: Date.now() } }); P1.send({ t: 'set', key: 'y7', value: 1, act: { id: id7, k: 'y7', n: 'Два кадра', at: Date.now() } }); await sleep(200);
+  ok(P2.all((o) => o.t === 'acted' && o.id === id7).length === 1 && Pl.got.some((o) => o.key === 'y7'), 'ЦУ-1: одно нажатие из нескольких сообщений — выполнено всё, другому пульту — одна строка');
+  Pl.send({ t: 'set', key: 'z7', value: 1, act: { id: 'no', k: 'z7', n: 'не пульт', at: Date.now() } }); await sleep(150);
+  ok(!P1.got.some((o) => o.t === 'acted' && o.id === 'no') && !Pl.got.some((o) => o.t === 'acted'), 'ЦУ-1: игроку строки пультов не приходят, его пометка ничего не значит');
+  const P3 = new Client(url, { role: 'master', dev: 'pc3', acc: null, name: 'Ноутбук мастера' }); await P3.ready; const w3 = await P3.wait((o) => o.t === 'welcome');
+  ok((w3.acts || []).some((a) => a.id === id7 && a.by.name === 'Мастер'), 'ЦУ-1: новый пульт получает, кто что сделал раньше');
+  P1.got.length = 0; Pl.send({ t: 'stat', ui: { sc: 'ДОК', n: 2, f: ['b1'], gl: [] } }); await sleep(200);
+  ok(P1.got.some((o) => o.t === 'ui' && o.dev === 'pl7' && o.ui.n === 2) && !P1.got.some((o) => o.t === 'peers') && !Pl.got.some((o) => o.t === 'ui'), 'ЦУ-1: экран телефона — только пультам и без всего списка');
+  Pl.send({ t: 'ping' }); P3.got.length = 0; Pl.send({ t: 'stat', bat: { l: 50, c: false } }); await sleep(200);
+  ok((P3.got.find((o) => o.t === 'peers') || { peers: [] }).peers.some((p) => p.dev === 'pl7' && p.ui && p.ui.sc === 'ДОК' && p.bat.l === 50), 'ЦУ-1: и в списке телефонов он остаётся');
+  for (const c of [P1, P2, P3, Pl]) c.close();
+
   for (const c of [A, M, T, B2, C, M2, ...many]) c.close();
   center.kill();
   await linkDone;

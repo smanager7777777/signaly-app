@@ -131,8 +131,8 @@
 
   /* ---------- оформление ---------- */
   function applyTheme() {
-    // тема главы + цвет персонажа (П-50): look.js
-    var t = P.themeNow ? P.themeNow() : (game.chapters[(state.chapter || 1) - 1] || game.chapters[0]).theme;
+    // тема главы + цвет персонажа (П-50): look.js; ЦУ-1: у программы на ноутбуке — своя, одна на все главы
+    var t = window.SG_DESK ? window.SG_DESK.theme : P.themeNow ? P.themeNow() : (game.chapters[(state.chapter || 1) - 1] || game.chapters[0]).theme;
     $('sg-theme').textContent = SG.themeCss(t);
     document.body.classList.toggle('fx-scan', !!t.scanlines);
     document.body.classList.toggle('fx-glow', !!t.glow);
@@ -547,6 +547,7 @@
      П47 (К6-а; Т72-30 б): ниже — группы «ТЕКУЩИЕ» (P.tasksOpen) и «ЖДУТ НАЗНАЧЕНИЯ» (P.tasksWait, если есть) — tasks.js. ---------- */
   var zdnSub = '';   // '' — начало ЗДН, 'new' — «Новые файлы», 'done' — «Выполненное»
   function unreadList() { return dataList().filter(function (b) { return b.story && isNewB(b); }); }
+  P.unreadList = unreadList;   // ЦУ-1: число непрочитанных — на пульт (over.js)
   function tasksOpen() { return P.tasksOpen ? P.tasksOpen() : []; }
   function tasksDone() { return P.tasksDone ? P.tasksDone() : []; }
   function tasksWait() { return P.tasksWait ? P.tasksWait() : []; }
@@ -1262,6 +1263,7 @@
   function onMsg(o) {
     if (!game) return;
     hook('msg', o);
+    if (window.SG_DESK) return;                   // ЦУ-1: ноутбук только смотрит — ни окон игроков, ни звуков (сообщения мастеру — master.js)
     if (!o.local && !toMe(o.to)) return;          // мастерский телефон видит всё, но выполняет только своё
     if (P.lateMsg && P.lateMsg(o)) return;        // П54 (199): давно прошедшее — не догонять
     var b = byName(o.kind, o.body || {});
@@ -1360,7 +1362,7 @@
   function helloObj() {
     var a = acc();
     return { role: state.masterDev ? 'master' : 'phone', dev: state.dev, acc: state.account || null,
-      num: a && a.num ? a.num : null, name: a ? a.name : (state.masterDev ? 'Мастер' : ''), ver: window.SG_APP_VERSION || '',
+      num: a && a.num ? a.num : null, name: a ? a.name : (state.masterDev ? (window.SG_DESK ? 'Ноутбук мастера' : 'Мастер') : ''), ver: window.SG_APP_VERSION || '',
       pack: game ? { t: game.title || '', v: game.version || 0 } : null,
       vmode: a ? ((a.modules || []).indexOf('voice') >= 0 ? (a.voiceMode || 'always') : 'off') : null };
   }
@@ -1375,6 +1377,7 @@
   }
   function startNet() {
     if (game && game.intro) return;   // П71: ознакомительная — без сети
+    if (window.SG_DESK && !P.deskIn) return;   // ЦУ-1: ноутбук — после мастерского кода
     if ((!state.net || !state.net.url) && autoNet()) state.net = { url: Net.AUTO, epoch: state.net && state.net.epoch || null, seq: state.net && state.net.seq || 0 };
     if (!state.net || !state.net.url) return;
     Net.start(state.net.url, helloObj(), state.net);
@@ -1388,7 +1391,7 @@
     Object.keys(w.state || {}).forEach(function (k) { onState(k, w.state[k]); });
     if (state.masterDev && game) {
       var ver = rulesVer();
-      if (w.rulesVer !== ver) Net.send({ t: 'rules', ver: ver, list: SG.centerRules(game) });
+      if (w.rulesVer !== ver && !(window.SG_DESK && w.rulesVer)) Net.send({ t: 'rules', ver: ver, list: SG.centerRules(game) });
     }
     save();
     renderNetDot();

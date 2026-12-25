@@ -6,9 +6,9 @@
   var P = window.SGP, SG = window.SG, Net = window.SGNet, $ = P.$;
   var plugin = Net.plugin;
   var TAB_KEY = 'sg-ctab' + (window.SG_SLOT ? '-' + window.SG_SLOT : '');
-  var tab = 'net', GAME_TABS = ['chapter', 'tasks', 'effects', 'voices', 'vars'];   // П52: бывшая «ИГРА»
+  var tab = window.SG_DESK ? 'chapter' : 'net', GAME_TABS = ['chapter', 'tasks', 'effects', 'voices', 'vars'];   // П52: бывшая «ИГРА»
   /* П53 (Т86-13 б): открывается та вкладка, что была последней (помнит этот телефон); в первый раз — СЕТЬ */
-  try { var tb0 = localStorage.getItem(TAB_KEY); if (tb0 && GAME_TABS.concat(['net', 'phones', 'log']).indexOf(tb0) >= 0) tab = tb0; } catch (e) { /* память недоступна */ }
+  try { var tb0 = localStorage.getItem(TAB_KEY); if (tb0 && GAME_TABS.concat(['net', 'phones', 'log', 'over']).indexOf(tb0) >= 0) tab = tb0; } catch (e) { /* память недоступна */ }
   function setTab(t) {
     tab = t;
     delete dots[t];
@@ -34,6 +34,66 @@
   var dotT = 0;
   Net.on('state', function (k) { if (/^(task|chapter$)/.test(k)) { clearTimeout(dotT); dotT = setTimeout(dotTasks, 150); } });
   Net.on('welcome', function () { clearTimeout(dotT); dotT = setTimeout(dotTasks, 150); });
+  /* ---------- ЦУ-1: два пульта сразу (телефон и ноутбук) ----------
+     Нажатие на пульте помечается (Net.act): подпись — карточка, строка, что выбрано и кнопка; центр рассылает её всем пультам
+     («НОУТБУК: …») и не выполняет одно и то же дважды. Окно подтверждения, открытое нажатием, несёт ту же подпись. */
+  var DESK = !!window.SG_DESK;
+  function asAct(label, fn) {
+    if (!P.state || !P.state.masterDev) return fn();
+    var was = Net.act;
+    Net.act = { id: SG.uid('a') + Date.now().toString(36), n: String(label || '').replace(/\s+/g, ' ').slice(0, 160), at: Net.now() };
+    try { return fn(); } finally { Net.act = was; }
+  }
+  P.asAct = asAct;
+  function actLabel(el, label) {
+    var c = el.closest && el.closest('.ccard'), out = [];
+    if (c) {
+      out.push(String(c.firstChild.textContent || '').replace(/( — | · | \().*$/, ''));
+      var row = el.closest('.ctask,.cdep,tr,.shared-var,.spy-row,.spy-kr,.cl');
+      if (row) out.push((row.querySelector('b,td,p,span,div') || row).textContent.slice(0, 60));
+      else {
+        Array.prototype.forEach.call(c.querySelectorAll('select'), function (x) { if (!x.closest('tr,.ctask') && x.selectedIndex >= 0) out.push(x.options[x.selectedIndex].textContent.slice(0, 50)); });
+        var who = c.querySelector('.cwho,.mg-who');
+        if (who) out.push(Array.prototype.filter.call(who.querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.parentNode.textContent; }).join(', ') || 'всем');
+      }
+    }
+    out.push(label);
+    return out.filter(Boolean).join(' · ');
+  }
+  var dialog0 = P.dialog;
+  P.dialog = function (o) {
+    var a = Net.act;
+    if (a && o && o.buttons) o = Object.assign({}, o, { buttons: o.buttons.map(function (b) {
+      return b && b.fn ? Object.assign({}, b, { fn: function () { return asAct(a.n + (a.n.slice(-b.label.length) === b.label ? '' : ' · ' + b.label), b.fn); } }) : b;
+    }) });
+    return dialog0(o);
+  };
+  /* с какого пульта: «ТЕЛЕФОН МАСТЕРА», «НОУТБУК», телефон ассистента — по имени персонажа, если вошёл */
+  P.actBy = function (by) {
+    if (!by) return 'ДРУГОЙ ПУЛЬТ';
+    if (P.state && by.dev === P.state.dev) return DESK ? 'ЭТОТ НОУТБУК' : 'ЭТОТ ТЕЛЕФОН';
+    if (/^Ноутбук/.test(by.name || '')) return 'НОУТБУК';
+    return 'ТЕЛЕФОН МАСТЕРА' + (by.acc ? ' (' + accName(by.acc) + ')' : '');
+  };
+  Net.on('acted', function (o) {
+    if (o.dup) { P.sound('err'); toast('УЖЕ СДЕЛАНО — ' + P.actBy(o.by) + ': ' + (o.was || o.n || ''), true); return; }
+    if (o.late) { P.sound('err'); toast('НЕ ВЫПОЛНЕНО: связь пропадала. Повторите, если ещё нужно — ' + (o.n || ''), true); return; }
+    if (P.state && o.by && o.by.dev === P.state.dev) return;
+    actLine(o);
+    if ($('console').classList.contains('on')) toast(P.actBy(o.by) + ': ' + (o.n || ''));
+  });
+  Net.on('lost', function () { P.sound('err'); toast('НЕТ СВЯЗИ — НЕ ВЫПОЛНЕНО', true); });
+  var actSeen = {};
+  function actLine(a) {   // чужое и своё — строкой в «ПЕРЕПИСКЕ»
+    if (!a || actSeen[a.id]) return;
+    actSeen[a.id] = 1;
+    log.push({ kind: 'act', at: a.at, from: { role: 'master' }, body: a });
+    if (log.length > 500) log.shift();
+    if (tab === 'log' && $('console').classList.contains('on') && !typing()) render();
+  }
+  Net.on('welcome', function (w) { (w.acts || []).forEach(actLine); });
+  Net.on('acted', function (o) { if (!o.dup && !o.late) actLine(o); });
+
   var log = [];          // вся переписка, которую видит мастерский телефон
   var center = null;     // состояние центра на этом телефоне (APK)
 
@@ -135,7 +195,7 @@
   function tasksCard(g) {
     var s = Object.assign({}, Net.state || {}), ch = (Net.state.chapter && Net.state.chapter.n) || P.state.chapter || 1;
     var reqs = SG.taskRequests(g, s, ch).map(function (t) { return t.id; }), wait = SG.infCfg(g).wait * 60000;
-    var rows = g.tasks.map(SG.taskNorm).filter(function (t) { return SG.taskIn(t, ch); }).map(function (t) {
+    var rows = g.tasks.map(SG.taskNorm).filter(function (t) { return SG.taskIn(t, ch) && (!pick.length || SG.taskCands(g, t).some(function (id) { return pick.indexOf(id) >= 0; })); }).map(function (t) {
       var cands = SG.taskCands(g, t), asgs = SG.taskAssignees(g, t, s), asg = asgs[0] || '', isOpen = SG.taskIsOpen(g, t, s, '');
       var doneBy = t.mode === 'each' ? cands.filter(function (id) { var v = s[SG.taskKey(t.id, id)]; return v && v.st === 'done'; })
         : (s[SG.taskKey(t.id)] && s[SG.taskKey(t.id)].st === 'done' ? [s[SG.taskKey(t.id)].acc || asg || ''] : []);
@@ -203,7 +263,7 @@
       return h('div', { class: 'ctask', 'data-task': t.id }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
         btns.length ? h('div', { class: 'tbtns' }, btns) : null);
     });
-    return card('ЗАДАНИЯ — ГЛАВА ' + ch, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
+    return card('ЗАДАНИЯ — ГЛАВА ' + ch, pick.length ? h('p', { class: 'hint pickh', text: 'Показаны только задания: ' + pick.map(accName).join(', ') + '.' }) : null, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
   }
   /* П49 (923; Т81-18 а): вызов назначающего идёт — «ВЫЗОВ: <имя>, M:SS» (сколько звонит); назначили с пульта — снять */
   function callLine(g, s, t) {
@@ -281,7 +341,13 @@
     return Math.max(0, Net.now() - Math.max(last, base));
   }
   P.masterSilent = silent;   // проверки
-  var askedAway = {};
+  var askedAway = {}, awayWin = '';
+  /* ЦУ-1: ответили на другом пульте — окно здесь закрывается само */
+  Net.on('state', function (k, v) {
+    if (!awayWin || k !== 'auto:' + awayWin || !v || !v.on) return;
+    awayWin = '';
+    if ($('dlg').classList.contains('on') && $('dlg-title').textContent === 'ВКЛЮЧИТЬ АВТОРЕЖИМ?') P.closeTop();
+  });
   function awayTick() {
     var g = P.game, s = Net.state || {};
     if (!g || !P.state || !P.state.masterDev || !Net.url || !Net.up || !(g.tasks || []).length) return;
@@ -303,14 +369,18 @@
       P.later(function () {
         if (SG.taskAuto(Net.state, a.id)) return;
         P.dialog({ title: 'ВКЛЮЧИТЬ АВТОРЕЖИМ?', text: (a.name || '?') + ': телефон неподвижен или без связи ' + Math.floor(ms / 60000) + ' мин.' + (cfg.self > 0 ? ' Не ответите — через ' + Math.max(1, Math.round(cfg.self - ms / 60000)) + ' мин включится сам.' : ''), buttons: [
-          { label: 'Включить', fn: function () { Net.set('auto:' + a.id, { on: true, at: Net.now() }); done('АВТОРЕЖИМ ВКЛЮЧЁН'); } }, { label: 'Нет, играет', cls: 'dim' }] });
+          { label: 'Включить', fn: function () { asAct('АВТОРЕЖИМ · ' + (a.name || '?') + ' · Включить', function () { Net.set('auto:' + a.id, { on: true, at: Net.now() }); }); done('АВТОРЕЖИМ ВКЛЮЧЁН'); } }, { label: 'Нет, играет', cls: 'dim' }] });
+        awayWin = a.id;
       });
     });
   }
   setInterval(awayTick, 5000);
   P.awayTick = awayTick;   // проверки
   /* «Связь экстра» (206, 887): сообщение игрока вне игры — окном; ответ — ему же */
+  var quietTo = -1;   // ЦУ-1: ноутбук при запуске получает прошлую переписку заново — её окнами не показывать (она на карточках и в ленте)
+  Net.on('welcome', function (w) { if (DESK && quietTo < 0) quietTo = +w.seq || 0; });
   function extraIn(o) {
+    if (DESK && o.seq <= quietTo) return;
     var b = o.body || {}, who = (b.num ? b.num + ' · ' : '') + (b.name || accName(b.acc));
     if (Net.now() - (+o.at || 0) > 30 * 60000) return;   // старое (повтор журнала)
     P.sound(b.help ? 'err' : 'note');
@@ -318,9 +388,10 @@
     if (b.note) { P.later(function () { P.dialog({ title: '⚠ ' + (b.name || 'МАСТЕРУ'), warn: true, cls: 'master-note', text: b.text || '' }); }); return; }   // Р5 (796, 811): от правила или кода — отвечать некому
     P.later(function () { P.dialog({ title: (b.help ? '⚠ ' : '') + who, warn: !!b.help, text: b.text || '', buttons: [{ label: 'ОТВЕТИТЬ', fn: function () { extraReply(b.acc, who); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] }); });
   }
+  P.extraReply = function (acc) { extraReply(acc, accName(acc)); };   // ЦУ-1: кнопка на карточке игрока
   function extraReply(acc, who) {
     var ta = h('textarea', { class: 'cin extra-reply', rows: 3 });
-    P.dialog({ title: who, html: ta, buttons: [{ label: 'ОТПРАВИТЬ', fn: function () { if (!ta.value.trim() || !need()) return; Net.msg(['acc:' + acc], 'extra', { text: ta.value.trim() }); done(); } }, { label: 'Отмена', cls: 'dim' }] });
+    P.dialog({ title: who, html: ta, buttons: [{ label: 'ОТПРАВИТЬ', fn: function () { if (!ta.value.trim() || !need()) return; asAct('ОТВЕТ МАСТЕРА · ' + who, function () { Net.msg(['acc:' + acc], 'extra', { text: ta.value.trim() }); }); done(); } }, { label: 'Отмена', cls: 'dim' }] });
   }
   /* П50 (К6-в; 06, 351, 530, 604, 748, 861; Т72-16 б, Т72-44 б): кто свободен («все дела сделаны»), кто нажал «конец дня»,
      авторежим (auto:<персонаж> — его задания выполняются сразу, в выборе его нет; игрокам и терминалу не видно), «за всех» */
@@ -334,7 +405,7 @@
       // П53 (06, 947 (3); Т87-У14): «ОЖИДАЙТЕ» дольше rest мин — жёлтым; в авторежиме — нет
       var rw = s['rest:' + a.id], rm = rw && rw.ch === ch && !au && !(de && de.ch === ch) ? Math.floor((Net.now() - rw.at) / 60000) : -1, rl = SG.infCfg(g).rest;
       var late = rl > 0 && rw && rm >= 0 && Net.now() - rw.at >= rl * 60000;
-      return h('tr', { 'data-acc': a.id }, h('td', { text: (a.num ? a.num + ' · ' : '') + (a.name || '?') }),
+      return h('tr', { 'data-acc': a.id, class: pick.indexOf(a.id) >= 0 ? 'picked' : '' }, h('td', { text: (a.num ? a.num + ' · ' : '') + (a.name || '?') }),
         h('td', { class: 'cleft' }, left || (idle && idle.ch === ch ? 'свободен' : ''), late ? h('div', { class: 'crest', text: 'ждёт ' + rm + ' мин' }) : null),
         // П52 (Т84-6 б, Т85-У24): «завершить за него» — с подтверждением, отменить нельзя
         h('td', {}, de && de.ch === ch ? 'конец дня' + (de.by === 'master' ? ' (мастер)' : '') : au ? null : btn('ЗАВЕРШИТЬ', function () {
@@ -411,17 +482,22 @@
     } } }), Array.prototype.slice.call(arguments, 1));
     return c;
   }
-  function btn(label, fn, cls) { return h('button', { class: 'btn ' + (cls || ''), text: label, on: { click: fn } }); }
+  function btn(label, fn, cls) { return h('button', { class: 'btn ' + (cls || ''), text: label, on: { click: function (e) { asAct(actLabel(e.currentTarget, label), fn); } } }); }
   function need() {
+    if (DESK && !Net.up) {   // ЦУ-1: с ноутбука — только пока связь есть: накопленное выполнилось бы поздно и второй раз
+      P.dialog({ title: 'НЕТ СВЯЗИ С ЦЕНТРОМ', warn: true, text: 'Действие не выполнено. Связь восстановится сама; срочное — с пульта в телефоне.' });
+      return false;
+    }
     if (Net.url) return true;
     P.dialog({ title: 'НЕТ СЕТИ', warn: true, text: 'Сначала подключите телефон к центру (вкладка «СЕТЬ» пульта).' });
     return false;
   }
   function done(t) { P.sound('ok'); toast(t || 'ОТПРАВЛЕНО'); }
-  function toast(t) {
-    var el = h('div', { class: 'toast', text: t });
+  function toast(t, warn) {
+    var el = h('div', { class: 'toast' + (warn ? ' warn' : ''), text: t });
+    Array.prototype.forEach.call(document.querySelectorAll('.toast'), function (x) { x.remove(); });
     document.body.appendChild(el);
-    setTimeout(function () { el.remove(); }, 1600);
+    setTimeout(function () { el.remove(); }, warn ? 5000 : t.length > 40 ? 3200 : 1600);
   }
   function whoPicker(list) {
     var g = P.game;
@@ -435,9 +511,19 @@
       return h('label', {}, c, a.name || '?');
     }), h('div', { class: 'hint', text: 'ничего не отмечено — всем' }));
   }
+  /* ЦУ-1: на карточках выбраны персонажи — они отмечены во всех «Кому» пульта, список заданий — только их; никого — всем */
+  var pick = [];
+  P.consolePick = function (ids) {
+    pick = (ids || []).slice();
+    [form.cto, form.gto, form.to, sysTo].forEach(function (l) { l.length = 0; pick.forEach(function (id) { l.push(id); }); });
+    pvSel = {};
+    pick.forEach(function (id) { pvSel[id] = true; });
+    if (P.gamesPick) P.gamesPick(pick);
+    if ($('console').classList.contains('on')) render();
+  };
   function to(list) { return list.length ? list.map(function (id) { return 'acc:' + id; }) : ['all']; }
   function accName(id) { if (id === '@boss') return (P.game.chat || SG.DEFAULT_CHAT).master; var a = SG.byId(P.game.accounts, id); return a ? a.name : id || '—'; }
-  function dest(list) { return (list || []).map(function (t) { return t === 'all' ? 'всем' : t.indexOf('acc:') === 0 ? accName(t.slice(4)) : t; }).join(', '); }
+  function dest(list) { return (list || []).map(function (t) { return t === 'all' ? 'всем' : t === 'role:master' ? 'мастеру' : t === 'role:terminal' ? 'терминалу' : t.indexOf('acc:') === 0 ? accName(t.slice(4)) : t; }).join(', '); }
 
   /* ---------- открыть ---------- */
   P.console = function () {
@@ -508,14 +594,16 @@
 
   /* П52 (дополнение к Т84; Т85-26 б…28 б): «ИГРА» разделена по вкладкам; уведомление — в ПЕРЕПИСКЕ (всё, что мастер пишет игрокам) */
   /* П53 (Т86-14 б): частое — вперёд */
-  var TABS = [['chapter', 'ГЛАВА'], ['tasks', 'ЗАДАНИЯ'], ['log', 'ПЕРЕПИСКА'], ['effects', 'ЭФФЕКТЫ'], ['phones', 'ТЕЛЕФОНЫ'], ['voices', 'ГОЛОСА'], ['vars', 'ПЕРЕМЕННЫЕ'], ['net', 'СЕТЬ']];
+  var TABS = [['chapter', 'ГЛАВА'], ['over', 'ОБЗОР'], ['tasks', 'ЗАДАНИЯ'], ['log', 'ПЕРЕПИСКА'], ['effects', 'ЭФФЕКТЫ'], ['phones', 'ТЕЛЕФОНЫ'], ['voices', 'ГОЛОСА'], ['vars', 'ПЕРЕМЕННЫЕ'], ['net', 'СЕТЬ']];
   var tabAt = '', tabsX = 0;
   $('console-tabs').addEventListener('scroll', function () { tabsX = $('console-tabs').scrollLeft; });
   function render() {
     dot();
     var tabs = $('console-tabs');
     tabs.innerHTML = '';
+    if (DESK && tab === 'over') tab = 'chapter';   // на ноутбуке обзор — весь экран
     TABS.forEach(function (t) {
+      if (DESK && t[0] === 'over') return;
       tabs.appendChild(h('button', { class: tab === t[0] ? 'on' : '', 'data-ctab': t[0], text: t[1], on: { click: function () { setTab(t[0]); render(); } } }));
     });
     if (dots[tab]) delete dots[tab];
@@ -528,9 +616,25 @@
     var keep = tabAt === tab ? body.scrollTop : 0;
     tabAt = tab;
     body.innerHTML = '';
-    ({ net: pNet, phones: pPhones, chapter: pChapter, tasks: pTasks, effects: pEffects, voices: pVoices, vars: pVars, log: pLog })[tab](body);
+    ({ net: pNet, phones: pPhones, over: pOver, chapter: pChapter, tasks: pTasks, effects: pEffects, voices: pVoices, vars: pVars, log: pLog })[tab](body);
     body.scrollTop = keep;
   }
+
+  /* ЦУ-1: вкладка ОБЗОР на телефоне — те же карточки игроков, что на экране ноутбука (over.js) */
+  function pOver(box) { if (P.overList) P.overList(box); }
+  /* ЦУ-1: открыть вкладку и нужную карточку (кнопки экрана ноутбука) */
+  P.consoleGo = function (t, title) {
+    setTab(t);
+    if (title && folds[title]) foldSet(title, false);
+    render();
+    if (!title) return;
+    var c = Array.prototype.filter.call(document.querySelectorAll('#console-body .ccard'), function (x) { return x.firstChild.textContent.indexOf(title) === 0; })[0];
+    if (!c) return;
+    c.scrollIntoView({ block: 'start' });
+    c.classList.add('flash');
+    setTimeout(function () { c.classList.remove('flash'); }, 1200);
+  };
+  P.consoleApi = { h: h, btn: btn, need: need, done: done, ask: ask, toast: toast, accName: accName, stamp: stamp, save: saveState, render: function () { render(); } };
 
   /* ---------- СЕТЬ ---------- */
   function refreshCenter() {
@@ -578,19 +682,21 @@
           }).catch(function (e) { P.dialog({ title: 'ЦЕНТР НЕ ЗАПУЩЕН', warn: true, text: String(e.message || e) }); });
         }));
     }
-    box.appendChild(card('ЦЕНТР СЕТИ НА ЭТОМ ТЕЛЕФОНЕ', cBox));
+    if (!DESK) box.appendChild(card('ЦЕНТР СЕТИ НА ЭТОМ ТЕЛЕФОНЕ', cBox));
     box.appendChild(card('ЗАПАСНОЙ ЦЕНТР', backupBox()));
 
     // подключение
     var addr = h('input', { type: 'text', class: 'cin', value: Net.url ? Net.url.replace(/^ws:\/\//, '') : '', placeholder: '192.168.1.20' });
-    box.appendChild(card('ПОДКЛЮЧЕНИЕ ЭТОГО ТЕЛЕФОНА',
+    box.appendChild(card(DESK ? 'ПОДКЛЮЧЕНИЕ НОУТБУКА' : 'ПОДКЛЮЧЕНИЕ ЭТОГО ТЕЛЕФОНА',
       h('p', { text: Net.url ? (Net.up ? '● Связь есть: ' : '○ Нет связи: ') + Net.url.replace(/^ws:\/\//, '') + (!Net.up && Net.info ? ' — ' + Net.info : '') : 'Не подключён' }),
+      DESK ? btn('Найти центр', function () { P.findCenter(); }) : null,
+      DESK ? h('p', { class: 'hint', text: 'Центр — телефон мастера. Ноутбук — в той же сети Wi-Fi (точка доступа телефона мастера); адрес ищется сам. Не нашёлся — впишите тот, что показан на пульте телефона: «СЕТЬ», под QR.' }) : null,
       Net.url && !Net.up ? btn('Проверить сеть', function () { P.netStatus(); }, 'dim') : null,
       h('label', { class: 'field' }, 'Адрес центра', addr),
       h('div', { class: 'row2' },
         btn('Подключить', function () { if (addr.value.trim()) { P.closeTop(); P.joinNet(addr.value); } }),
         btn('Отключить', function () { Net.stop(); st.net = null; P.save(); render(); }, 'dim')),
-      h('label', { class: 'field chk' }, (function () {
+      DESK ? null : h('label', { class: 'field chk' }, (function () {
         var c = h('input', { type: 'checkbox', checked: !!st.masterDev });
         c.addEventListener('change', function () { st.masterDev = c.checked; P.save(); P.helloNet(); render(); });
         return c;
@@ -606,7 +712,7 @@
         btn('Записать в терминал', function () { setTab('vars'); if (folds['АВТОМАТИКА И ТЕРМИНАЛ']) foldSet('АВТОМАТИКА И ТЕРМИНАЛ', false); render(); setTimeout(function () { var x = document.querySelector('#console .term-name'); if (x) { x.scrollIntoView(); x.focus(); } }, 50); }, 'dim')) : null,
       st.masterDev ? (peers.length ? h('div', { class: 'peers' }, peers.map(function (p) {
         var ago = p.online ? '' : ' · ' + Math.round((Net.now() - p.last) / 60000) + ' мин назад';
-        return h('div', { class: 'peer' + (p.online ? ' on' : '') }, h('span', { text: (p.online ? '● ' : '○ ') + (p.dev === st.dev ? 'ЭТОТ ТЕЛЕФОН · ' : '') + (p.role === 'terminal' ? 'ТЕРМИНАЛ' : p.role === 'master' ? 'МАСТЕР' + (p.acc ? ' · ' + accName(p.acc) : '') : accName(p.acc)) }),
+        return h('div', { class: 'peer' + (p.online ? ' on' : '') }, h('span', { text: (p.online ? '● ' : '○ ') + (p.dev === st.dev ? (DESK ? 'ЭТОТ НОУТБУК · ' : 'ЭТОТ ТЕЛЕФОН · ') : '') + (p.role === 'terminal' ? 'ТЕРМИНАЛ' : p.role === 'master' ? 'МАСТЕР' + (p.acc ? ' · ' + accName(p.acc) : '') : accName(p.acc)) }),
           h('span', { class: 'sm', text: (p.name && p.role !== 'phone' ? p.name : '') + ago }));
       })) : h('p', { class: 'hint', text: 'Пока никого.' })) : h('p', { class: 'hint', text: 'Список виден на мастерском телефоне (галочка выше).' })));
   }
@@ -685,7 +791,8 @@
   }
   function backupBox() {
     var rep = center && center.rep, line;
-    if (!plugin) line = h('p', { class: 'hint', text: 'Копия игры хранится в приложении на каждом телефоне. Поднять центр из копии можно только в приложении (APK).' });
+    if (DESK) line = h('p', { class: 'hint', text: 'Ноутбук центром не становится: копия игры — на телефонах, и поднимают центр с телефона.' });
+    else if (!plugin) line = h('p', { class: 'hint', text: 'Копия игры хранится в приложении на каждом телефоне. Поднять центр из копии можно только в приложении (APK).' });
     else if (center && center.center) line = h('p', { class: 'hint', text: 'Центр — этот телефон. Копия игры есть у всех остальных телефонов.' });
     else line = h('p', { id: 'rep-line', text: rep && rep.has ? 'Копия игры на этом телефоне: ' + rep.msgs + ' сообщений, обновлена ' + hhmmss(rep.at) + '.' : 'Копии игры на этом телефоне пока нет (появится после подключения к центру).' });
     var file = h('input', { type: 'file', accept: '.json,application/json', id: 'state-file', style: 'display:none' });
@@ -769,7 +876,7 @@
       warn.length ? h('div', { class: 'ph-warn' }, warn.map(function (t) { return h('p', { class: 'warn', text: t }); })) : h('p', { class: 'hint', text: phones.length ? 'Все телефоны с этим пакетом.' : 'Пока никого.' }),
       h('div', { class: 'phones' }, peers.map(function (p) {
         var cmp = P.packCmp(p.pack), v = p.voice || {}, hd = p.heard || (v.at ? { text: v.last, what: v.what, at: v.at } : null);
-        var who = (p.dev === st.dev ? 'ЭТОТ ТЕЛЕФОН · ' : '') + (p.role === 'terminal' ? 'ТЕРМИНАЛ' : p.role === 'master' ? 'МАСТЕР' + (p.acc ? ' · ' + accName(p.acc) : p.name ? ' · ' + p.name : '') : accName(p.acc) || 'без персонажа');
+        var who = (p.dev === st.dev ? (DESK ? 'ЭТОТ НОУТБУК · ' : 'ЭТОТ ТЕЛЕФОН · ') : '') + (p.role === 'terminal' ? 'ТЕРМИНАЛ' : p.role === 'master' ? 'МАСТЕР' + (p.acc ? ' · ' + accName(p.acc) : p.name ? ' · ' + p.name : '') : accName(p.acc) || 'без персонажа');
         var pack = p.role === 'terminal' ? '' : p.pack ? 'пакет v' + p.pack.v + (cmp === 'old' ? ' — СТАРЫЙ' : cmp === 'other' ? ' — ДРУГОЙ («' + p.pack.t + '»)' : cmp === 'new' ? ' — новее, чем у мастера' : '') : 'пакет: не сообщил (старое приложение)';
         var bat = p.bat && p.bat.l >= 0 ? '🔋 ' + p.bat.l + ' %' + (p.bat.c ? ' ⚡' : '') : '';
         var vm = p.vmode || v.mode;
@@ -1009,6 +1116,28 @@
       }, 'warn')));
   }
 
+  /* Сообщение центра одной строкой: кто, кому, что («ПЕРЕПИСКА», лента ноутбука). */
+  P.msgLine = function (o) {
+    if (o.kind === 'act') { var da = new Date((o.at || Date.now()) - Net.offset); return { at: o.at, hm: ('0' + da.getHours()).slice(-2) + ':' + ('0' + da.getMinutes()).slice(-2), who: P.actBy((o.body || {}).by), to: '', text: (o.body || {}).n || '' }; }
+    var b = o.body || {}, f = o.from || {};
+    var who = f.role === 'center' ? 'ЦЕНТР' : f.role === 'terminal' ? 'ТЕРМИНАЛ' :
+      f.role === 'master' && !f.acc ? (b.sys ? 'СИСТЕМА' : b.as ? b.as.name : 'МАСТЕР') + ' (мастер)' :
+      f.role === 'master' && b.as ? b.as.name + ' (мастер)' : accName(f.acc) + (b.anon ? ' (анонимно)' : '');
+    var d = new Date((o.at || Date.now()) - Net.offset);
+    var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат
+      o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
+      o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'reveal' ? '[раскрыт файл] «' + (b.title || b.id || '') + '»' + (b.auto ? ' — сразу после прочтения' : '') : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
+      o.kind === 'spylog' ? '[перехват] → ' + accName(b.target) + (b.src ? ' (на деле ' + accName(b.src) + ')' : '') + ' — ' + (b.kind || '') + ', ' + Math.floor((b.sec || 0) / 60) + ' мин ' + ((b.sec || 0) % 60) + ' с' + ({ cut: ', прервали', heat: ', перегрев', lost: ', сбой', firewall: ', заслонка' }[b.why] || '') + (b.temp ? ' (временный)' : '') :
+      o.kind === 'deplog' ? '[зависимость] ' + ((SG.byId(P.game.deps || [], b.dep) || {}).name || '?') + ' — ' + (b.what || '') :
+      o.kind === 'dose' || o.kind === 'issue' ? '[' + (o.kind === 'issue' || b.cab ? 'выдано из шкафчика' : 'передано') + '] ' + ((SG.byId(P.game.res || [], b.res) || {}).name || '?') + (b.who ? ' → ' + b.who : '') + (b.stolen ? ' (краденое)' : '') :
+      o.kind === 'item' ? '[предмет] «' + ((SG.byId(P.game.apps, b.app) || {}).name || '?') + '» — ' + ({ give: 'передан' + (b.pay ? ' в обмен' : ''), offer: 'предложен обмен', yes: 'согласен', no: 'отказ' }[b.op] || '') :
+      o.kind === 'extra' ? (b.note ? '[МАСТЕРУ] ' + (b.name ? b.name + ': ' : '') : '[ВНЕ ИГРЫ] ') + (b.text || '') :
+      o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :
+      o.kind === 'game' ? '[мини-игра] ' + (b.name || '') + ': ' + (b.fork ? 'исход «' + (b.branchName || '') + '»' : (b.res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ') + (b.branches && b.branches.length ? ' («' + b.branches.join('», «') + '»)' : '')) :
+      '[итог голосования] ' + (b.id || '');
+    return { at: o.at, hm: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), who: who, to: dest(o.to), text: text };
+  };
+
   /* ---------- ПЕРЕПИСКА ---------- */
   // П-40: мастер пишет от имени «Руководителя» (по умолчанию), «Системы» или любого персонажа; можно отложить (П-43)
   var sysTo = [], asWho = '@boss', inMin = 0, draft = '';
@@ -1037,7 +1166,9 @@
           var col = P.sendHex(asWho);   // закреплённый цвет персонажа виден и в сообщениях «от его имени» (П-51)
           if (col) body.color = col;
         }
-        Net.msg(to(sysTo), 'chat', body, inMin ? { at: Net.now() + inMin * 60000 } : null);
+        asAct('СООБЩЕНИЕ · от: ' + ws.options[ws.selectedIndex].textContent + ' · ' + (sysTo.length ? sysTo.map(accName).join(', ') : 'в общий канал'), function () {
+          Net.msg(to(sysTo), 'chat', body, inMin ? { at: Net.now() + inMin * 60000 } : null);
+        });
         tx.value = draft = '';
         done(inMin ? 'ОТПРАВИТСЯ ЧЕРЕЗ ' + inMin + ' МИН' : null);
         setTimeout(render, 400);
@@ -1062,23 +1193,9 @@
     if (!P.state.masterDev) box.appendChild(h('p', { class: 'hint', text: 'Чужую переписку видит только мастерский телефон (вкладка «СЕТЬ»).' }));
     var list = h('div', { class: 'clog' });
     log.slice().reverse().forEach(function (o) {
-      var b = o.body || {}, f = o.from || {};
-      var who = f.role === 'center' ? 'ЦЕНТР' : f.role === 'terminal' ? 'ТЕРМИНАЛ' :
-        f.role === 'master' && !f.acc ? (b.sys ? 'СИСТЕМА' : b.as ? b.as.name : 'МАСТЕР') + ' (мастер)' :
-        f.role === 'master' && b.as ? b.as.name + ' (мастер)' : accName(f.acc) + (b.anon ? ' (анонимно)' : '');
-      var d = new Date((o.at || Date.now()) - Net.offset);
-      var text = o.kind === 'chat' ? (b.grp && b.grp.name ? '[«' + b.grp.name + '»' + (b.made ? ' создан' : '') + '] ' : '') + (b.photo ? '[снимок] ' : '') + (b.text || '') :   // П43: свой чат o.kind === 'notify' ? '[уведомление] ' + [b.title, b.text].filter(Boolean).join(': ') :
-        o.kind === 'event' ? '[событие] ' + b.name : o.kind === 'reveal' ? '[раскрыт файл] «' + (b.title || b.id || '') + '»' + (b.auto ? ' — сразу после прочтения' : '') : o.kind === 'report' ? '[ЗАМЕТКА ТЕСТИРОВЩИКА] ' + ((b.report || {}).name || '') + ' · ' + ((b.report || {}).build || '') + '\n' + (b.text || '') :
-        o.kind === 'spylog' ? '[перехват] → ' + accName(b.target) + (b.src ? ' (на деле ' + accName(b.src) + ')' : '') + ' — ' + (b.kind || '') + ', ' + Math.floor((b.sec || 0) / 60) + ' мин ' + ((b.sec || 0) % 60) + ' с' + ({ cut: ', прервали', heat: ', перегрев', lost: ', сбой', firewall: ', заслонка' }[b.why] || '') + (b.temp ? ' (временный)' : '') :
-        o.kind === 'deplog' ? '[зависимость] ' + ((SG.byId(P.game.deps || [], b.dep) || {}).name || '?') + ' — ' + (b.what || '') :
-        o.kind === 'dose' || o.kind === 'issue' ? '[' + (o.kind === 'issue' || b.cab ? 'выдано из шкафчика' : 'передано') + '] ' + ((SG.byId(P.game.res || [], b.res) || {}).name || '?') + (b.who ? ' → ' + b.who : '') + (b.stolen ? ' (краденое)' : '') :
-        o.kind === 'item' ? '[предмет] «' + ((SG.byId(P.game.apps, b.app) || {}).name || '?') + '» — ' + ({ give: 'передан' + (b.pay ? ' в обмен' : ''), offer: 'предложен обмен', yes: 'согласен', no: 'отказ' }[b.op] || '') :
-        o.kind === 'extra' ? (b.note ? '[МАСТЕРУ] ' + (b.name ? b.name + ': ' : '') : '[ВНЕ ИГРЫ] ') + (b.text || '') :
-        o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :
-        o.kind === 'game' ? '[мини-игра] ' + (b.name || '') + ': ' + (b.fork ? 'исход «' + (b.branchName || '') + '»' : (b.res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ') + (b.branches && b.branches.length ? ' («' + b.branches.join('», «') + '»)' : '')) :
-        '[итог голосования] ' + (b.id || '');
-      list.appendChild(h('div', { class: 'cl' }, h('div', { class: 'sm', text: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' · ' + who + ' → ' + dest(o.to) }),
-        h('div', { text: text })));
+      var x = P.msgLine(o);
+      list.appendChild(h('div', { class: 'cl' + (o.kind === 'act' ? ' act' : '') }, h('div', { class: 'sm', text: x.hm + ' · ' + x.who + (x.to ? ' → ' + x.to : '') }),
+        h('div', { text: x.text })));
     });
     if (!log.length) list.appendChild(h('p', { class: 'hint', text: 'Сообщений пока нет.' }));
     box.appendChild(list);

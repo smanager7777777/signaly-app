@@ -62,8 +62,8 @@
   }
   /* П50 (Т82-13 а): какие звуки есть на этом телефоне — центру (voxhave:<телефон> = {id: версия}); пульт: «звук у N из M» */
   function report() {
-    if (!Net.url || !Net.up || !P.state || !P.state.dev || P.state.masterDev) return;
-    var o = {}, k = 'voxhave:' + P.state.dev;
+    if (!Net.url || !Net.up || !P.state || !P.state.dev) return;
+    var o = {}, k = (P.state.masterDev ? 'voxm:' : 'voxhave:') + P.state.dev;   // ЦУ-1: voxm — у какого пульта есть звук (раздаёт один)
     Object.keys(have).forEach(function (id) { o[id] = have[id]; });
     if (JSON.stringify((Net.state || {})[k] || {}) !== JSON.stringify(o)) Net.set(k, o);
   }
@@ -104,7 +104,7 @@
   /* приём: каких звуков (частей) нет — попросить у мастера; повтор — если части не идут 8 с */
   var rx = {}, askAt = 0;
   function ask(late) {
-    if (!P.state || P.state.masterDev || !Net.url || !Net.up) return;
+    if (!P.state || !Net.url || !Net.up) return;   // ЦУ-1: и пульты — друг у друга: команду, добавленную на ноутбуке, раздаст и телефон
     Object.keys(rx).forEach(function (id) { if (!list.some(function (x) { return x.id === id && x.v === rx[id].v; })) delete rx[id]; });
     var t = Date.now(), miss = list.filter(function (x) { return have[x.id] !== x.v && !(late && rx[x.id] && t - rx[x.id].at < 8000); }).map(function (x) {
       var r = rx[x.id], o = { id: x.id, v: x.v };
@@ -134,11 +134,15 @@
   }
   /* отдача (мастер): want[<звук>] = {v, n, blob, need: {<телефон>: {<номер части>: 1}}, miss: {<телефон>: сколько раз не ответил}} */
   var want = {}, sending = null, startT = 0;
+  /* ЦУ-1: звук есть у двух пультов — раздаёт телефон мастера, ноутбук — только если телефона с этим звуком нет в сети */
+  function otherGives(id, v) {
+    return !!window.SG_DESK && (Net.peers || []).some(function (p) { return p.role === 'master' && p.online && p.dev !== myDev() && +(((Net.state || {})['voxm:' + p.dev] || {})[id]) === v; });
+  }
   function need(b, dev) {
     if (!dev) return;
     (b.ids || []).forEach(function (q) {
       var x = list.filter(function (c) { return c.id === q.id; })[0];
-      if (!x || x.v !== +q.v || have[x.id] !== x.v) return;
+      if (!x || x.v !== +q.v || have[x.id] !== x.v || otherGives(x.id, x.v)) return;
       dget('a:' + x.id).then(function (a) {
         if (!a || !a.blob || a.v !== x.v) return;
         var w = want[x.id], n = Math.max(1, Math.ceil(a.blob.size / CH)), o = {};
@@ -194,7 +198,7 @@
   }
   Net.on('live', function (o) {
     var b = o.body || {}, dev = o.from && o.from.dev, ms = P.state && P.state.masterDev;
-    if (b.k === 'vox-part' && !ms) part(b, dev);
+    if (b.k === 'vox-part') part(b, dev);
     else if (b.k === 'vox-need' && ms) need(b, dev);
     else if (b.k === 'vox-ack' && ms) ack(b, dev);
   });
@@ -219,6 +223,10 @@
     if (!ready) return;
     var N = Net.state || {};
     // мастер — источник команд: у центра их нет или другие (центр перезапущен) — отдать свои
+    if (P.state && P.state.masterDev) {
+      setTimeout(report, 300);
+      if (window.SG_DESK) { setList(N.vox || list); return; }   // ЦУ-1: источник команд — телефон мастера
+    }
     if (P.state && P.state.masterDev) { if (list.length && JSON.stringify(N.vox || []) !== JSON.stringify(list)) Net.set('vox', list); return; }
     setList(N.vox || list);
     setTimeout(report, 300);

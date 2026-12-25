@@ -7,3 +7,7 @@ shots/
 # модель голоса Vosk кладёт GitHub Actions
 android/app/src/main/assets/model-ru/
 .vosk/
+
+# ЦУ-1: программа для Windows — страницу и значок кладёт tools/desk-app.mjs
+desk/app/
+desk/icon.png

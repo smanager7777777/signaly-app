@@ -155,6 +155,8 @@ public class SgCenter implements SgWs.Handler {
           if ("set".equals(t) && s(o, "key") != null && o.get("add") == null && !same(state.get(s(o, "key")), o.get("value"))) c.send(SgJson.str(map("t", "state", "key", s(o, "key"), "value", state.get(s(o, "key")), "by", "center")));
           return;
         }
+        // ЦУ-1: действие с пульта ({act}) — второй пульт сделал то же почти в тот же миг или связь пропадала и оно опоздало: не выполнять
+        if (m(o.get("act")) != null && "master".equals(s(me, "role")) && !act(c, me, o, m(o.get("act")))) return;
         switch (t) {
           case "msg": msg(c, me, o); break;
           case "set": setIn(me, o); break;
@@ -174,6 +176,48 @@ public class SgCenter implements SgWs.Handler {
           default: break;
         }
     }
+  }
+
+  /* ---------- ЦУ-1: два пульта сразу ----------
+   * Пульт метит всё, что ушло от одного нажатия: act = {id — нажатие, k — что именно делается (без времени и случайных номеров),
+   * n — подпись для людей, at — часы центра в миг нажатия, ttl — через сколько мс без связи действие уже не нужно (ноутбук)}.
+   * Центр: то же k с другого пульта за ACT_SAME мс — не выполняется, нажавшему — {t:'acted', dup}; просрочено — {t:'acted', late};
+   * иначе — всем пультам {t:'acted', id, n, at, by} (один раз на нажатие) и в acts (последние 300 — новому пульту в welcome). */
+  static final long ACT_SAME = 4000;
+  List<Object> acts = new ArrayList<>();
+  final List<Map<String, Object>> actK = new ArrayList<>();   // что делали последнюю минуту: k, slot (ключ set), id, dev, at, n, by
+  String actTold = "";                                        // о каком нажатии уже сказали «сделано» или «просрочено»
+
+  boolean act(SgWs.Conn c, Map<String, Object> me, Map<String, Object> o, Map<String, Object> am) {
+    long t = now(), at = Math.min(t, l(am, "at", t)), ttl = l(am, "ttl", 0);
+    String id = String.valueOf(am.get("id")), k = s(am, "k"), dev = s(me, "dev");
+    actK.removeIf(x -> t - l(x, "seen", 0) > 60000);
+    if (ttl > 0 && t - at > ttl) { actNo(c, o, id, am, map("late", true)); return false; }
+    if (k != null) for (Map<String, Object> x : actK)
+      if (k.equals(s(x, "k")) && !String.valueOf(dev).equals(s(x, "dev")) && at - l(x, "at", 0) < ACT_SAME) { actNo(c, o, id, am, map("dup", true, "by", x.get("by"), "was", x.get("n"))); return false; }
+    Map<String, Object> by = map("dev", dev, "name", me.get("name"), "acc", me.get("acc"));
+    String slot = "set".equals(s(o, "t")) ? s(o, "key") : null;
+    if (slot != null) actK.removeIf(x -> slot.equals(s(x, "slot")));   // ключ записали заново — прежнее с ним уже не «то же»
+    actK.add(map("k", k, "slot", slot, "id", id, "dev", dev, "at", at, "seen", t, "n", am.get("n"), "by", by));
+    for (int i = acts.size() - 1; i >= 0 && i >= acts.size() - 20; i--) if (id.equals(s(m(acts.get(i)), "id"))) return true;   // то же нажатие, следующий кадр
+    Map<String, Object> a = map("id", id, "n", am.get("n"), "at", t, "by", by);
+    acts.add(a);
+    while (acts.size() > 300) acts.remove(0);
+    dirty = true;
+    Map<String, Object> out = map("t", "acted");
+    out.putAll(a);
+    String txt = SgJson.str(out);
+    for (SgWs.Conn x : conns) if ("master".equals(s(m(x.tag), "role"))) x.send(txt);
+    return true;
+  }
+
+  void actNo(SgWs.Conn c, Map<String, Object> o, String id, Map<String, Object> am, Map<String, Object> why) {
+    if ("set".equals(s(o, "t")) && s(o, "key") != null) c.send(SgJson.str(map("t", "state", "key", s(o, "key"), "value", state.get(s(o, "key")), "by", "center")));
+    if (id.equals(actTold)) return;
+    actTold = id;
+    Map<String, Object> out = map("t", "acted", "id", id, "n", am.get("n"), "at", now());
+    out.putAll(why);
+    c.send(SgJson.str(out));
   }
 
   static boolean same(Object a, Object b) { return a == null || b == null ? a == b : SgJson.str(map("v", a)).equals(SgJson.str(map("v", b))); }
@@ -229,7 +273,7 @@ public class SgCenter implements SgWs.Handler {
     info.put("ip", c.remote);
     // П16: пульт «ТЕЛЕФОНЫ» — версия пакета и режим голоса из hello; заряд и услышанное — из stat (сохраняются)
     Map<String, Object> was = m(peers.get(dev));
-    if (was != null) for (String k : new String[] { "bat", "voice", "heard", "apk" }) if (was.containsKey(k)) info.put(k, was.get(k));
+    if (was != null) for (String k : new String[] { "bat", "voice", "heard", "apk", "ui" }) if (was.containsKey(k)) info.put(k, was.get(k));
     if (o.get("pack") != null) info.put("pack", o.get("pack"));
     if (o.get("vmode") != null) info.put("vmode", o.get("vmode"));
     peers.put(dev, info);
@@ -237,7 +281,7 @@ public class SgCenter implements SgWs.Handler {
     long since = same ? Math.min(l(o, "since", 0), seq) : 0;
     Map<String, Object> w = map("t", "welcome", "epoch", epoch, "seq", seq, "now", now(), "state", state,
       "rulesVer", rules.get("ver"), "gen", gen, "rel", 1L);
-    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); }
+    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); }
     // В4: персонаж вошёл на другом телефоне — сначала копия с прежнего (до welcome: пока ничего не началось), пропущенное — с её места
     Map<String, Object> kp = acc instanceof String ? m(keeps.get(acc)) : null;
     if (kp != null && !dev.equals(s(kp, "dev"))) {
@@ -280,6 +324,13 @@ public class SgCenter implements SgWs.Handler {
     Map<String, Object> pi = m(peers.get(s(me, "dev")));
     if (pi == null) return;
     for (String k : new String[] { "bat", "voice", "apk", "pack", "vmode", "hands" }) if (o.get(k) != null) pi.put(k, o.get(k));   // П26: hands — «в руках / лежит»
+    // ЦУ-1: что на экране, непрочитанное и сбои — только пультам и только это (весь список телефонов на каждое касание не нужен)
+    if (o.get("ui") != null) {
+      pi.put("ui", o.get("ui"));
+      String txt = SgJson.str(map("t", "ui", "dev", me.get("dev"), "ui", o.get("ui")));
+      for (SgWs.Conn x : conns) if ("master".equals(s(m(x.tag), "role"))) x.send(txt);
+      if (o.size() == 2) return;
+    }
     Map<String, Object> hd = m(o.get("heard"));
     if (hd != null) {
       pi.put("heard", hd);
@@ -872,6 +923,7 @@ public class SgCenter implements SgWs.Handler {
       state.clear();
       claims.clear();
       keeps.clear();
+      if (acts.size() > 1) acts.subList(0, acts.size() - 1).clear();   // остаётся сам сброс
       voices.clear();
       truthsReset();
       signs.clear();
@@ -1013,6 +1065,7 @@ public class SgCenter implements SgWs.Handler {
       if (m(o.get("hist")) != null) hist = m(o.get("hist"));
       if (m(o.get("taken")) != null) taken = m(o.get("taken"));
       if (m(o.get("keeps")) != null) keeps = m(o.get("keeps"));
+      acts = a(o.get("acts"));
       winsFromRules();
       Map<String, Object> v = m(o.get("vers"));
       if (v != null) { cv = Math.max(0, l(v, "c", 0)); rv = Math.max(0, l(v, "r", 0)); tv = Math.max(0, l(v, "t", 0)); lv = Math.max(0, l(v, "l", 0)); }
@@ -1024,7 +1077,7 @@ public class SgCenter implements SgWs.Handler {
   /** Всё состояние — для файла центра, выгрузки и копии (формат один). */
   Map<String, Object> snapshot() {
     return map("epoch", epoch, "seq", seq, "gen", gen, "state", state, "log", log, "claims", claims, "rules", rules, "timers", timers, "later", later,
-      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken, "keeps", keeps);
+      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken, "keeps", keeps, "acts", acts);
   }
 
   /** Выгрузка в один кадр WebSocket: не влезает — у самых старых сообщений снимок заменяется пометкой «photoCut». */
@@ -1114,6 +1167,7 @@ public class SgCenter implements SgWs.Handler {
     hist = m(d.get("hist")) != null ? m(d.get("hist")) : new LinkedHashMap<>();
     winsFromRules();
     keeps = m(d.get("keeps")) != null ? m(d.get("keeps")) : new LinkedHashMap<>();
+    acts = a(d.get("acts"));
     advanceTimers(timers, now());
     seq = sq;
     gen = g;

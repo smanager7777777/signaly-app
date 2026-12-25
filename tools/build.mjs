@@ -1,4 +1,4 @@
-// СИГНАЛЫ — сборка: dist/editor.html (редактор одним файлом), dist/stand.html (стенд телефонов, П24) и dist/www/index.html (приложение игрока).
+// СИГНАЛЫ — сборка: dist/editor.html (редактор одним файлом), dist/stand.html (стенд телефонов, П24), dist/desk/index.html (центр управления на ноутбуке, ЦУ-1) и dist/www/index.html (приложение игрока).
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,16 @@ for (const f of ['icon.png']) {
   const src = resolve(root, 'assets', f);
   if (existsSync(src)) copyFileSync(src, resolve(root, 'dist/www', f));
 }
+
+// ЦУ-1: центр управления мастера для ноутбука — то же приложение игрока, поверх — src/desk; программа для Windows — папка desk/
+const deskDir = resolve(root, 'src/desk');
+const theme = { bg: '#0d1412', panel: '#131d1a', text: '#dce8e2', dim: '#7f968c', accent: '#6fe0a4', warn: '#ff6a5e', font: 'sans', scanlines: false, glow: false, flicker: false };
+const desk = inline(resolve(root, 'src/player/index.html'))
+  .replace('<head>', () => `<head>\n<script>window.SG_DESK = ${JSON.stringify({ theme })};</script>`)
+  .replace('</head>', () => `<style>\n${readFileSync(resolve(deskDir, 'desk.css'), 'utf8')}\n</style>\n</head>`)
+  .replace('</body>', () => `<script>\n${readFileSync(resolve(deskDir, 'desk.js'), 'utf8')}\n</script>\n</body>`);
+mkdirSync(resolve(root, 'dist/desk'), { recursive: true });
+writeFileSync(resolve(root, 'dist/desk/index.html'), desk);
 
 const playerJs = JSON.stringify(player).replace(/<\//g, '<\\/');
 const editor = inline(resolve(root, 'src/editor/editor.html'),
