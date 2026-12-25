@@ -194,7 +194,7 @@
   setInterval(lateNow, 15000);
   function warns() {
     var g = P.game, l = [], w = P.overWaiting();
-    if (!Net.up) l.push(['Нет связи с центром — на экране последнее, что было. ' + (Net.info || 'Восстанавливаю…') + ' Действия — с телефона мастера.', 'red', 'net', 'ПОДКЛЮЧЕНИЕ НОУТБУКА']);
+    if (!Net.up) l.push(['Нет связи с центром' + (Net.info ? ' (' + String(Net.info).replace(/[.…]+$/, '') + ')' : '') + ' — на экране последнее, что было. Действия — с телефона мастера.', 'red', 'net', 'ПОДКЛЮЧЕНИЕ НОУТБУКА']);
     if (w.length) l.push(['Ждут назначения (' + w.length + '): ' + w.slice(0, 3).map(function (t) { return '«' + t.title + '»'; }).join(', ') + (w.length > 3 ? '…' : ''), 'yel', 'tasks', 'ЗАДАНИЯ']);
     if (late && mode !== 'flow') l.push(['Не сработало само: ' + late + ' — показать', 'yel', 'flow']);
     var other = (Net.peers || []).filter(function (p) { return p.online && p.role !== 'terminal' && p.dev !== P.state.dev && p.pack && P.packCmp(p.pack); });

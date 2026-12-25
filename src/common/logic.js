@@ -3667,6 +3667,7 @@
       return no.length <= 2 && l.length > 4 ? 'все, кроме: ' + no.map(acc).join(', ') : l.map(acc).join(', ');
     }
     function hm(t) { var m = Math.max(0, Math.floor((t - c0) / 60000)); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }   // часы главы
+    function was(t) { return !t ? '' : t >= c0 - 999 ? ' в ' + hm(t) : ' до начала этой главы'; }
     function dur(ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + m % 60 + ' мин' : ''); }
     function when(t) { return hm(t) + ' (через ' + dur(t - now) + ')'; }
     function q(s) { s = String(s || ''); return s.indexOf('«') >= 0 ? s : '«' + s + '»'; }   // свои кавычки внутри — без внешних
@@ -3769,15 +3770,15 @@
       var x, r, s;
       if (o.k === 'task') {
         x = byId(T, o.id); s = taskSt(x);
-        return { k: 'task', id: o.id, go: s.s === 'asg' ? 'act' : s.s === 'next' || s.s === 'past' ? 'no' : s.s, at: s.at, t: 'задание ' + q(x.title) + ' — ' + (s.s === 'done' ? 'выполнено' + (s.at ? ' в ' + hm(s.at) : '') : s.s === 'now' ? accs(s.who) + ', ' + (s.offer ? 'решает' : 'идёт ' + dur(now - s.at)) : s.s === 'asg' ? 'ждёт назначения' : s.s === 'wait' ? 'ещё не открыто' : chWord(s.chs)) };
+        return { k: 'task', id: o.id, go: s.s === 'asg' ? 'act' : s.s === 'next' || s.s === 'past' ? 'no' : s.s, at: s.at, t: 'задание ' + q(x.title) + ' — ' + (s.s === 'done' ? 'выполнено' + was(s.at) : s.s === 'now' ? accs(s.who) + ', ' + (s.offer ? 'решает' : 'идёт ' + dur(now - s.at)) : s.s === 'asg' ? 'ждёт назначения' : s.s === 'wait' ? 'ещё не открыто' : chWord(s.chs)) };
       }
       if (o.k === 'rule') {
         r = byId(game.rules || [], o.id); s = ruleSt(r);
-        return { k: 'rule', id: o.id, go: s.s === 'next' || s.s === 'past' ? 'no' : s.s, at: s.at, t: q(bare(r.name) || r.id) + ' — ' + ({ done: 'было' + (s.at ? ' в ' + hm(s.at) : ''), time: 'по часам: ' + when(s.at), late: 'должно было случиться' + (s.at ? ' в ' + hm(s.at) : ''), next: chWord(s.chs || []), past: chWord(s.chs || []) }[s.s] || need(r)) };
+        return { k: 'rule', id: o.id, go: s.s === 'next' || s.s === 'past' ? 'no' : s.s, at: s.at, t: q(bare(r.name) || r.id) + ' — ' + ({ done: 'было' + was(s.at), time: 'по часам: ' + when(s.at), late: 'должно было случиться' + (s.at ? ' в ' + hm(s.at) : ''), next: chWord(s.chs || []), past: chWord(s.chs || []) }[s.s] || need(r)) };
       }
       if (o.k === 'plan') {
         r = plan[o.id]; s = planSt(r);
-        return { k: r.after ? 'ev' : '', id: r.after, go: s.s === 'next' || s.s === 'past' ? 'no' : s.s === 'late' ? 'act' : s.s, at: s.at, t: 'терминал' + (s.s === 'done' ? ' — было в ' + hm(s.at) : s.s === 'time' ? ' сам: ' + when(s.at) : s.s === 'late' ? ' сам: обычно к ' + hm(s.at) + ', ждём ' + dur(now - s.at) : ' сам' + (r.min ? ' через ' + dur(r.min * 60000) : '') + ' после ' + q(evLabel(r.after)) + (s.s === 'wait' ? '' : ' ' + chWord(s.chs))) };
+        return { k: r.after ? 'ev' : '', id: r.after, go: s.s === 'next' || s.s === 'past' ? 'no' : s.s === 'late' ? 'act' : s.s, at: s.at, t: 'терминал' + (s.s === 'done' ? ' — было' + was(s.at) : s.s === 'time' ? ' сам: ' + when(s.at) : s.s === 'late' ? ' сам: обычно к ' + hm(s.at) + ', ждём ' + dur(now - s.at) : ' сам' + (r.min ? ' через ' + dur(r.min * 60000) : '') + ' после ' + q(evLabel(r.after)) + (s.s === 'wait' ? '' : ' ' + chWord(s.chs))) };
       }
       if (o.k === 'psy') { x = byId(game.psy, o.id); s = st['psydone:' + o.id]; return { k: '', go: s ? 'done' : 'act', at: s && s.at, t: 'психотест ' + q(x.title) + (s ? ' — проведён' : ' — проводит ' + acc(x.by)) }; }
       if (o.k === 'trip') { x = byId(game.trips, o.id); return { k: '', go: st['tripdone:' + o.id] ? 'done' : 'act', t: 'экспедиция ' + q(x.name) + (st['tripdone:' + o.id] ? ' — пройдена' : '') }; }
@@ -3955,7 +3956,7 @@
       if (k === 'task') {
         x = byId(T, id); if (!x) return o;
         s = taskSt(x); o.s = s.s; o.then = effects(x.actions); if (x.doneEvent) o.then = o.then.concat(givesOf(x.doneEvent));
-        if (s.s === 'done') { o.line = s.drop ? 'Снято' + (s.at ? ' в ' + hm(s.at) : '') + '.' : 'Выполнено' + (s.at ? ' в ' + hm(s.at) : '') + (s.who[0] ? ': ' + accs(s.who) : '') + '.'; return o; }
+        if (s.s === 'done') { o.line = s.drop ? 'Снято' + was(s.at) + '.' : 'Выполнено' + was(s.at) + (s.who[0] ? ': ' + accs(s.who) : '') + '.'; return o; }
         if (s.s === 'next' || s.s === 'past') { o.line = s.s === 'next' ? 'Это задание главы ' + x.chapter + '.' : 'Задание прошлой главы.'; return o; }
         if (s.s === 'now') { o.line = (s.offer ? 'Предложено: ' : 'Идёт ' + dur(now - s.at) + ': ') + accs(s.who) + (x.mode === 'each' ? ' (выполнили ' + s.dn + ' из ' + s.of + ')' : '') + '.'; o.why = o.why.concat(x.doneEvent ? givers('ev', x.doneEvent) : [], givers('done', x.id)).filter(function (y, i, l) { return !(y.k === 'task' && y.id === x.id) && !l.some(function (z, j) { return j < i && z.t === y.t; }); }); if (!o.why.length) note(x.doneEvent ? 'Засчитает терминал, когда игроки сделают это у него.' : 'Отмечает выполненным сам игрок.'); }
         else if (s.s === 'asg') o.line = 'Открыто, но никому не назначено. Могут: ' + accs(s.who) + '.';
@@ -3964,7 +3965,7 @@
           e = x.after.filter(function (a) { return a !== x.id && !taskDoneFor(game, a, st, ''); });
           e.forEach(function (a) { o.why.push(src({ k: 'task', id: a })); });
           if (x.open && !st['taskopen:' + x.id]) {
-            if (x.openEvent) { o.why.push({ k: 'ev', id: x.openEvent, go: evAt(x.openEvent) >= c0 && evAt(x.openEvent) ? 'late' : 'wait', t: evAt(x.openEvent) ? 'событие: ' + q(evLabel(x.openEvent)) + ' — уже было' + (evAt(x.openEvent) >= c0 ? ' в ' + hm(evAt(x.openEvent)) : ' до начала этой главы') + ', а задание не открылось' : 'ждёт события: ' + q(evLabel(x.openEvent)) }); if (!evAt(x.openEvent)) o.why = o.why.concat(givers('ev', x.openEvent)); }
+            if (x.openEvent) { o.why.push({ k: 'ev', id: x.openEvent, go: evAt(x.openEvent) >= c0 && evAt(x.openEvent) ? 'late' : 'wait', t: evAt(x.openEvent) ? 'событие: ' + q(evLabel(x.openEvent)) + ' — уже было' + was(evAt(x.openEvent)) + ', а задание не открылось' : 'ждёт события: ' + q(evLabel(x.openEvent)) }); if (!evAt(x.openEvent)) o.why = o.why.concat(givers('ev', x.openEvent)); }
             o.why = o.why.concat(givers('open', x.id));
             if (!x.openEvent && !(ix.open[x.id] || []).length) note('Открывает мастер вручную.');
           }
@@ -3976,13 +3977,13 @@
       } else if (k === 'ev') {
         s = users(id); o.then = givesOf(id); s.done.forEach(function (t) { if (taskSt(t).s !== 'done') o.then.unshift('засчитает задание ' + q(t.title)); }); o.hid = hidden(id);
         o.s = evAt(id) && evAt(id) >= c0 ? 'done' : 'wait';
-        o.line = evAt(id) ? 'Было' + (evAt(id) >= c0 ? ' в ' + hm(evAt(id)) : ' до начала этой главы') + (EV[id].n > 1 ? ', всего раз: ' + EV[id].n : '') + '.' : 'Ещё не было.';
+        o.line = evAt(id) ? 'Было' + was(evAt(id)) + (EV[id].n > 1 ? ', всего раз: ' + EV[id].n : '') + '.' : 'Ещё не было.';
         if (o.s !== 'done') { o.why = o.why.concat(givers('ev', id)); if (!(ix.ev[id] || []).length) note('Приходит с терминала: его присылает экран, до которого там ещё не дошли, или кнопка мастера.'); }
         o.acts.push({ op: 'event', t: o.s === 'done' ? 'Прислать ещё раз' : 'Прислать событие сейчас', warn: o.s === 'done' ? 'Событие уже было: всё, что от него зависит, сработает ещё раз.' : 'Придёт потом и само — сработает ещё раз.' });
       } else if (k === 'rule') {
         x = byId(game.rules || [], id); if (!x) return o;
         s = ruleSt(x); o.s = s.s; o.then = effects(x.actions); (x.actions || []).forEach(function (a) { if (a.type === 'event') o.then = o.then.concat(givesOf(a.name)); }); o.hid = effects((x.actions || []).filter(function (a) { return HIDE.test(a.type); }), true);
-        o.line = s.s === 'done' ? 'Сработало' + (s.at ? ' в ' + hm(s.at) : '') + '.' : s.s === 'time' ? 'По часам главы: ' + when(s.at) + '.' : s.s === 'late' ? (off || hold ? 'Время пришло, но часы стоят.' : x.on === 'var' ? 'Условие верно, а правило не сработало: условие выполнилось до начала главы или при выключенной автоматике.' : 'Должно было сработать' + (s.at ? ' в ' + hm(s.at) : '') + ', но центр его не выполнил.') : s.s === 'next' ? 'Сработает ' + chWord(s.chs) + '.' : s.s === 'past' ? 'Правило прошлой главы.' : cap(need(x)) + '.';
+        o.line = s.s === 'done' ? 'Сработало' + was(s.at) + '.' : s.s === 'time' ? 'По часам главы: ' + when(s.at) + '.' : s.s === 'late' ? (off || hold ? 'Время пришло, но часы стоят.' : x.on === 'var' ? 'Условие верно, а правило не сработало: условие выполнилось до начала главы или при выключенной автоматике.' : 'Должно было сработать' + (s.at ? ' в ' + hm(s.at) : '') + ', но центр его не выполнил.') : s.s === 'next' ? 'Сработает ' + chWord(s.chs) + '.' : s.s === 'past' ? 'Правило прошлой главы.' : cap(need(x)) + '.';
         if (s.s === 'wait') o.why = o.why.concat(x.on === 'event' ? givers('ev', x.event) : x.on === 'var' ? givers('var', x.var, x.acc) : []);
         if (!x.on.match(/^(phone|every|limit)$/) && (x.actions || []).length) o.acts.push({ op: 'fire', t: s.s === 'done' ? 'Повторить' : 'Сделать сейчас', warn: s.s === 'done' ? 'Уже сработало: повторится ещё раз.' : x.on === 'chapter' ? 'По часам второй раз не придёт.' : 'Выполнится условие потом — сработает ещё раз.' });
       } else if (k === 'var') {
@@ -3994,7 +3995,7 @@
         o.then = effects(x.readActions); o.read = true; o.hid = effects((x.readActions || []).filter(function (a) { return HIDE.test(a.type); }), true);
         (x.readActions || []).forEach(function (a) { if (a.type === 'event') o.then = o.then.concat(givesOf(a.name)); });
         o.s = x.chapter > n ? 'next' : x.start || got || (at && at <= now) ? 'done' : 'wait';
-        o.line = x.chapter > n ? 'Файл главы ' + x.chapter + '.' : x.start ? 'Есть с начала главы' + (x.chapter < n ? ' ' + x.chapter : '') + '.' : got || (at && at <= now) ? 'Открыт центром' + (got && got.at ? ' в ' + hm(got.at) : at ? ' в ' + hm(at) : '') + '.' : 'Центр его ещё не открывал.';
+        o.line = x.chapter > n ? 'Файл главы ' + x.chapter + '.' : x.start ? 'Есть с начала главы' + (x.chapter < n ? ' ' + x.chapter : '') + '.' : got || (at && at <= now) ? 'Открыт центром' + was(got && got.at || at) + '.' : 'Центр его ещё не открывал.';
         o.line += ' Кому: ' + accs(o.who) + '.';
         if (o.s !== 'next') {
           if (o.s === 'wait') o.why = o.why.concat(l);

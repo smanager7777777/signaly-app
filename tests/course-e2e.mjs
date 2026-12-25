@@ -167,6 +167,7 @@ await pD.evaluate(() => { const P = window.sgPlayer.P, i = P.flowInfo(), N = win
 ok(/Не сработало само: 1/.test(await pD.evaluate(() => document.getElementById('dk-warn').innerText)), 'должно было прийти по часам, а центр не выполнил — предупреждение на обзоре');
 await pD.locator('#dk-warn .dk-c', { hasText: 'Не сработало' }).click(); await sleep(200);
 ok(/Не сработало в 2:00: Проверка связи/i.test(await L(pD, 'top')) && /центр его не выполнил/.test((await why('rule', 'r-120')).line), 'щелчок — в «Ход», что именно и почему');
+ok(await pD.evaluate(() => { const P = window.sgPlayer.P, i = P.flowInfo(), r = window.SG.byId(P.game.rules, 'r-back'), c = r.chapters, f = i.fired['r-back']; r.chapters = []; i.fired['r-back'] = window.SGNet.state.chapter.at - 600000; const x = P.flow().why('rule', 'r-back').line; r.chapters = c; if (f) i.fired['r-back'] = f; else delete i.fired['r-back']; return x; }) === 'Сработало до начала этой главы.', 'сработало в прошлой главе — так и сказано, а не «в 0:00»');
 await pM.evaluate(() => { const N = window.SGNet; N.set('chapter', { n: 1, at: N.now() - 21 * 60000, force: true }); N.set('auto', false); });
 ok(await waitFor(async () => /Автоматика выключена/.test(await L(pD, 'top'))) && /Автоматика выключена/.test((await why('rule', 'r-min')).why), 'автоматика выключена — сказано и в списке, и в разборе');
 await pM.evaluate(() => window.SGNet.set('auto', true));
