@@ -178,7 +178,7 @@
   /* ---------- «Лозунг дня» ---------- */
   function slog() { var m = P.mine(); if (!m.slog || typeof m.slog !== 'object') m.slog = {}; return m.slog; }
   function busy() {
-    return !!(P.sayOn() || running || debMine() || ['storyOpenNow', 'mgRunning', 'lineOn', 'psyOn', 'tabletTalk', 'restOn', 'hushOn', 'alarmFull', 'greyOn', 'autoMe'].some(function (k) { return P[k] && P[k](); }));
+    return !!(P.sayOn() || running || debMine() || ['storyOpenNow', 'mgRunning', 'lineOn', 'psyOn', 'tabletTalk', 'restOn', 'hushOn', 'glitchHush', 'alarmFull', 'greyOn', 'autoMe'].some(function (k) { return P[k] && P[k](); }));
   }
   /* 876, 923 (Т81-14 а): экран заблокирован — звук и вибрация, пока не откроют: вызов ставится заранее, служба зазвонит в срок и сама */
   function slogCall(t, ask) { if (Net.url && Net.up) Net.set('call:' + me() + ':slogan:' + t.id, ask ? { on: true, at: Net.now(), from: ask, until: 0, title: T('sloganAsk'), text: t.title } : null); }

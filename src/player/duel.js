@@ -31,12 +31,20 @@
     return c.filter(function (id) { return id !== D().cheat; })[0] || c[0] || on || x.pl[0];
   }
 
+  function everyone() { return P.game.accounts.filter(function (a) { return !a.tester && !gone(a.id); }).map(function (a) { return a.id; }); }
+
   /* ---------- турнир ---------- */
   function step() {
     var d = D(), s = S(), q = s.duelreq, x = s.duel, now = Net.now();
     if (!d || !Net.up) return;
     if (q && q.at && (!x || x.id !== q.at)) {
       var pl = (q.to && q.to.length ? q.to : P.game.accounts.map(function (a) { return a.id; })).filter(function (id) { var a = SG.byId(P.game.accounts, id); return a && !a.tester && !s['auto:' + id]; });
+      if (q.to && q.to.length === 1 && !pl.length) pl = everyone();   // Р5: названный выбыл — обычная потасовка
+      else if (q.to && q.to.length === 1) {   // Р5 (796; П-115): назван один — он и победитель, без боя
+        var ev1 = everyone();
+        if (lead(ev1, q.at)) { put('duel', { id: q.at, n: 1, at: now, pl: pl, all: ev1, pairs: [], free: '', out: '', win: pl[0] }); ev('duel-start'); ev('duel-win', { acc: pl[0] }); }
+        return;
+      }
       if (pl.length > 1 && lead(pl, q.at)) { put('duel', Object.assign({ id: q.at, n: 1, at: now + d.restSec * 1000 / 3, pl: pl, all: pl, out: '' }, SG.duelPairs(pl))); ev('duel-start'); }
       return;
     }

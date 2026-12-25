@@ -781,4 +781,36 @@ ok(await waitFor(async () => !(await tcs(pB)).on, 9000), 'терминал за�
 const pt = await pM.evaluate(() => { const S = window.SG, g = (t) => S.problems(S.normalize({ accounts: [{ id: 'a', name: 'А' }], tcam: t })).filter((e) => /Камеры телефонов/.test(e.text)).length; return [g(undefined), g({ who: ['a'] }), g({ who: ['z'] }), g({ on: false, who: ['z'] })].join(); });
 ok(pt === '0,0,1,0', '«Проверка»: удалённый персонаж: ' + pt);
 
+/* ---------- Р5: прямой победитель (796), уведомление мастеру (796, 811), сбой с отметкой «уведомления ждут» (864) ---------- */
+for (const p of PAGES) await p.evaluate(() => { const P = window.sgPlayer.P; P.game.duel = window.SG.normDuel({ on: true, pickSec: 60, cheat: 'aB' }); for (let i = 0; i < 20 && document.querySelector('#dlg').classList.contains('on'); i++) P.closeTop(); });
+await setK('duel', null); await setK('scene', null); await setK('shot', null); await setK('duelreq', null);
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'duel', to: ['aB'] }]));
+ok(await waitFor(async () => ((await st('duel')) || {}).win === 'aB', 9000), 'назван один — он победитель сразу, хоть и мошенник: ' + JSON.stringify(await st('duel')));
+ok(await waitFor(() => pB.evaluate(() => !!document.querySelector('#duelw [data-a=got]')), 6000) && await waitFor(() => pA.evaluate(() => { const b = document.querySelector('#duelw'); return !b.hidden && !b.querySelector('.duel-rad'); }), 6000), 'у него — «вы победили», у остальных — «отдайте», боя нет');
+await setK('duelreq', null); await setK('duel', null);
+await setK('auto:aB', { on: true, at: await nowC() });
+await pM.evaluate(() => window.sgPlayer.P.doActions([{ type: 'duel', to: ['aB'] }]));
+ok(await waitFor(async () => { const d = (await st('duel')) || {}; return !d.win && (d.pl || []).length > 1 && d.pl.indexOf('aB') < 0; }, 9000), 'названный в авторежиме — обычная потасовка без него');
+await setK('duelreq', null); await setK('duel', null); await setK('auto:aB', null);
+ok(await waitFor(() => pA.evaluate(() => document.querySelector('#duelw').hidden), 6000), 'потасовку сняли');
+await pA.evaluate(() => window.sgPlayer.P.doActions([{ type: 'notify', title: 'ВВЕДЁН КОД', text: 'Игрок 1', to: 'master' }]));
+ok(await waitFor(() => pM.evaluate(() => { const d = document.querySelector('#dlg.on.master-note'); return !!d && /ВВЕДЁН КОД/.test(d.textContent) && /Игрок 1/.test(d.textContent) && !/ОТВЕТИТЬ/.test(d.textContent); }), 9000), 'уведомление мастеру — окном на пульте, без «ответить»');
+ok(!(await pA.evaluate(() => /ВВЕДЁН КОД/.test(document.querySelector('#dlg').textContent) && document.querySelector('#dlg').classList.contains('on'))), 'у игрока его нет');
+await closeDlg(pM);
+await pA.evaluate(() => { const P = window.sgPlayer.P, S = window.SG, g = S.normalize({ glitches: [{ id: 'gHu', name: 'Блок', fx: ['noise'], seconds: 0, fix: 'code', hush: true }] }).glitches[0]; P.game.glitches.push(g); P.startGlitch('gHu'); P.notice('ЖДЁТ', 'сообщение'); });
+await sleep(1500);
+ok(await pA.evaluate(() => window.sgPlayer.P.glitchHush() && !/ЖДЁТ/.test(document.querySelector('#dlg.on') ? document.querySelector('#dlg').textContent : '')), 'пока идёт сбой с отметкой — уведомление ждёт');
+await pA.evaluate(() => window.sgPlayer.P.fixGlitch('gHu'));
+ok(await waitFor(() => pA.evaluate(() => document.querySelector('#dlg').classList.contains('on') && /ЖДЁТ/.test(document.querySelector('#dlg').textContent)), 6000), 'сбой кончился — уведомление пришло');
+await closeDlg(pA);
+await pA.evaluate(() => { const P = window.sgPlayer.P; P.startGlitch('gHu'); P.mine().glitches.forEach((x) => { x.at -= 301000; }); });
+ok(await pA.evaluate(() => !window.sgPlayer.P.glitchHush() && window.sgPlayer.P.activeGlitches().some((a) => a.g.id === 'gHu')), 'сбой без срока держит уведомления не дольше 5 минут');
+await pA.evaluate(() => window.sgPlayer.P.fixGlitch('gHu'));
+const sc3 = await pA.evaluate(() => {
+  const S = window.SG, c = (id, op, value, o) => Object.assign({ id, code: '7070', note: id, answer: id, when: [{ var: 'st', op, value }], whenMode: 'wrong' }, o), g = S.normalize({ accounts: [{ id: 'a', name: 'А', login: '11' }, { id: 'b', name: 'Б', login: '12' }], shared: [{ name: 'st', value: 0 }], codes: [c('c0', '=', '0'), c('c1', '=', '1'), c('c5', '>=', '5')] });
+  const r = (v, g1) => { const x = S.resolveCode(g1 || g, { account: 'a', chapter: 1, vars: { st: v } }, '7070'); return x.code ? x.code.id : x.kind; }, dup = (o) => S.problems(S.normalize(Object.assign({}, g, o))).filter((e) => /повторяется/.test(e.text)).length;
+  return [r(0), r(1), r(3), r(7), dup({}), dup({ codes: g.codes.concat([{ id: 'cx', code: '7070', note: 'x', answer: 'x' }, { id: 'cy', code: '7070', note: 'y', answer: 'y' }]) }), dup({ masterCode: '7070' })].join();
+});
+ok(sc3 === 'c0,c1,wrong,c5,0,1,3', 'один код — разные ответы по условиям; «Проверка» не считает их повтором: ' + sc3);
+
 await M.finish('СЦЕНЫ');

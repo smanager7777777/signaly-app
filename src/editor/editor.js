@@ -1175,11 +1175,11 @@
       return h('div', { class: 'f' }, h('label', { text: label }), inp);
     }
     function toEd(a) {
-      var mode = a.to === 'hit' && hit ? 'hit' : a.to === 'hands' ? 'hands' : a.to === 'self' || (a.to == null && self) ? 'self' : Array.isArray(a.to) && a.to.length ? 'some' : 'all';
+      var mode = a.to === 'hit' && hit ? 'hit' : a.to === 'hands' ? 'hands' : a.to === 'master' && a.type === 'notify' ? 'master' : a.to === 'self' || (a.to == null && self) ? 'self' : Array.isArray(a.to) && a.to.length ? 'some' : 'all';
       if (!self && mode === 'self') mode = 'all';
       var box = h('div', {});
-      var sl = h('select', {}, opts((self ? [['self', 'тому, кто ввёл код']] : []).concat(hit ? [['hit', 'тому, у кого сработало']] : []).concat([['all', 'всем'], ['some', 'выбранным персонажам'], ['hands', 'тем, у кого телефон в руках']]), mode));
-      sl.addEventListener('input', function () { a.to = sl.value === 'self' ? 'self' : sl.value === 'hit' ? 'hit' : sl.value === 'hands' ? 'hands' : []; changed(); draw(); });
+      var sl = h('select', {}, opts((self ? [['self', 'тому, кто ввёл код']] : []).concat(hit ? [['hit', 'тому, у кого сработало']] : []).concat([['all', 'всем'], ['some', 'выбранным персонажам'], ['hands', 'тем, у кого телефон в руках']]).concat(a.type === 'notify' ? [['master', 'мастеру на пульт']] : []), mode));
+      sl.addEventListener('input', function () { a.to = sl.value === 'self' ? 'self' : sl.value === 'hit' ? 'hit' : sl.value === 'hands' ? 'hands' : sl.value === 'master' ? 'master' : []; changed(); draw(); });
       box.appendChild(h('div', { class: 'f' }, h('label', { text: 'Кому' }), sl));
       if (mode === 'some' || (mode === 'all' && Array.isArray(a.to))) {
         if (!Array.isArray(a.to)) a.to = [];
@@ -1202,7 +1202,7 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
-        case 'duel': return [h('div', { class: 'hint', text: 'Начать потасовку. Кто участвует — ниже (никто не отмечен — все, кроме авторежима).' }), toEd(a)];
+        case 'duel': return [h('div', { class: 'hint', text: 'Начать потасовку. Кто участвует — ниже (никто не отмечен — все, кроме авторежима; отмечен один — он сразу победитель, без боя).' }), toEd(a)];
         case 'temp': return [selF('Что сделать', a, 'op', [['open', 'открыть'], ['stop', 'больше никому не открывать']], function () { render(); }), a.op === 'stop' ? null : toEd(a)];
         case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
         case 'lock': return [selF('Что сделать', { get on() { return a.on === false ? '0' : '1'; }, set on(v) { a.on = v !== '0'; } }, 'on', [['1', 'заблокировать на всех телефонах'], ['0', 'снять']])];
@@ -1404,7 +1404,7 @@
       if (simple) return;
       if (c.when.length) {
         // П15 (Т6-7 Б): что видит игрок, если условие не выполнено
-        box.appendChild(fld('Если условие не выполнено', c, 'whenMode', { options: [['', '«' + g.texts.denied + '» и ответ'], ['inactive', '«' + g.texts.inactive + '» и ответ'], ['wrong', 'как неверный код (молча)']], after: draw }));
+        box.appendChild(fld('Если условие не выполнено', c, 'whenMode', { options: [['', '«' + g.texts.denied + '» и ответ'], ['inactive', '«' + g.texts.inactive + '» и ответ'], ['wrong', 'как неверный код (молча)']], after: draw, hint: c.whenMode === 'wrong' ? 'Можно завести несколько кодов с одним значением и разными условиями: ответит тот, чьё условие выполнено.' : '' }));
         if (c.whenMode !== 'wrong') box.appendChild(fld('Ответ, если условие не выполнено', c, 'whenText', { area: true, rows: 2,
           placeholder: 'Необязательно. Пусто — список невыполненных условий («Энергия: нужно не меньше 8, сейчас 5»). Можно {{' + c.when[0].var + '}}.', hint: 'Все условия должны быть верны. Значения — из центра сети (без связи — последние известные).' }));
       }
@@ -2468,6 +2468,7 @@
             x.kind !== 'fake' ? h('div', { class: 'grid2' },
               fld('Длится, секунд', x, 'seconds', { type: 'number', after: function () { x.seconds = Math.max(0, parseInt(x.seconds, 10) || 0); }, hint: '0 — пока не снимут.' }),
               fld('Как проходит', x, 'fix', { options: [['time', 'сам, по времени'], ['shake', 'встряхнуть телефон (или время)'], ['code', 'код ремонта (или время)'], ['line', '«Проверка линии» в настройках (или время)'], ['say', 'произнести фразу (или время)']], after: render }), x.fix === 'say' ? fld('Фраза', x, 'say', { hint: '{роль} — у каждого имя его персонажа.' }) : null) : null),
+            x.kind !== 'fake' ? check('Уведомления ждут, пока сбой не кончится (без срока — не дольше 5 минут)', x, 'hush') : null,
             x.fix === 'shake' || x.fix === 'say' ? h('div', { class: 'card' }, h('h3', { text: 'Игрок снял сам — действия' }), actionsEditor(x.fixActions = x.fixActions || [], true)) : null,
             h('div', { class: 'card' }, h('h3', { text: 'Случайно в игре' }),
               fld('Примерно раз в … минут', x, 'every', { type: 'number', after: function () { x.every = Math.max(0, parseInt(x.every, 10) || 0); drawList(); }, hint: '0 — только с пульта, кодом или правилом.' }),

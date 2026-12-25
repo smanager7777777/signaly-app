@@ -315,6 +315,7 @@
     if (Net.now() - (+o.at || 0) > 30 * 60000) return;   // старое (повтор журнала)
     P.sound(b.help ? 'err' : 'note');
     if (navigator.vibrate) navigator.vibrate(b.help ? [400, 150, 400, 150, 400] : 200);
+    if (b.note) { P.later(function () { P.dialog({ title: '⚠ ' + (b.name || 'МАСТЕРУ'), warn: true, cls: 'master-note', text: b.text || '' }); }); return; }   // Р5 (796, 811): от правила или кода — отвечать некому
     P.later(function () { P.dialog({ title: (b.help ? '⚠ ' : '') + who, warn: !!b.help, text: b.text || '', buttons: [{ label: 'ОТВЕТИТЬ', fn: function () { extraReply(b.acc, who); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] }); });
   }
   function extraReply(acc, who) {
@@ -1072,7 +1073,7 @@
         o.kind === 'deplog' ? '[зависимость] ' + ((SG.byId(P.game.deps || [], b.dep) || {}).name || '?') + ' — ' + (b.what || '') :
         o.kind === 'dose' || o.kind === 'issue' ? '[' + (o.kind === 'issue' || b.cab ? 'выдано из шкафчика' : 'передано') + '] ' + ((SG.byId(P.game.res || [], b.res) || {}).name || '?') + (b.who ? ' → ' + b.who : '') + (b.stolen ? ' (краденое)' : '') :
         o.kind === 'item' ? '[предмет] «' + ((SG.byId(P.game.apps, b.app) || {}).name || '?') + '» — ' + ({ give: 'передан' + (b.pay ? ' в обмен' : ''), offer: 'предложен обмен', yes: 'согласен', no: 'отказ' }[b.op] || '') :
-        o.kind === 'extra' ? '[ВНЕ ИГРЫ] ' + (b.text || '') :
+        o.kind === 'extra' ? (b.note ? '[МАСТЕРУ] ' + (b.name ? b.name + ': ' : '') : '[ВНЕ ИГРЫ] ') + (b.text || '') :
         o.kind === 'new' ? '[новое] «' + (b.label || '') + '»' + (b.code ? ' · код ' + b.code : '') + (b.note ? ' (' + b.note + ')' : '') :
         o.kind === 'game' ? '[мини-игра] ' + (b.name || '') + ': ' + (b.fork ? 'исход «' + (b.branchName || '') + '»' : (b.res === 'ok' ? 'УСПЕХ' : 'ПРОВАЛ') + (b.branches && b.branches.length ? ' («' + b.branches.join('», «') + '»)' : '')) :
         '[итог голосования] ' + (b.id || '');

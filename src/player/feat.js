@@ -464,7 +464,7 @@
   /* ---------- уведомления (Е) ---------- */
   P.notice = function (title, text, o) {
     if (P.autoMe && P.autoMe()) return;   // П54 (351)
-    if (P.hushOn && P.hushOn()) { P.later(function () { P.notice(title, text, o); }); return; }   // П64
+    if ((P.hushOn && P.hushOn()) || P.glitchHush()) { P.later(function () { P.notice(title, text, o); }); return; }   // П64; Р5
     if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     var snd = o && typeof o.sound === 'string' ? o.sound : 'note';   // П38 (Т49-6 б): своё событие звука окна ('remind'); '' — без звука
     if (snd) P.sound(snd);
@@ -535,6 +535,8 @@
       .map(function (x) { return { x: x, g: SG.byId(g.glitches, x.id) }; }).filter(function (a) { return a.g; });
   }
   P.activeGlitches = active;
+  /* Р5 (864): сбой с отметкой «уведомления ждут»; без срока — держит не дольше 5 минут: фразу могут и не расслышать */
+  P.glitchHush = function () { return !!(P.game && P.state && P.acc()) && active().some(function (a) { return a.g.hush && (a.x.until || Date.now() - (a.x.at || 0) < 300000); }); };
   P.scanBlocked = function () { return active().some(function (a) { return a.g.kind === 'scanner'; }); };
   P.startGlitch = function (id) {
     var g = SG.byId(P.game.glitches, id);
@@ -616,7 +618,8 @@
       if (Math.random() < 1 / x.every) P.startGlitch(x.id);
     });
   }, 60000);
-  setInterval(function () { if (P.game && P.acc()) { paint(); tickBanners(); } }, 1000);
+  var hushWas = false;
+  setInterval(function () { if (P.game && P.acc()) { paint(); tickBanners(); } var h = P.glitchHush(); if (hushWas && !h && P.flushLater) P.flushLater(); hushWas = h; }, 1000);
 
   P.on('kind:glitch', function (b) { P.startGlitch(b.id); });
   P.on('kind:fix', function (b) {

@@ -588,6 +588,7 @@
       x.fix = x.fix || 'time';
       x.fixActions = Array.isArray(x.fixActions) ? x.fixActions : [];   // П73: игрок снял сам — встряхнул или произнёс
       x.say = String(x.say || '');   // П60 (864): fix 'say' — снять фразой
+      x.hush = !!x.hush;   // Р5 (864; ответ к Т71-1): пока сбой идёт, уведомления ждут его конца
       x.state = !!x.state;
       x.chapters = Array.isArray(x.chapters) ? x.chapters : [];
       x.every = +x.every || 0;
@@ -2909,6 +2910,7 @@
       if (room.owner && norm(room.code) === c && room.owner !== state.account && (app === 'use' || app === 'spec') && roomRank(rst) >= 2) return { kind: 'cabin', room: room, how: app };
       if (roomRank(rst) < 2 && apps.every(function (ap) { return fit[ap] < 0; })) return { kind: 'room', room: room, st: rst };
     }
+    var miss = false;   // Р5: один код — разные ответы по условиям: «как неверный» пропускает к следующему такому же коду
     for (var k = 0; k < game.codes.length * apps.length; k++) {
       var code = game.codes[k % game.codes.length], ap = apps[Math.floor(k / game.codes.length)];
       if ((code.app || '') !== ap || !code.code || norm(code.code) !== c) continue;
@@ -2917,9 +2919,11 @@
       var v = pickVariant(code, state);
       var ok = !!v || allowed(code.who, state.account);
       if (!ok && code.deniedAsWrong) return { kind: 'wrong' };
-      if (ok && !whenOk(game, code, state.vars, state.account)) return code.whenMode === 'wrong' ? { kind: 'wrong' } : { kind: 'code', code: code, ok: false, cond: false, variant: v };
+      if (ok && code.whenMode === 'wrong' && !whenOk(game, code, state.vars, state.account)) { miss = true; continue; }
+      if (ok && !whenOk(game, code, state.vars, state.account)) return { kind: 'code', code: code, ok: false, cond: false, variant: v };
       return { kind: 'code', code: code, ok: ok, variant: v };
     }
+    if (miss) return { kind: 'wrong' };
     if (room && norm(room.code) === c) return { kind: 'room', room: room, st: rst };   // открыт, а ответа нет: описание отсека (В1, 864: любым прибором)
     // П49 (Т81-12 а, 13 а): бейдж персонажа — без своего кода у прибора показывается карточка сотрудника (не вход)
     var ba = badgeAcc(game, raw);
@@ -3075,6 +3079,7 @@
     function targets(a) {
       // 'self' — тот, кто ввёл код (в правилах центра — все); [] — все; иначе — список аккаунтов
       if (a.to === 'hit') return ctx.hit ? ['acc:' + ctx.hit] : ctx.self ? 'self' : ['all'];
+      if (a.to === 'master') return ['role:master'];   // Р5 (796, 811): уведомление — мастеру на пульт
       if (a.to === 'hands') return ['all'];   // П25 (06, 149): «тем, у кого телефон в руках» — решает сам телефон (body.hands)   // П20 (Т12-5 А): «тому, у кого сработало»
       if (a.to === 'self' || a.to == null) return ctx.self ? 'self' : ['all'];
       if (!a.to.length) return ['all'];
@@ -3095,6 +3100,7 @@
         if (n.id) { var ne = normEvent(Object.assign({}, n)); EVENT_KEYS.forEach(function (k) { nb[k] = ne[k]; }); nb.ev = n.id; }
         if (a.ticker === true || a.ticker === false) nb.ticker = a.ticker;
         if (a.repeat != null && a.repeat !== '') nb.repeat = Math.max(0, +a.repeat || 0);
+        if (a.to === 'master') { out.net.push({ t: 'msg', to: ['role:master'], kind: 'extra', body: { note: true, name: nb.title, text: nb.text } }); return; }
         if (a.dep || n.dep) nb.dep = true;   // П32 (06, 185): уведомление зависимости — молчит при первом чтении сюжетного файла
         route(a, 'notify', nb);
       } else if (a.type === 'unticker') { route(a, 'unticker', { ev: a.notice || '' });   // П20 (Т21-7 А): убрать событие из строки (пусто — все)
@@ -3588,9 +3594,12 @@
     function warn(t) { out.push({ level: 'warn', text: t }); }
     // П26: музыка шкалы — файлы есть в «Медиа»
     if (game.wave && files) (game.wave.music || []).forEach(function (m) { if (!files[m]) warn('Шкала «ловля волны»: файла «' + m + '» нет в «Медиа».'); });
-    function claim(code, what, app) {
+    /* cond — у кода есть условие и «как неверный»: такие же коды с условиями — не повтор (сработает подходящий) */
+    function claim(code, what, app, cond) {
       var c = (app ? app + '|' : '') + norm(code);
       if (!norm(code)) return;
+      if (cond && (!seen[c] || seen[c] === true)) { seen[c] = true; return; }
+      if (seen[c] === true) { seen[c] = what; return; }
       if (seen[c]) err('Код «' + code + '» повторяется: ' + seen[c] + ' и ' + what);
       else seen[c] = what;
     }
@@ -3621,7 +3630,7 @@
       if (c.app && !app) err('Код «' + label + '»: прибор удалён');
       if (!norm(c.code) && !voiceNorm(c.voice)) err('Пустой код в списке кодов' + (c.note ? ' («' + c.note + '»)' : ''));
       if (c.voice && c.app) warn('Код «' + label + '»: фраза голосом у прибора не срабатывает');
-      claim(c.code, 'код «' + label + '»' + (app ? ' (прибор «' + app.name + '»)' : ''), (c.app || '') + (c.room && c.roomSt ? '|' + c.roomSt : ''));
+      claim(c.code, 'код «' + label + '»' + (app ? ' (прибор «' + app.name + '»)' : ''), (c.app || '') + (c.room && c.roomSt ? '|' + c.roomSt : ''), (c.when || []).length > 0 && c.whenMode === 'wrong');
       (c.buttons || []).forEach(function (b, bi) {
         var bl = 'Код «' + label + '», кнопка ' + (b.label ? '«' + b.label + '»' : bi + 1);
         if (!b.label) warn(bl + ': без подписи');

@@ -8,7 +8,7 @@
 
   /* ---------- очередь показа (Т18-2 А): новое ждёт закрытия открытого окна; авария и сбой — поверх (свои слои) ---------- */
   var queue = [];
-  function busy() { return $('dlg').classList.contains('on') || !!(P.hushOn && P.hushOn()); }   // П64: во время сцены уведомления ждут
+  function busy() { return $('dlg').classList.contains('on') || !!(P.hushOn && P.hushOn()) || !!(P.glitchHush && P.glitchHush()); }   // П64: во время сцены уведомления ждут; Р5: и во время сбоя с отметкой
   function later(fn) { if (busy()) queue.push(fn); else fn(); }
   P.later = later;
   P.flushLater = function () { if (!busy() && queue.length) queue.shift()(); };   // П64
