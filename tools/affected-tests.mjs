@@ -44,18 +44,19 @@ export const SETS = {
   'mech-spy': { cmd: 'node tests/mech-spy.mjs playwright SHOTS', sec: 110, net: true },
   'desk-e2e': { cmd: 'node tests/desk-e2e.mjs playwright SHOTS', sec: 80, net: true },   // ЦУ-1: центр управления на ноутбуке
   'scr-e2e': { cmd: 'node tests/scr-e2e.mjs playwright SHOTS', sec: 150, net: true },   // ЦУ-2: экраны телефонов на пульте
+  'course-e2e': { cmd: 'node tests/course-e2e.mjs playwright SHOTS', sec: 75, net: true },   // ЦУ-3: ход главы, «почему не происходит», журнал, копии
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
 export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes', 'mech-voice', 'mech-scene'];
-const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'net-e2e', 'raw-fields'];
-const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'net-e2e', 'raw-fields'];
+const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'net-e2e', 'raw-fields'];
+const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'net-e2e', 'raw-fields'];
 
 // Таблица «файл → наборы» (та же — docs/00, п. 5). Первое совпадение не останавливает: наборы складываются.
 export const RULES = [
-  [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'net-e2e', 'flow-e2e', 'desk-e2e', 'scr-e2e']],
+  [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'net-e2e', 'flow-e2e', 'desk-e2e', 'scr-e2e', 'course-e2e']],
   [/^android\/.*\.java$/, ['android-check']],
   [/^tests\/java\//, ['javac', 'net-test']],
-  [/^src\/common\/logic\.js$/, ['raw-fields', 'e2e', 'story-e2e', 'tasks-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
+  [/^src\/common\/logic\.js$/, ['raw-fields', 'e2e', 'story-e2e', 'tasks-e2e', 'day-e2e', 'flow-e2e', 'course-e2e', ...MECH]],
   [/^src\/common\/(sstv|modem)\.js$/, ['sstv-test', 'e2e']],
   [/^src\/editor\//, ['raw-fields', 'e2e']],
   [/^src\/player\/story\.js$/, ['raw-fields', 'story-e2e', 'day-e2e']],   // П50: непрочитанное — занятость и «конец дня»
@@ -70,13 +71,14 @@ export const RULES = [
   [/^src\/player\/games\.js$/, ['mech-games', 'mech-camera', 'mech-codes']],
   [/^src\/player\/(censor|ideo|voice|line|radio)\.js$/, ['mech-voice', 'mech-codes', 'vox-e2e']],   // П60
   [/^src\/player\/(duel|theft|trip|tablet|cascade|flowers|tcam|guard|letter|final|ink|rest|psy|speech)\.js$/, ['mech-scene']],   // П64 (К12)
+  [/^src\/player\/(flow|speech)\.js$/, ['course-e2e']],   // ЦУ-3: ход главы; журнал игры
   [/^src\/player\/(btns|rooms|dose|dep)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
   [/^src\/player\/screen\.js$/, ['scr-e2e', 'desk-e2e', 'mech-hack']],   // ЦУ-2: снимок раскладки — общий со взломом
-  [/^(src\/desk|desk)\//, ['desk-e2e', 'scr-e2e']],   // ЦУ-1; сама программа — tests/desk-app.mjs (на Windows — в сборке)
-  [/^src\/player\/over\.js$/, ['desk-e2e', 'scr-e2e', 'day-e2e']],
-  [/^src\/player\/master\.js$/, ['desk-e2e', 'net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
+  [/^(src\/desk|desk)\//, ['desk-e2e', 'scr-e2e', 'course-e2e']],   // ЦУ-1; сама программа — tests/desk-app.mjs (на Windows — в сборке)
+  [/^src\/player\/over\.js$/, ['desk-e2e', 'scr-e2e', 'course-e2e', 'day-e2e']],
+  [/^src\/player\/master\.js$/, ['desk-e2e', 'course-e2e', 'net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
   [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»
-  [/^src\/player\/net\.js$/, ['scr-e2e']],
+  [/^src\/player\/net\.js$/, ['scr-e2e', 'course-e2e']],
   [/^src\/player\/(net|phone|chat|radio)\.js$/, ['e2e', 'desk-e2e', 'net-e2e']],   // П43: radio.js — «РАДИО» в СВЗ
   [/^src\/player\/(player|feat|look|news|apps|voice)\.js$|^src\/player\/(index\.html|player\.css)$/, ['raw-fields', 'e2e']],
   [/^src\/player\/player\.js$/, ['tasks-e2e', 'day-e2e']],   // П47: ЗДН (группы заданий); П50: «конец дня», выбор

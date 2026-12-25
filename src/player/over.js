@@ -67,17 +67,6 @@
   function min(t) { return t ? Math.max(0, Math.floor((Net.now() - t) / 60000)) : 0; }
   function chNow() { var c = (Net.state || {}).chapter; return (c && c.n) || (P.state && P.state.chapter) || 1; }
   function closedAt(v) { return v && (v.st === 'done' || v.st === 'drop') ? +v.at || 0 : 0; }
-  /* с какого времени задание у персонажа: глава началась, открылось событием, закрыто последнее «после», назначено */
-  function since(g, t, s, acc) {
-    var c = s.chapter || {}, at = t.chapter === c.n ? +c.at || 0 : 0;
-    var o = s['taskopen:' + t.id], a = s['taskasg:' + t.id];
-    if (o) at = Math.max(at, +o.at || 0);
-    if (a) at = Math.max(at, +a.at || 0);
-    t.after.forEach(function (id) {
-      at = Math.max(at, closedAt(s[SG.taskKey(id)]), closedAt(s[SG.taskKey(id, acc)]));
-    });
-    return at;
-  }
   P.over = function (id) {
     var g = P.game, s = Net.state || {}, ch = chNow(), a = SG.byId(g.accounts, id), c = s.chapter || {};
     var ps = (Net.peers || []).filter(function (p) { return p.acc === id && p.role !== 'terminal'; });
@@ -88,7 +77,7 @@
     (g.tasks || []).map(SG.taskNorm).forEach(function (t) {
       var st = SG.taskStatus(g, t, id, s, ch), d = closedAt(s[SG.taskKey(t.id, t.mode === 'each' ? id : '')]);
       if (st === 'done') { o.doneAt = Math.max(o.doneAt, d); return; }
-      if (st === 'now') o.tasks.push({ id: t.id, title: t.title, at: since(g, t, s, id), opt: !!t.opt });
+      if (st === 'now') o.tasks.push({ id: t.id, title: t.title, at: SG.taskSince(g, t, s, id), opt: !!t.opt });
       else if (st === 'offer') o.offer.push(t.title);
       else if (st === 'wait') o.wait.push(t.title);
     });
@@ -180,22 +169,29 @@
 
   /* ---------- вкладка ОБЗОР на телефоне мастера ---------- */
   var box = null, T = 0;
-  var scr = false;   // ЦУ-2: вместо карточек — экраны телефонов (screen.js)
+  var mode = 'cards';   // ЦУ-2: вместо карточек — экраны телефонов (screen.js); ЦУ-3: ход главы (flow.js)
   function openTab() { return box && document.body.contains(box); }
   function changed() { clearTimeout(T); T = setTimeout(function () { if (openTab()) draw(); if (P.overChanged) P.overChanged(); }, 250); }
   P.overDirty = changed;
   function draw() {
     var w = P.overWaiting(), U = P.consoleApi;
-    if (scr && box.querySelector('.sw')) return;   // окна обновляет сам screen.js
+    if (mode === 'scr' && box.querySelector('.sw')) return;   // окна обновляет сам screen.js
+    if (mode === 'flow' && box.querySelector('.flv')) return;   // списки обновляет сам flow.js
     box.innerHTML = '';
     if (!isMaster()) { box.appendChild(U.h('p', { class: 'hint', text: 'Обзор виден на мастерском телефоне (вкладка «СЕТЬ»).' })); return; }
-    box.appendChild(U.h('div', { class: 'ov-mode' }, [['Карточки', false], ['Экраны телефонов', true]].map(function (x) {
-      return U.h('button', { type: 'button', class: scr === x[1] ? 'on' : '', text: x[0], on: { click: function () { scr = x[1]; box.innerHTML = ''; P.screens.gridOff(); draw(); } } });
+    box.appendChild(U.h('div', { class: 'ov-mode' }, [['Карточки', 'cards'], ['Экраны', 'scr'], ['Ход главы', 'flow']].map(function (x) {
+      return U.h('button', { type: 'button', class: mode === x[1] ? 'on' : '', 'data-m': x[1], text: x[0], on: { click: function () { setMode(x[1]); } } });
     })));
-    if (scr) { var gr = el('div', ''); box.appendChild(gr); P.screens.grid(gr, P.screenBig); return; }
+    var gr = el('div', '');
+    if (mode !== 'cards') box.appendChild(gr);
+    if (mode === 'scr') { P.screens.grid(gr, P.screenBig); return; }
+    if (mode === 'flow') { P.flowView(gr); return; }
     if (w.length) box.appendChild(U.h('button', { class: 'btn ov-wait', text: 'ЖДУТ НАЗНАЧЕНИЯ: ' + w.length, on: { click: function () { P.consoleGo('tasks', 'ЗАДАНИЯ'); } } }));
     P.overAll().sort(function (a, b) { return b.lv - a.lv; }).forEach(function (o) { box.appendChild(P.overCard(o.id)); });
   }
+  function setMode(m) { mode = m; if (box) box.innerHTML = ''; P.screens.gridOff(); P.flowOff(); draw(); }
+  /* ход главы: на ноутбуке — вид «Ход», на телефоне — ОБЗОР → «Ход главы» */
+  P.flowGo = function () { if (P.deskMode) P.deskMode('flow'); else { mode = 'flow'; P.consoleGo('over'); } };
   P.overList = function (b) {
     box = document.createElement('div');
     box.className = 'ov-list';
@@ -213,7 +209,7 @@
       var w = wrote[acc], n = P.consoleApi.accName(acc);
       if (w) P.dialog({ title: n, warn: w.help, text: w.text, buttons: [{ label: 'ОТВЕТИТЬ', fn: function () { P.extraReply(acc); } }, { label: 'ПРОЧИТАНО', cls: 'dim', fn: function () { P.overRead(acc); } }, { label: 'ЗАКРЫТЬ', cls: 'dim' }] });
     } else if (k === 'wait' || k === 'stuck') P.consoleGo('tasks', 'ЗАДАНИЯ');
-    else if (k === 'idle') P.consoleGo('chapter', 'ДЕНЬ И АВТОРЕЖИМ');
+    else if (k === 'idle') P.flowGive(acc);
     else if (k === 'dep') P.consoleGo('tasks', 'ЗАВИСИМОСТИ');
     else P.consoleGo('phones', 'ТЕЛЕФОНЫ');
   };

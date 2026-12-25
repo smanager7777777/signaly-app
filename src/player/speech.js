@@ -94,16 +94,26 @@
     Net.send({ t: 'live', to: ['all'], body: { k: 'jrask', id: got.id } });
     setTimeout(function () { var g = got, out = {}; got = null; Object.keys(g.l).forEach(function (a) { out[a] = [].concat.apply([], g.l[a].filter(Boolean)); }); cb(out); }, window.SG_JR_MS || 5000);
   }
-  P.jrBuild = function (all) {
-    var log = SG.gameLog(P.game, all, S());
+  P.jrBuild = function (all, d) {
+    var log = SG.gameLog(P.game, all, S(), d);
     return { text: log.text, json: JSON.stringify(log.data) };
   };
+  /* ЦУ-3: вместе с журналами телефонов — выгрузка центра без снимков (события, правила, действия мастера; журнал того, кто не в сети) */
+  P.logSave = function (U) {
+    U.done('СОБИРАЮ…');
+    var dump = P.dumpCenter({ light: true }).catch(function () { return null; });   // центр не ответил — журнал без общего хода
+    collect(function (all) { dump.then(function (d) {
+      var x = P.jrBuild(all, d), n = U.stamp();
+      P.lastLog = x;
+      U.save('signaly-zhurnal-' + n + '.txt', x.text);
+      setTimeout(function () { U.save('signaly-zhurnal-' + n + '.json', x.json); }, 1200);
+    }); });
+  };
   P.logCard = function (U) {
-    return U.card('ЖУРНАЛ ИГРЫ', U.h('p', { class: 'hint', text: 'После игры, пока телефоны в сети: кто что открыл, прочёл и выполнил, когда и чего не нашли. Два файла — для чтения и для разбора.' }),
+    return U.card('ЖУРНАЛ ИГРЫ', U.h('p', { class: 'hint', text: 'После игры, пока телефоны в сети: кто что открыл, прочёл и выполнил, когда и чего не нашли; общий ход — события и что делал мастер. Два файла — для чтения и для разбора.' + (window.SG_DESK ? ' Приложения после игры заблокированы — ноутбук сохранит журнал сам.' : '') }),
       U.btn('СОБРАТЬ И СОХРАНИТЬ', function () {
         if (!U.need()) return;
-        U.done('СОБИРАЮ…');
-        collect(function (all) { var x = P.jrBuild(all), d = U.stamp(); P.lastLog = x; U.save('signaly-zhurnal-' + d + '.txt', x.text); setTimeout(function () { U.save('signaly-zhurnal-' + d + '.json', x.json); }, 1200); });
+        P.logSave(U);
       }));
   };
 })();

@@ -65,6 +65,7 @@ jobs:
           $R node tests/flow-e2e.mjs playwright shots
           $R node tests/desk-e2e.mjs playwright shots
           $R node tests/scr-e2e.mjs playwright shots
+          $R node tests/course-e2e.mjs playwright shots
 
       - name: Снимки проверки
         if: always()

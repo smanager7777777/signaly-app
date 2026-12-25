@@ -57,6 +57,12 @@ public class SgCenter implements SgWs.Handler {
    *  ({t:'got', cs, cn}) после записи файла: центр упал — неподтверждённое отправитель повторит. Хранится в файле центра. */
   Map<String, Object> taken = new LinkedHashMap<>();
   final Map<SgWs.Conn, Map<String, Long>> gots = new LinkedHashMap<>();
+  /** ЦУ-3: ход игры — для пульта мастера («Ход», «почему не происходит»): какие события были (имя → {at — последний раз, n — сколько})
+   *  и какие правила сработали (id → когда последний раз). Сообщения старше LOG_MAX центр забывает, а это — нет. Хранится в файле центра;
+   *  flowAt — с какого времени правила записываются (файл старой сборки: о прежних не известно). Мастерам: в welcome (flow) и по ходу — {t:'flow', fired}. */
+  Map<String, Object> evs = new LinkedHashMap<>(), fired = new LinkedHashMap<>();
+  long flowAt = now();
+  final Map<String, Object> firedNew = new LinkedHashMap<>();
   /** В4: персонаж → {dev, at, seq, data}: последняя копия данных с его телефона (keep.js) — для другого телефона, если этот сломался. */
   Map<String, Object> keeps = new LinkedHashMap<>();
   /** В4: последние удачные выдачи: номер запроса → [ключ, персонаж] — отменить, если ответ до телефона не дошёл. */
@@ -282,7 +288,7 @@ public class SgCenter implements SgWs.Handler {
     long since = same ? Math.min(l(o, "since", 0), seq) : 0;
     Map<String, Object> w = map("t", "welcome", "epoch", epoch, "seq", seq, "now", now(), "state", state,
       "rulesVer", rules.get("ver"), "gen", gen, "rel", 1L);
-    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); w.put("scr", 1L); }
+    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); w.put("scr", 1L); w.put("flow", map("ev", evs, "fired", fired, "at", flowAt)); }
     // В4: персонаж вошёл на другом телефоне — сначала копия с прежнего (до welcome: пока ничего не началось), пропущенное — с её места
     Map<String, Object> kp = acc instanceof String ? m(keeps.get(acc)) : null;
     if (kp != null && !dev.equals(s(kp, "dev"))) {
@@ -496,8 +502,21 @@ public class SgCenter implements SgWs.Handler {
     }
     if ("event".equals(s(mm, "kind"))) {
       Map<String, Object> body = m(mm.get("body"));
+      evSeen(s(body, "name"), l(mm, "at", 0));
       fireRules("event", s(body, "name"), null);
     }
+  }
+
+  void evSeen(String name, long at) {
+    if (name == null || name.isEmpty()) return;
+    evs.put(name, map("at", at, "n", l(m(evs.get(name)), "n", 0) + 1));
+    while (evs.size() > 2000) { Iterator<String> it = evs.keySet().iterator(); it.next(); it.remove(); }
+  }
+
+  void ruleFired(String id) {
+    if (id == null) return;
+    fired.put(id, now());
+    firedNew.put(id, now());
   }
 
   void set(Map<String, Object> from, String key, Object value) {
@@ -514,7 +533,10 @@ public class SgCenter implements SgWs.Handler {
       }
     }
     // П54 (К7; 859): новая глава (или эта же заново) — таймеры «от начала главы» прежней снимаются
-    if ("chapter".equals(key) && value != null && !SgJson.str(value).equals(SgJson.str(state.get(key)))) { if (timers.values().removeIf(x -> m(x) != null && m(x).containsKey("ch"))) tv++; }
+    if ("chapter".equals(key) && value != null && !SgJson.str(value).equals(SgJson.str(state.get(key)))) {
+      if (timers.values().removeIf(x -> m(x) != null && m(x).containsKey("ch"))) tv++;
+      evSeen("@" + l(m(value), "n", 1), Math.min(now(), l(m(value), "at", now())));   // ЦУ-3: когда глава началась — для журнала игры (в состоянии — только нынешняя)
+    }
     if (value == null) state.remove(key);
     else state.put(key, value);
     dirty = true;
@@ -834,7 +856,7 @@ public class SgCenter implements SgWs.Handler {
         if (!key.equals(s(r, "key"))) continue;
         boolean now = ruleTrue(r), was = Boolean.TRUE.equals(truths.get(s(r, "id")));
         truths.put(s(r, "id"), now);
-        if (now && !was && inChapters(r.get("chapters"))) emit(a(r.get("emit")));
+        if (now && !was && inChapters(r.get("chapters"))) emit(a(r.get("emit")), 0, s(r, "id"));
         continue;
       }
       if (!inChapters(r.get("chapters"))) continue;
@@ -848,9 +870,9 @@ public class SgCenter implements SgWs.Handler {
       } else {
         if (!key.equals(s(r, "key"))) continue;
         if (r.containsKey("n") && l(m(value), "n", -1) != l(r, "n", -2)) continue;
-        if ("chapter".equals(key) && r.containsKey("n")) { emit(a(r.get("emit")), l(r, "n", 0)); continue; }   // П54: отложенное — по часам главы
+        if ("chapter".equals(key) && r.containsKey("n")) { emit(a(r.get("emit")), l(r, "n", 0), s(r, "id")); continue; }   // П54: отложенное — по часам главы
       }
-      emit(a(r.get("emit")));
+      emit(a(r.get("emit")), 0, s(r, "id"));
     }
   }
 
@@ -864,11 +886,13 @@ public class SgCenter implements SgWs.Handler {
     dirty = true;
   }
 
-  void emit(List<Object> items) { emit(items, 0); }
+  void emit(List<Object> items) { emit(items, 0, null); }
 
-  /** ch > 0 — отложенное сообщение «по часам главы ch»: на паузе ждёт, со сменой главы снимается (П54, К7). */
-  void emit(List<Object> items, long ch) {
+  /** ch > 0 — отложенное сообщение «по часам главы ch»: на паузе ждёт, со сменой главы снимается (П54, К7).
+   *  rid — чьё это (id правила; ЦУ-3): сработало — ruleFired, отложенное — в срок. */
+  void emit(List<Object> items, long ch, String rid) {
     long t = now();
+    boolean told = false;
     for (Object x : items) {
       Map<String, Object> it = m(SgJson.copy(x));
       if (it == null) continue;
@@ -881,10 +905,12 @@ public class SgCenter implements SgWs.Handler {
         String id = "d" + (++timerN) + "-" + t;
         Map<String, Object> tm = map("id", id, "at", t + delay, "emit", one);
         if (ch > 0) tm.put("ch", ch);
+        if (rid != null) tm.put("rid", rid);
         timers.put(id, tm);
         tv++;
         continue;
       }
+      if (!told) { told = true; ruleFired(rid); }
       String k = s(it, "t");
       if ("msg".equals(k)) msg(null, null, it);
       else if ("set".equals(k)) setIn(null, it);
@@ -926,10 +952,25 @@ public class SgCenter implements SgWs.Handler {
     String op = s(o, "op");
     if ("dump".equals(op)) {
       // П17: выгрузка состояния в файл (пульт мастера)
-      if (c != null) c.send(SgJson.str(map("t", "dump", "id", o.get("id"), "data", fitDump(snapshot(), SgWs.MAX_FRAME / 2))));
+      if (c != null) c.send(SgJson.str(map("t", "dump", "id", o.get("id"), "data", fitDump(snapshot(), b(o, "light") ? 0 : SgWs.MAX_FRAME / 2))));
       return;
     }
     if ("restore".equals(op)) { restore(m(o.get("data"))); return; }
+    if ("fire".equals(op)) {
+      // ЦУ-3: «Сделать сейчас» — правило срабатывает по слову мастера: всё сразу, без отложенного; его таймеры снимаются (второй раз не придёт)
+      String id = s(o, "id");
+      for (Object x : a(rules.get("list"))) {
+        Map<String, Object> r = m(x);
+        if (r == null || id == null || !id.equals(s(r, "id")) || a(r.get("emit")).isEmpty()) continue;
+        if (timers.values().removeIf(y -> m(y) != null && id.equals(s(m(y), "rid")))) tv++;
+        List<Object> items = new ArrayList<>();
+        for (Object y : a(r.get("emit"))) { Map<String, Object> it = m(SgJson.copy(y)); if (it != null) { it.remove("delay"); items.add(it); } }
+        emit(items, 0, id);
+        return;
+      }
+      if (c != null) c.send(SgJson.str(map("t", "flow", "miss", id)));
+      return;
+    }
     if ("chapterEnd".equals(op)) {
       // П54 (859): «Перемотать к пределу» — всё отложенное по часам этой главы срабатывает сейчас, по порядку времени
       long n = chapterNow();
@@ -937,7 +978,7 @@ public class SgCenter implements SgWs.Handler {
       for (Object x : timers.values()) { Map<String, Object> tm = m(x); if (tm != null && l(tm, "ch", 0) == n) due.add(tm); }
       due.sort((p, q) -> Long.compare(l(p, "at", 0), l(q, "at", 0)));
       for (Map<String, Object> tm : due) { timers.remove(s(tm, "id")); tv++; }
-      for (Map<String, Object> tm : due) emit(a(tm.get("emit")));
+      for (Map<String, Object> tm : due) emit(a(tm.get("emit")), 0, s(tm, "rid"));
       dirty = true;
       return;
     }
@@ -948,6 +989,7 @@ public class SgCenter implements SgWs.Handler {
       state.clear();
       claims.clear();
       keeps.clear();
+      evs.clear(); fired.clear(); firedNew.clear(); flowAt = now();
       if (acts.size() > 1) acts.subList(0, acts.size() - 1).clear();   // остаётся сам сброс
       voices.clear();
       truthsReset();
@@ -985,11 +1027,12 @@ public class SgCenter implements SgWs.Handler {
         try {
           long t = now();
           List<Map<String, Object>> due = new ArrayList<>();
-          boolean hold = paused();   // П54: на паузе часы главы стоят
+          boolean hold = paused() || autoOff();   // П54: на паузе часы главы стоят; ЦУ-3: и пока автоматика выключена — придёт, когда включат
           for (Object x : new ArrayList<>(timers.values())) {
             Map<String, Object> tm = m(x);
             if (tm != null && l(tm, "at", 0) <= t && !(tm.containsKey("ch") && hold)) due.add(tm);
           }
+          due.sort((p, q) -> Long.compare(l(p, "at", 0), l(q, "at", 0)));   // ЦУ-3: накопилось за выключенную автоматику — по порядку времени
           for (Object x : new ArrayList<>(later.values())) {
             Map<String, Object> it = m(x);
             if (it == null || l(it, "at", 0) > t) continue;
@@ -1008,7 +1051,12 @@ public class SgCenter implements SgWs.Handler {
             } else { timers.remove(s(tm, "id")); tv++; }
             if (b(tm, "auto") && (autoOff() || hold || !inChapters(tm.get("chapters")))) continue;
             if (tm.containsKey("ch") && l(tm, "ch", 0) != chapterNow()) continue;
-            emit(a(tm.get("emit")));
+            emit(a(tm.get("emit")), 0, s(tm, "rid"));
+          }
+          if (!firedNew.isEmpty()) {
+            String fl = SgJson.str(map("t", "flow", "fired", firedNew));
+            firedNew.clear();
+            for (SgWs.Conn x : conns) if ("master".equals(s(m(x.tag), "role"))) x.send(fl);
           }
           if (t - winAt >= 1000 && !wins.isEmpty()) { winAt = t; for (String k : new ArrayList<>(wins.keySet())) winUpdate(k, t); }   // П20: окна остывают
           if (!dirty && !gots.isEmpty()) flushGots();
@@ -1091,6 +1139,7 @@ public class SgCenter implements SgWs.Handler {
       if (m(o.get("taken")) != null) taken = m(o.get("taken"));
       if (m(o.get("keeps")) != null) keeps = m(o.get("keeps"));
       acts = a(o.get("acts"));
+      flowLoad(o);
       winsFromRules();
       Map<String, Object> v = m(o.get("vers"));
       if (v != null) { cv = Math.max(0, l(v, "c", 0)); rv = Math.max(0, l(v, "r", 0)); tv = Math.max(0, l(v, "t", 0)); lv = Math.max(0, l(v, "l", 0)); }
@@ -1102,22 +1151,33 @@ public class SgCenter implements SgWs.Handler {
   /** Всё состояние — для файла центра, выгрузки и копии (формат один). */
   Map<String, Object> snapshot() {
     return map("epoch", epoch, "seq", seq, "gen", gen, "state", state, "log", log, "claims", claims, "rules", rules, "timers", timers, "later", later,
-      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken, "keeps", keeps, "acts", acts);
+      "vers", map("c", cv, "r", rv, "t", tv, "l", lv), "hist", hist, "taken", taken, "keeps", keeps, "acts", acts, "evs", evs, "fired", fired, "flowAt", flowAt, "at", now());
+  }
+
+  /** ЦУ-3: события и сработавшие правила — из файла; файл старой сборки или копия с телефона их не знает: события — из журнала, правила — «с этого времени». */
+  void flowLoad(Map<String, Object> d) {
+    evs = m(d.get("evs")) != null ? m(d.get("evs")) : new LinkedHashMap<>();
+    fired = m(d.get("fired")) != null ? m(d.get("fired")) : new LinkedHashMap<>();
+    firedNew.clear();
+    flowAt = l(d, "flowAt", now());
+    if (evs.isEmpty()) for (Object x : log) { Map<String, Object> mm = m(x); if (mm != null && "event".equals(s(mm, "kind"))) evSeen(s(m(mm.get("body")), "name"), l(mm, "at", 0)); }
   }
 
   /** Выгрузка в один кадр WebSocket: не влезает — у самых старых сообщений снимок заменяется пометкой «photoCut». */
   static Map<String, Object> fitDump(Map<String, Object> d, int max) {
-    if (SgJson.str(d).length() <= max) return d;
+    long len = SgJson.str(d).length();
+    if (len <= max) return d;
     Map<String, Object> out = new LinkedHashMap<>(d);
     List<Object> l2 = new ArrayList<>();
     for (Object x : a(d.get("log"))) l2.add(x);
     out.put("log", l2);
     long cut = 0;
-    for (int k = 0; k < l2.size() && SgJson.str(out).length() > max; k++) {
+    for (int k = 0; k < l2.size() && len > max; k++) {   // ЦУ-3: длина считается один раз, дальше — вычитанием (снимков бывают сотни)
       Map<String, Object> mm = m(l2.get(k));
       Map<String, Object> body = mm == null ? null : m(mm.get("body"));
       if (body == null || !(body.get("photo") instanceof String)) continue;
       Map<String, Object> b2 = new LinkedHashMap<>(body);
+      len -= ((String) body.get("photo")).length() - 8;
       b2.remove("photo");
       b2.put("photoCut", true);
       Map<String, Object> m2 = new LinkedHashMap<>(mm);
@@ -1193,6 +1253,7 @@ public class SgCenter implements SgWs.Handler {
     winsFromRules();
     keeps = m(d.get("keeps")) != null ? m(d.get("keeps")) : new LinkedHashMap<>();
     acts = a(d.get("acts"));
+    flowLoad(d);
     advanceTimers(timers, now());
     seq = sq;
     gen = g;

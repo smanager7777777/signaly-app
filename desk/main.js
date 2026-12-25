@@ -2,13 +2,31 @@
    Ноутбук — только клиент сети: игру держит центр на телефоне мастера, закрыли окно — игра идёт дальше.
    Микрофон, камера и прочие разрешения странице не даются; наружу (в браузер, в интернет) окно не ходит. */
 'use strict';
-const { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, session, shell } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const finder = require('./finder.js');
 
 if (process.env.SG_USER_DATA) app.setPath('userData', process.env.SG_USER_DATA);   // проверки
 app.setAppUserModelId('ru.signaly.pult');
 let win = null;
+
+/* ЦУ-3: файлы игры — «Документы/СИГНАЛЫ Пульт»: журнал и выгрузки; в «Копиях» — состояние игры по времени, хранятся последние KEEP */
+const KEEP = 60;
+function home() { return process.env.SG_FILES || path.join(app.getPath('documents'), 'СИГНАЛЫ Пульт'); }
+async function save(name, text, kind) {
+  name = String(name || '');
+  if (!/^[\w-][\w.-]{0,100}\.(json|txt)$/.test(name) || typeof text !== 'string' || text.length > 64e6) throw new Error('не тот файл');
+  const dir = kind === 'copy' ? path.join(home(), 'Копии') : home(), file = path.join(dir, name);
+  await fs.promises.mkdir(dir, { recursive: true });
+  await fs.promises.writeFile(file + '.tmp', text, 'utf8');
+  await fs.promises.rename(file + '.tmp', file);
+  if (kind === 'copy') {
+    const l = (await fs.promises.readdir(dir)).filter((f) => /^signaly-kopiya-.*\.json$/.test(f)).sort();
+    for (const f of l.slice(0, Math.max(0, l.length - KEEP))) await fs.promises.unlink(path.join(dir, f)).catch(() => {});
+  }
+  return { where: file };
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
@@ -17,6 +35,8 @@ else {
     session.defaultSession.setPermissionRequestHandler((wc, what, cb) => cb(what === 'clipboard-sanitized-write' || what === 'fullscreen'));
     session.defaultSession.setPermissionCheckHandler((wc, what) => what === 'clipboard-sanitized-write' || what === 'fullscreen');
     ipcMain.handle('find', (e, skip) => finder.find(skip));
+    ipcMain.handle('save', (e, name, text, kind) => save(name, text, kind));
+    ipcMain.handle('folder', async () => { await fs.promises.mkdir(home(), { recursive: true }); return shell.openPath(home()); });
     powerSaveBlocker.start('prevent-display-sleep');   // пульт на столе всю игру: экран не гаснет, сеть не засыпает
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: 'Вид', submenu: [

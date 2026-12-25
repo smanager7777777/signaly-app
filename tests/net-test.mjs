@@ -424,6 +424,46 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   slow.destroy();
   for (const c of [P1, P2, P3, Pl, Pw]) c.close();
 
+  // ЦУ-3: ход игры — центр помнит события и сработавшие правила и говорит их только пультам; «сделать сейчас»; выключенная автоматика и часы главы
+  const G1 = new Client(url, { role: 'master', dev: 'g1', acc: null, name: 'Мастер' }), Gp = new Client(url, { role: 'phone', dev: 'g2', acc: 'aG', name: 'G' });
+  for (const c of [G1, Gp]) { await c.ready; await c.wait((o) => o.t === 'welcome'); }
+  ok(!Gp.got[0].flow && !!G1.got[0].flow, 'ЦУ-3: ход игры в welcome — только пульту');
+  const nt = (t, delay) => ({ t: 'msg', to: ['all'], kind: 'notify', body: { title: t }, delay });
+  G1.send({ t: 'set', key: 'auto', value: true }); G1.send({ t: 'set', key: 'daydone:1', value: null });
+  G1.send({ t: 'rules', ver: 70, list: [
+    { id: 'g-ev', on: 'event', event: 'g-go', chapters: [], emit: [nt('ПО СОБЫТИЮ')] },
+    { id: 'g-soon', on: 'state', key: 'chapter', n: 1, emit: [nt('ЧЕРЕЗ 0,8 С', 800)] },
+    { id: 'g-late', on: 'state', key: 'chapter', n: 1, emit: [nt('ЧЕРЕЗ МИНУТУ', 60000), { t: 'set', key: 'g-x', value: { at: '{{now}}' }, delay: 60000 }] },
+    { id: 'g-b', on: 'state', key: 'chapter', n: 1, emit: [nt('ВТОРОЕ', 1500)] },
+    { id: 'g-a', on: 'state', key: 'chapter', n: 1, emit: [nt('ПЕРВОЕ', 1200)] },
+  ] });
+  const titles = () => Gp.all((o) => o.kind === 'notify').map((o) => o.body.title), firedG = () => Object.assign({}, ...G1.all((o) => o.t === 'flow').map((o) => o.fired));
+  G1.send({ t: 'set', key: 'chapter', value: { n: 1, at: Date.now(), force: true } }); await Gp.wait((o) => o.t === 'state' && o.key === 'chapter' && o.value.force);   // соединения разные: правила — раньше события
+  Gp.send({ t: 'msg', id: 'gg1', to: ['role:terminal'], kind: 'event', body: { name: 'g-go' } }); Gp.send({ t: 'msg', id: 'gg2', to: ['role:terminal'], kind: 'event', body: { name: 'g-go' } });
+  await G1.wait((o) => o.t === 'flow' && o.fired['g-ev']); ok(titles().join() === 'ПО СОБЫТИЮ,ПО СОБЫТИЮ' && Math.abs(firedG()['g-ev'] - Date.now()) < 3000 && !firedG()['g-soon'], 'ЦУ-3: правило по событию сработало — пульт знает; отложенное ещё нет');
+  G1.send({ t: 'set', key: 'auto', value: false }); await sleep(2600);
+  ok(!titles().includes('ЧЕРЕЗ 0,8 С') && !titles().includes('ПЕРВОЕ'), 'ЦУ-3: автоматика выключена — часы главы ждут (раньше приходило)');
+  G1.send({ t: 'set', key: 'auto', value: true }); await G1.wait((o) => o.t === 'flow' && o.fired['g-b'], 4000);
+  ok(titles().slice(-3).join() === 'ЧЕРЕЗ 0,8 С,ПЕРВОЕ,ВТОРОЕ' && !!firedG()['g-soon'], 'ЦУ-3: включили — накопившееся пришло по порядку времени, не по порядку правил');
+  const t7 = Date.now(); G1.send({ t: 'admin', op: 'fire', id: 'g-late', act: { id: 'fire7', k: 'f7', n: 'Сделать сейчас', at: Date.now() } }); const gx = await Gp.wait((o) => o.t === 'state' && o.key === 'g-x');
+  ok(titles().slice(-1)[0] === 'ЧЕРЕЗ МИНУТУ' && gx && gx.value.at >= t7 - 1000 && G1.got.some((o) => o.t === 'acted' && o.id === 'fire7'), 'ЦУ-3: «сделать сейчас» — всё правило сразу, {{now}} подставлено, строка пультам');
+  Gp.send({ t: 'admin', op: 'fire', id: 'g-ev' }); G1.send({ t: 'admin', op: 'fire', id: 'нет-такого' });
+  ok((await G1.wait((o) => o.t === 'flow' && o.miss)).miss === 'нет-такого' && titles().filter((t) => t === 'ПО СОБЫТИЮ').length === 2, 'ЦУ-3: неизвестное правило — сказано; от игрока «сделать сейчас» не принимается');
+  G1.send({ t: 'admin', op: 'dump', id: 'dd1' }); const dd = (await G1.wait((o) => o.t === 'dump' && o.id === 'dd1')).data;
+  ok(!Object.values(dd.timers).some((x) => x.rid === 'g-late') && dd.evs['g-go'].n === 2 && dd.fired['g-late'] > 0 && dd.flowAt > 0 && Math.abs(dd.at - Date.now()) < 3000, 'ЦУ-3: таймеры сделанного сняты — второй раз само не придёт; всё это — в файле центра');
+  Gp.send({ t: 'msg', id: 'gph', to: ['all'], kind: 'chat', body: { text: 'снимок', photo: 'data:' + 'z'.repeat(5000) } }); await sleep(150);
+  G1.send({ t: 'admin', op: 'dump', id: 'dd2', light: true }); const d2 = (await G1.wait((o) => o.t === 'dump' && o.id === 'dd2')).data, ph2 = d2.log.find((x) => x.id === 'gph');
+  ok(d2.photoCut >= 1 && !ph2.body.photo && ph2.body.photoCut && ph2.body.text === 'снимок', 'ЦУ-3: выгрузка для копии — без снимков, текст на месте');
+  const G2 = new Client(url, { role: 'master', dev: 'g3', acc: null, name: 'Ноутбук мастера' }); await G2.ready; const wg = await G2.wait((o) => o.t === 'welcome');
+  ok(wg.flow.ev['g-go'].n === 2 && wg.flow.fired['g-ev'] > 0, 'ЦУ-3: новый пульт получает, что уже было');
+  // файл старой сборки: событий и правил в нём нет — события из журнала, правила «с этого времени»
+  delete dd.evs; delete dd.fired; delete dd.flowAt; G1.send({ t: 'admin', op: 'restore', data: dd }); await sleep(400);
+  const G4 = new Client(url, { role: 'master', dev: 'g4', acc: null, name: 'Мастер' }); await G4.ready; const w4 = await G4.wait((o) => o.t === 'welcome');
+  ok(w4.flow.ev['g-go'].n === 2 && !Object.keys(w4.flow.fired).length && w4.flow.at > t7, 'ЦУ-3: файл старой сборки — события собраны из журнала, о прежних правилах честно «не известно»');
+  G4.send({ t: 'admin', op: 'reset' }); await G4.wait((o) => o.t === 'reset'); const G5 = new Client(url, { role: 'master', dev: 'g5', acc: null, name: 'Мастер' }); await G5.ready;
+  ok(!Object.keys((await G5.wait((o) => o.t === 'welcome')).flow.ev).length, 'ЦУ-3: сброс центра стирает и ход игры');
+  for (const c of [G1, G2, G4, G5, Gp]) c.close();
+
   for (const c of [A, M, T, B2, C, M2, ...many]) c.close();
   center.kill();
   await linkDone;

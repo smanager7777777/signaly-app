@@ -1,10 +1,10 @@
 // СИГНАЛЫ — ЦУ-1: программа «СИГНАЛЫ Пульт» целиком (Electron): окно открывается, пакет — файлом, вход мастерским кодом, центр
 // находится сам (desk/finder.js, настоящий центр), восемь карточек; камеры и микрофона странице не дают; закрыли и открыли —
-// пакет помнит, код спрашивает, связь возвращается.
+// пакет помнит, код спрашивает, связь возвращается. ЦУ-3: копия состояния игры и журнал — файлами в папке программы, чужое имя файла не принимается.
 // node tests/desk-app.mjs [путь к программе .exe]    — без пути: desk/ через его Electron (npm ci в desk/; на Linux — под xvfb-run)
 // В сборке GitHub — на Windows: распакованная программа и установленная установщиком.
 import { createRequire } from 'node:module';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ zip.file('game.json', JSON.stringify(g));
 const pack = await zip.generateAsync({ type: 'nodebuffer' });
 const errors = [];
 async function open() {
-  const app = await _electron.launch(Object.assign({ env: Object.assign({}, process.env, { SG_CENTER_PORT: String(PORT), SG_USER_DATA: join(tmp, 'data') }), timeout: 60000 },
+  const app = await _electron.launch(Object.assign({ env: Object.assign({}, process.env, { SG_CENTER_PORT: String(PORT), SG_USER_DATA: join(tmp, 'data'), SG_FILES: join(tmp, 'files') }), timeout: 60000 },
     exe ? { executablePath: exe, args: [] } : { executablePath: require(join(root, 'desk/node_modules/electron')), args: [join(root, 'desk'), '--no-sandbox'] }));
   const p = await app.firstWindow();
   p.on('pageerror', (e) => errors.push(e.message));
@@ -37,7 +37,7 @@ async function open() {
 }
 let { app, p } = await open();
 ok(await waitFor(() => p.locator('#scr-boot.on').isVisible()), 'программа открылась — просит пакет');
-ok(await p.evaluate(() => typeof window.sgDesk.find === 'function' && typeof window.require === 'undefined' && !!window.sgDesk.version), 'странице — только поиск центра и версия');
+ok(await p.evaluate(() => typeof window.sgDesk.find === 'function' && typeof window.require === 'undefined' && !!window.sgDesk.version), 'странице — только поиск центра, версия и файлы игры');
 await p.setInputFiles('#file', { name: 't.sgpack', mimeType: 'application/zip', buffer: pack });
 await p.locator('#dk-login').waitFor();
 await p.fill('#dk-code', g.masterCode); await p.click('#dk-in');
@@ -52,6 +52,17 @@ const winDo = (m) => app.evaluate(({ BrowserWindow }, x) => { const w = BrowserW
 await winDo('minimize'); ok(await waitFor(async () => !(await looks())), 'окно свернули — экраны не просит');
 await winDo('restore'); ok(await waitFor(looks), 'развернули — снова смотрит');
 await p.locator('#dk-mode button', { hasText: 'Обзор' }).click();
+// ЦУ-3: файлы игры
+const cop = join(tmp, 'files', 'Копии'); mkdirSync(cop, { recursive: true }); for (let i = 100; i < 170; i++) writeFileSync(join(cop, `signaly-kopiya-20260101-0${i}.json`), '{}'); writeFileSync(join(cop, 'чужой.json'), '{}');
+await p.evaluate(() => window.SGNet.set('chapter', { n: 1, at: window.SGNet.now(), force: true }));
+await waitFor(() => p.evaluate(() => !!window.SGNet.state.chapter));
+await p.evaluate(() => window.sgPlayer.P.copyNow());
+const kept = readdirSync(cop).filter((f) => /^signaly-kopiya-/.test(f)).sort(), lastCopy = kept[kept.length - 1];
+ok(/-g1\.json$/.test(lastCopy) && JSON.parse(readFileSync(join(cop, lastCopy), 'utf8')).state.chapter.n === 1, 'копия игры — файлом: ' + lastCopy);
+ok(kept.length === 60 && existsSync(join(cop, 'чужой.json')), 'хранятся последние 60 копий, чужие файлы не трогает');
+await p.evaluate(() => { window.SG_JR_MS = 300; window.sgPlayer.P.logSave({ done() {}, stamp: () => 'проба'.replace(/./g, '1'), save: (n, t) => window.sgDesk.save(n, t, '') }); });
+ok(await waitFor(async () => existsSync(join(tmp, 'files', 'signaly-zhurnal-11111.txt')) && existsSync(join(tmp, 'files', 'signaly-zhurnal-11111.json'))), 'журнал игры — двумя файлами');
+ok(await p.evaluate(() => Promise.all(['../x.json', 'C:\\x.json', 'a.exe', '.json'].map((n) => window.sgDesk.save(n, 'x', '').then(() => false, () => true))).then((l) => l.every(Boolean))) && !existsSync(join(tmp, 'x.json')), 'имя с путём или другим расширением — отказ');
 if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
 await app.close();
 ({ app, p } = await open());

@@ -126,6 +126,7 @@
     else if (o.t === 'pong') N.offset = o.now - Date.now();
     else if (o.t === 'voice' || o.t === 'voice-status') emit('voice', o);
     else if (o.t === 'heard') emit('heard', o);
+    else if (o.t === 'flow') emit('flow', o);   // ЦУ-3: какие правила сработали (мастеру)
     else if (o.t === 'scr') emit('scr', o);     // ЦУ-2: копия экрана — просьба телефону или ответ пульту
     else if (o.t === 'live') emit('live', o);   // П25: живой поток (шпионаж) — не из журнала
     else if (o.t === 'dump') emit('dump', o);

@@ -210,14 +210,13 @@
         t.mode === 'each' ? 'КАЖДОМУ — ВЫПОЛНИЛИ ' + doneBy.length + ' ИЗ ' + cands.length : 'ВМЕСТЕ: ' + cands.map(accName).join(', ');
       var btns = [];
       if (gone) allDone = true;
-      if (!allDone && t.open && !s['taskopen:' + t.id]) btns.push(btn('Открыть', function () { if (!need()) return; Net.set('taskopen:' + t.id, { at: Net.now() }); done('ОТКРЫТО'); }, 'dim'));
+      if (!allDone && t.open && !s['taskopen:' + t.id]) btns.push(btn('Открыть', function () { if (!need()) return; P.taskHand.open(t); done('ОТКРЫТО'); }, 'dim'));
       if (!allDone && t.mode === 'one' && cands.length > t.picks && t.picks === 1) {
         var ps = sel(cands.map(function (id) { return [id, accName(id) + (SG.dayEnded(s, id, ch) ? ' (конец дня)' : '')]; }), taskPick[t.id] || asg || cands[0]);
         ps.addEventListener('change', function () { taskPick[t.id] = ps.value; });
         btns.push(ps, btn(asg ? 'Переназначить' : 'Назначить', function () {
           if (!need()) return;
-          Net.set('taskasg:' + t.id, { acc: ps.value, at: Net.now(), by: 'master' });
-          callStop(g, t);
+          P.taskHand.assign(t, [ps.value]);
           done('НАЗНАЧЕНО');
         }, 'dim'));
       }
@@ -231,8 +230,7 @@
         })), btn((asg ? 'Переназначить' : 'Назначить') + ' (' + t.picks + ')', function () {
           if (!need()) return;
           if (pl.length !== t.picks) { P.dialog({ title: 'ОТМЕТЬТЕ ' + t.picks, warn: true, text: 'Отмечено: ' + pl.length + '.' }); return; }
-          Net.set('taskasg:' + t.id, { acc: pl[0], accs: pl.slice(), at: Net.now(), by: 'master' });
-          callStop(g, t);
+          P.taskHand.assign(t, pl.slice());
           done('НАЗНАЧЕНО');
         }, 'dim'));
       }
@@ -241,8 +239,7 @@
         if (!need()) return;
         P.dialog({ title: 'ТОЧНО ВЫПОЛНЕНО?', text: '«' + t.title + '» — засчитать как выполненное' + (t.actions.length ? ' и выдать награду' : '') + '?', buttons: [
           { label: 'Выполнено', fn: function () {
-            var ids = t.mode === 'each' ? cands.filter(function (id) { return doneBy.indexOf(id) < 0; }) : [''];
-            ids.forEach(function (id) { Net.set(SG.taskKey(t.id, id), { st: 'done', acc: id || asg || '', at: Net.now(), by: 'master' }); });
+            P.taskHand.done(t);
             done('ВЫПОЛНЕНО');
           } }, { label: 'Отмена', cls: 'dim' }] });
       }, 'dim'));
@@ -251,21 +248,25 @@
         if (!need()) return;
         P.dialog({ title: 'СНЯТЬ ЗАДАНИЕ?', text: '«' + t.title + '» пропадёт у игроков без награды; задания, которые его ждали, откроются. Отменить нельзя.', buttons: [
           { label: 'Снять', fn: function () {
-            var N = Net.state || {};
-            (t.mode === 'each' ? cands : ['']).forEach(function (id) {
-              var k = SG.taskKey(t.id, id);
-              if (!SG.isTaskClosed(N[k])) Net.set(k, { st: 'drop', acc: id || asg || '', at: Net.now(), by: 'master' });   // пока окно было открыто, могли выполнить
-            });
-            callStop(g, t);
+            P.taskHand.drop(t);
             done('СНЯТО');
           } }, { label: 'Отмена', cls: 'dim' }] });
       }, 'dim ctask-drop'));
+      if (!allDone) btns.push(btn('Почему?', function () { P.flowWhy('task', t.id); }, 'dim ctask-why'));   // ЦУ-3: чего ждёт или чем закончится
       return h('div', { class: 'ctask', 'data-task': t.id, 'data-o': allDone ? 3 : !isOpen ? 2 : /^ЖДЁТ/.test(stTxt) ? 0 : 1 }, h('b', { text: t.title }), h('div', { class: 'hint', text: stTxt + (t.note ? ' · ' + t.note : '') }),
         btns.length ? h('div', { class: 'tbtns' }, btns) : null);
     });
     if (DESK) rows.sort(function (a, b) { return +a.getAttribute('data-o') - +b.getAttribute('data-o'); });   // ноутбук: ждут назначения, идут, закрытые, сделанные
     return card('ЗАДАНИЯ — ГЛАВА ' + ch, pick.length ? h('p', { class: 'hint pickh', text: 'Показаны только задания: ' + pick.map(accName).join(', ') + '.' }) : null, rows.length ? rows : h('p', { class: 'hint', text: 'В этой главе заданий нет.' }));
   }
+  /* задание с пульта: вкладка «ЗАДАНИЯ» и «Ход» (flow.js). late — открыть, не дожидаясь «после» (их закроет заглушка, как «не позже») */
+  function handKeys(t) { var g = P.game, s = Net.state || {}, a = SG.taskAssignees(g, t, s)[0] || ''; return (t.mode === 'each' ? SG.taskCands(g, t) : ['']).map(function (id) { return { k: SG.taskKey(t.id, id), acc: id || a }; }).filter(function (o) { return !SG.isTaskClosed(s[o.k]); }); }   // пока окно было открыто, могли выполнить
+  P.taskHand = {
+    open: function (t, late) { Net.set('taskopen:' + t.id, late ? { at: Net.now(), late: true } : { at: Net.now() }); },
+    assign: function (t, ids) { Net.set('taskasg:' + t.id, ids.length > 1 ? { acc: ids[0], accs: ids, at: Net.now(), by: 'master' } : { acc: ids[0], at: Net.now(), by: 'master' }); callStop(P.game, t); },
+    done: function (t) { handKeys(t).forEach(function (o) { Net.set(o.k, { st: 'done', acc: o.acc, at: Net.now(), by: 'master' }); }); },
+    drop: function (t) { handKeys(t).forEach(function (o) { Net.set(o.k, { st: 'drop', acc: o.acc, at: Net.now(), by: 'master' }); }); callStop(P.game, t); }
+  };
   /* П49 (923; Т81-18 а): вызов назначающего идёт — «ВЫЗОВ: <имя>, M:SS» (сколько звонит); назначили с пульта — снять */
   function callLine(g, s, t) {
     var v = s['call:' + g.taskBoss + ':task:' + t.id];
@@ -312,6 +313,7 @@
       }, 'dim'));
     }
     if ((dd || id) && next) btns.push(btn('Начать «' + g.chapters[n].name + '»', function () { ask('НАЧАТЬ НОВУЮ ГЛАВУ?', 'Все телефоны перейдут в «' + g.chapters[n].name + '».', 'Начать', function () { chapterGo(g, n + 1); }); }));
+    if (c.at) btns.push(btn('Ход главы: что идёт и чего ждёт', function () { P.flowGo(); }, 'dim'));   // ЦУ-3
     var late = c.at ? g.accounts.filter(function (a) { return !SG.taskAuto(s, a.id) && s['chgo:' + a.id] !== n; }) : [];
     return card('ХОД ГЛАВЫ — ' + (g.chapters[n - 1] || {}).name, h('div', { class: 'cflow' }, rows.map(function (t) { return h('p', { class: 'cf-t', text: t }); })), btns,
       late.length ? h('p', { class: 'hint warn cf-late', text: 'Ещё не начали главу: ' + late.map(function (a) { return a.name || '?'; }).join(', ') + ' — начнут сами, как будет связь.' }) : null);
@@ -719,8 +721,18 @@
   }
 
   /* ---------- П17 (Т8-1 А): запасной центр и восстановление ---------- */
-  var dumpWait = null;
-  Net.on('dump', function (o) { if (dumpWait) { var f = dumpWait; dumpWait = null; f(o); } });
+  var dumps = {};
+  Net.on('dump', function (o) { var f = dumps[o.id]; if (f) { delete dumps[o.id]; f(o.data); } });
+  /* всё состояние центра; o.light — без снимков переписки (копии по времени, журнал) */
+  P.dumpCenter = function (o) {
+    return new Promise(function (yes, no) {
+      var id = SG.uid('d') + Date.now();
+      if (!Net.up) { no(new Error('нет связи')); return; }
+      dumps[id] = yes;
+      setTimeout(function () { if (dumps[id]) { delete dumps[id]; no(new Error('нет ответа')); } }, 20000);
+      Net.send({ t: 'admin', op: 'dump', id: id, light: !!(o && o.light) });
+    });
+  };
   function stamp(t) {
     var d = new Date(t || Date.now());
     function z(n) { return ('0' + n).slice(-2); }
@@ -728,11 +740,11 @@
   }
   /* Сохранить состояние файлом: в APK — в «Загрузки», в браузере — скачиванием. */
   function saveState(text, nm) {
-    var name = nm || 'signaly-sostoyanie-' + stamp() + '.json';
-    if (plugin && plugin.saveFile) {
-      plugin.saveFile({ name: name, text: text }).then(function (r) {
+    var name = nm || 'signaly-sostoyanie-' + stamp() + '.json', put = plugin && plugin.saveFile ? function (o) { return plugin.saveFile(o); } : window.sgDesk && window.sgDesk.save ? function (o) { return window.sgDesk.save(o.name, o.text, ''); } : null;
+    if (put) {
+      put({ name: name, text: text }).then(function (r) {
         if (nm) { done('СОХРАНЕНО: ' + name); return; }
-        P.dialog({ title: 'СОСТОЯНИЕ ВЫГРУЖЕНО', text: 'Файл: ' + r.where + '. Его можно загрузить на любом телефоне (пульт → «Загрузить состояние из файла»).' });
+        P.dialog({ title: 'СОСТОЯНИЕ ВЫГРУЖЕНО', text: 'Файл: ' + r.where + '. Его можно загрузить с любого пульта («СЕТЬ» → «Загрузить состояние из файла»).' });
       }).catch(function (e) { P.dialog({ title: 'НЕ ЗАПИСАНО', warn: true, text: String(e.message || e) }); });
       return;
     }
@@ -747,9 +759,7 @@
   }
   function dumpState() {
     if (Net.up && P.state.masterDev) {
-      var t = setTimeout(function () { if (dumpWait) { dumpWait = null; P.dialog({ title: 'НЕТ ОТВЕТА', warn: true, text: 'Центр не прислал состояние (старая версия приложения на телефоне-центре?).' }); } }, 15000);
-      dumpWait = function (o) { clearTimeout(t); saveState(JSON.stringify(o.data)); };
-      Net.send({ t: 'admin', op: 'dump', id: 'd' + Date.now() });
+      P.dumpCenter().then(function (d) { saveState(JSON.stringify(d)); }, function () { P.dialog({ title: 'НЕТ ОТВЕТА', warn: true, text: 'Центр не прислал состояние (старая версия приложения на телефоне-центре?).' }); });
       return;
     }
     if (plugin && plugin.replicaDump) {
@@ -771,11 +781,16 @@
       inp.value = '';
       if (!data || !data.epoch) { P.dialog({ title: 'НЕ ТОТ ФАЙЛ', warn: true, text: 'Это не файл состояния СИГНАЛОВ.' }); return; }
       var what = (data.log || []).length + ' сообщений, переменных: ' + Object.keys(data.state || {}).filter(function (k) { return /^var:/.test(k); }).length;
+      // ЦУ-3: чем загрузка обернётся — файл старый, телефоны назад не возвращаются
+      var c = (data.state || {}).chapter || {}, last = (data.log || [])[(data.log || []).length - 1], at = +data.at || (last && +last.at) || 0, old = at ? Net.now() - at : 0, min = Math.max(0, Math.round(old / 60000));
+      var note = '\n\n' + (at ? 'Сохранено ' + (min < 1 ? 'только что' : min < 90 ? min + ' мин назад' : hm(old) + ' назад') + (c.n ? ', глава ' + c.n + (c.at ? ', ' + hm(at - c.at) : '') : '') + '. ' : '') +
+        (Net.epoch && data.epoch !== Net.epoch ? 'Это файл ДРУГОЙ игры (или до сброса центра). ' : '') +
+        (min > 2 ? 'Назад вернётся только центр. Телефоны останутся как сейчас: открытые файлы, «Прочтено» и приборы не пропадут, а сделанное после сохранения придётся отметить заново. Всё, что по часам главы пришлось на это время, придёт сразу. Это способ спасти потерянный центр, а не отмотать игру.' : '');
       if (Net.up && P.state.masterDev) {
-        P.dialog({ title: 'ЗАГРУЗИТЬ В ЦЕНТР?', warn: true, text: 'Состояние центра заменится файлом (' + what + '). Все телефоны и терминал переподключатся сами.', buttons: [
-          { label: 'Загрузить', cls: 'warn', fn: function () { Net.send({ t: 'admin', op: 'restore', data: data }); done('ЗАГРУЖЕНО'); } }, { label: 'Отмена', cls: 'dim' }] });
+        P.dialog({ title: 'ЗАГРУЗИТЬ В ЦЕНТР?', warn: true, text: 'Состояние центра заменится файлом (' + what + '). Все телефоны и терминал переподключатся сами.' + note, buttons: [
+          { label: 'Загрузить', cls: 'warn', fn: function () { var act = Net.act, go = function () { Net.act = act; Net.send({ t: 'admin', op: 'restore', data: data }); Net.act = null; done('ЗАГРУЖЕНО'); }; if (P.copyNow) P.copyNow().then(go, go); else go(); } }, { label: 'Отмена', cls: 'dim' }] });
       } else if (plugin && plugin.takeover && !(center && center.center)) {
-        P.dialog({ title: 'ПОДНЯТЬ ЦЕНТР ИЗ ФАЙЛА?', warn: true, text: 'На этом телефоне запустится центр с состоянием из файла (' + what + '). Телефоны и терминал найдут его сами.', buttons: [
+        P.dialog({ title: 'ПОДНЯТЬ ЦЕНТР ИЗ ФАЙЛА?', warn: true, text: 'На этом телефоне запустится центр с состоянием из файла (' + what + '). Телефоны и терминал найдут его сами.' + note, buttons: [
           { label: 'Поднять', cls: 'warn', fn: function () { raise(text); } }, { label: 'Отмена', cls: 'dim' }] });
       } else P.dialog({ title: 'НЕКУДА ЗАГРУЗИТЬ', warn: true, text: Net.up ? 'Загружать в центр может мастерский телефон (вкладка «СЕТЬ» → «Этот телефон — мастерский»).' : 'Нет связи с центром. Поднять центр из файла можно только в приложении на телефоне.' });
     };
@@ -809,6 +824,7 @@
       h('div', { class: 'row2' },
         btn('Выгрузить состояние в файл', dumpState, 'dim'),
         btn('Загрузить состояние из файла', function () { file.click(); }, 'dim')),
+      P.copyLine ? P.copyLine() : null,   // ноутбук: копии по времени (desk.js)
       file);
   }
 

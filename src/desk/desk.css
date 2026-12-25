@@ -66,7 +66,7 @@ body.desk.fx-glow{text-shadow:none}
 #dk-mode button{padding:4px 12px;border:1px solid var(--dim-40);color:var(--dim)}
 #dk-mode button+button{border-left:0}
 #dk-mode button.on{color:#0d1412;background:var(--accent);border-color:var(--accent)}
-#dk-scr,#dk-big{display:none}
+#dk-scr,#dk-big,#dk-flow{display:none}
 #dk-main.scr{display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto auto minmax(0,1fr)}
 .scr #dk-cards,.scr.big #dk-low{display:none}
 .scr #dk-warn,.scr #dk-btns{grid-column:1/3}
@@ -87,6 +87,36 @@ body.desk.fx-glow{text-shadow:none}
 .desk .sw-small .sw-m{font-size:12px}
 .desk .sw-big{flex:1 1 auto}
 .desk .sw-big .sw-h{font-size:16px}
+/* ЦУ-3: ход главы — три столбца во всю ширину: случилось, идёт и придёт по часам, ждёт условия */
+.flow #dk-cards,.flow #dk-low{display:none}
+.flow #dk-flow{flex:1;min-height:0;display:flex}
+.desk .flv{flex:1;min-width:0;display:flex;flex-direction:column}
+.desk .fl-top,.desk .fl-tp{flex:none}
+.desk .fl-find{padding:7px 10px;font-size:14px}
+.desk .fl-tech{font-size:13px}
+.desk .fl-tp{display:flex;flex-wrap:wrap;gap:6px}
+.desk .fl-tp[hidden]{display:none}
+.desk .fl-note{flex:1 0 100%;margin:0}
+.desk .fl-idle,.desk .fl-late{width:auto;margin:0;padding:4px 10px}
+.desk .fl-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,1.35fr);gap:10px}
+.desk .fl-mid{order:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.desk .fl-s{order:0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--dim-40);background:var(--panel)}
+.desk .fl-s h3{flex:none;margin:0;padding:6px 10px;border-bottom:1px solid var(--dim-40);font-size:14px;font-weight:600}
+.desk .fl-l{flex:1;min-height:0;overflow-y:auto;padding:0 10px 8px}
+.desk .fl-l>.fl-r:first-child{border-top:0}
+.desk button.fl-r:hover{background:var(--text-8)}
+.desk .fl-r{font-size:14px}
+.desk .fl-r b{font-weight:600;color:var(--text)}
+.desk .fl-r.scene b{color:var(--accent)}
+.desk .fl-r span{font-size:13px}
+.desk .fl-r time{font-variant-numeric:tabular-nums}
+.desk .flowdlg .dlg-box{max-width:760px;padding:20px 24px}
+.desk .flowdlg .dlg-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.desk .flowdlg .dlg-btns .btn{flex:0 1 auto;width:auto;margin:0;padding:8px 16px}
+.desk .fl-w,.desk .fl-line{font-size:14.5px}
+.desk .fl-why h4,.desk .fl-why .hint{font-size:13px}
+.desk .fl-give b{font-weight:600;color:var(--text)}
+.desk .fl-give span{font-size:13px}
 .dk-x{margin-left:10px;padding:0 6px;color:var(--dim)}
 .dk-x:hover{color:var(--text)}
 
@@ -170,6 +200,12 @@ body.desk.fx-glow{text-shadow:none}
   .scr #dk-low{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 150px}
   .desk .sw-small .sw-h{padding:2px 5px;font-size:11.5px}
   #dk-mode button{padding:3px 8px}
+  .desk .fl-r,.desk .fl-find{font-size:12.5px}
+  .desk .fl-r span{font-size:11.5px}
+  .desk .fl-r time{width:32px;margin-right:6px}
+  .desk .fl-l{padding:0 7px 6px}
+  .desk .fl-cols,.desk .fl-mid{gap:7px}
+  .desk .fl-tp{gap:4px}
   #dk-chap{font-size:17px}
   #dk-time{font-size:15px}
 }

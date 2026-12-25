@@ -934,23 +934,33 @@
     return x.files.map(function (f, i) { var q = { i: i, file: f, acc: who[i % who.length], at: Math.round(t) }; t += (x.sec + rnd() * x.spread) * 1000; return q; });
   }
   /* П67 (888): журнал игры — текст для мастера и данные для разбора. all — {персонаж: [{t, c, k, i, x}]} */
-  function gameLog(game, all, st) {
-    var ch0 = {}, L = [game.title || 'СИГНАЛЫ', ''];
+  function gameLog(game, all, st, d) {
+    var ch0 = {}, L = [game.title || 'СИГНАЛЫ', ''], old = {}, keeps = (d && d.keeps) || {};
+    // ЦУ-3: d — выгрузка центра: телефон не ответил — его журнал из копии у центра (keep.js); общий ход игры — события, правила, действия мастера
+    all = Object.assign({}, all);
+    game.accounts.forEach(function (a) { var k = keeps[a.id], jr = k && k.data && k.data.jr; if (!all[a.id] && Array.isArray(jr) && jr.length) { all[a.id] = jr; old[a.id] = +k.at || 0; } });
     Object.keys(all).forEach(function (a) { all[a].forEach(function (e) { if (!ch0[e.c] || e.t < ch0[e.c]) ch0[e.c] = e.t; }); });
     function nm(e) { var b = byId(game.blocks, e.i) || byId(game.tasks || [], e.i) || byId(game.res || [], e.i) || byId(game.games || [], e.i) || byId(game.rooms || [], e.i); return b ? '«' + (b.title || b.name || e.i) + '»' : e.i || ''; }
     function hm(ms) { var m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }
+    // начало глав знает центр; всё до начала главы 1 — «До начала» (пролог)
+    var at1 = +(((d && d.evs) || {})['@1'] || {}).at || 0;
+    Object.keys((d && d.evs) || {}).forEach(function (k) { if (k.charAt(0) === '@' && +d.evs[k].at) ch0[+k.slice(1)] = +d.evs[k].at; });
+    var cs = Object.keys(ch0).map(Number).sort(function (x, y) { return x - y; });
+    function chOf(t) { var c = 0; cs.forEach(function (x) { if (ch0[x] <= t + 5000) c = x; }); return c; }
+    if (d) L = L.concat(gameCourse(game, st, d, chOf, function (t, c) { return c ? hm(t - ch0[c]) : '—'; }), ['']);
     game.accounts.forEach(function (a) {
       var l = all[a.id];
       if (a.tester && !l) return;
-      L.push('=== ' + (a.name || a.id) + (l ? '' : ' — телефон не ответил') + ' ===');
+      L.push('=== ' + (a.name || a.id) + (!l ? ' — телефон не ответил' : old[a.id] ? ' — телефон не ответил, запись центра' + (chOf(old[a.id]) ? ' до ' + hm(old[a.id] - ch0[chOf(old[a.id])]) + ' главы ' + chOf(old[a.id]) : '') : '') + ' ===');
       var c = 0, open = {}, read = {};
       (l || []).forEach(function (e) {
-        if (e.c !== c) { c = e.c; L.push('Глава ' + c); }
+        var pro = at1 && e.c === 1 && e.t < at1 - 5000, cc = pro ? -1 : e.c;
+        if (cc !== c) { c = cc; L.push(pro ? 'До начала' : 'Глава ' + c); }
         if (e.k === 'глава') return;
         var ex = '';
         if (e.k === 'открыл') open[e.i] = e.t;
         if (e.k === 'прочёл') { read[e.i] = 1; if (open[e.i]) ex = ' (' + Math.max(1, Math.round((e.t - open[e.i]) / 60000)) + ' мин)'; }
-        L.push('  ' + hm(e.t - ch0[e.c]) + '  ' + e.k + ' ' + nm(e) + ex + (e.x != null ? ' — ' + e.x : ''));
+        L.push('  ' + (pro ? '—' : hm(e.t - ch0[e.c])) + '  ' + e.k + ' ' + nm(e) + ex + (e.x != null ? ' — ' + e.x : ''));
       });
       var left = Object.keys(open).filter(function (id) { var b = byId(game.blocks, id); return b && b.story && !read[id]; });
       if (left.length) L.push('  Открыл, но не дочитал: ' + left.map(function (id) { return nm({ i: id }); }).join(', '));
@@ -961,6 +971,22 @@
     var miss = game.blocks.filter(function (b) { return b.story && !seen[b.id]; }).map(function (b) { return '«' + b.title + '»'; }), tm = (game.tasks || []).filter(function (t) { return !Object.keys(all).some(function (a) { return all[a].some(function (e) { return e.k === 'выполнил' && e.i === t.id; }); }); }).map(function (t) { return '«' + t.title + '»'; });
     L.push('=== Чего не увидел никто ===', '  Файлы: ' + (miss.join(', ') || 'всё открыто'), '  Задания не выполнены: ' + (tm.join(', ') || 'все выполнены'));
     return { text: L.join('\r\n'), data: { v: 1, title: game.title || '', chapters: ch0, accounts: game.accounts.map(function (a) { return { id: a.id, name: a.name }; }), events: all, state: st || {} } };
+  }
+  /* ЦУ-3: общий ход игры по часам глав: события (из журнала центра), правила по часам и по переменным, что делал мастер */
+  function gameCourse(game, st, d, chOf, clock) {
+    var F = flow(game, st, { ev: d.evs || {}, fired: d.fired || {} }, 0), out = [], items = [], c = -1;
+    (d.log || []).forEach(function (m) { if (m && m.kind === 'event' && m.body && m.body.name && m.body.name !== 'speech-piece') items.push({ t: +m.at || 0, s: F.name('ev', m.body.name) + (m.body.hand ? ' (вручную)' : '') }); });
+    (game.rules || []).forEach(function (r) { var t = +(d.fired || {})[r.id] || 0; if (t && r.on !== 'event' && r.on !== 'every' && F.seen(r)) items.push({ t: t, s: F.name('rule', r.id) }); });
+    (d.acts || []).forEach(function (a) { if (a && a.n) items.push({ t: +a.at || 0, s: 'МАСТЕР' + (a.by && /^Ноутбук/.test(a.by.name || '') ? ' (ноутбук)' : '') + ': ' + a.n }); });
+    out.push('=== Ход игры ===');
+    items.sort(function (x, y) { return x.t - y.t; }).forEach(function (x, i) {
+      var p = items[i - 1], n = chOf(x.t);
+      if (p && p.s === x.s && x.t - p.t < 60000) return;
+      if (n !== c) { c = n; out.push(n > 0 ? 'Глава ' + n : 'До начала'); }
+      out.push('  ' + clock(x.t, n) + '  ' + x.s.charAt(0).toUpperCase() + x.s.slice(1));
+    });
+    if (!items.length) out.push('  Событий у центра нет.');
+    return out;
   }
   /* П66 (К12-в; 06, 412, 799): Рекреация — src/player/rest.js */
   function normRest(r) {
@@ -3587,6 +3613,445 @@
     (game.tasks || []).forEach(function (t) { if (t && (t.doneEvent || t.examApp || t.perf)) w.task[t.id] = 1; });
     return w;
   }
+  /* ---------- ЦУ-3: ход главы для мастера — «Ход» и «почему не происходит» (src/player/flow.js) ----------
+     Новых правил игры здесь нет: только читает пакет (задания, правила, termPlan — что терминал шлёт сам, см. claude/27) и то, что
+     уже есть у центра: состояние st, info = {ev: {событие: {at, n}}, fired: {правило: когда}, at — с какого времени центр их записывает}.
+     flowIndex(game) — чем в пакете даётся каждое событие, общая переменная, «открыть» и «выполнить» задания, файл: {k — что это, id}.
+     flow(game, st, info, now) → { past, live, soon, wait: ход главы списками; why(k, id): разбор одного; give(acc): что дать без дела;
+     find(текст); name(k, id) }. k: task, file, ev (событие), rule, var, code, game, psy, trip, casc, plan (строка termPlan), x (прочее). */
+  var flowMemo = { g: null, ix: null };
+  function flowIndex(game) {
+    if (flowMemo.g === game && flowMemo.ix) return flowMemo.ix;
+    var ix = { ev: {}, vr: {}, open: {}, done: {}, file: {} }, K = { tasks: 'task', rules: 'rule', blocks: 'block', codes: 'code', games: 'game', psy: 'psy', trips: 'trip' };
+    function put(m, id, o) { if (!id) return; var l = m[id] || (m[id] = []); if (!l.some(function (x) { return x.k === o.k && x.id === o.id; })) l.push(o); }
+    function walk(x, own) {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(function (y) { walk(y, own); }); return; }
+      if (x.type === 'event') put(ix.ev, x.name, own);
+      else if (x.type === 'term') put(ix.vr, String(x.name || '').replace(/^\$/, ''), Object.assign({ add: x.op === 'add' ? num(x.value) : null, set: x.op === 'add' ? null : x.value }, own));
+      else if (x.type === 'task') { if (x.op !== 'drop') put(x.op === 'open' ? ix.open : ix.done, x.task, own); }
+      [x.opens, x.type === 'open' ? x.blocks : null].forEach(function (l) { if (Array.isArray(l)) l.forEach(function (id) { if (!(own.k === 'block' && own.id === id)) put(ix.file, id, own); }); });
+      if (x.kind === 'block') put(ix.file, x.block, own);
+      Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === 'object') walk(x[k], own); });
+    }
+    Object.keys(game).forEach(function (k) {
+      if (/^(termPlan|accounts|shared|cascade)$/.test(k)) return;
+      (Array.isArray(game[k]) ? game[k] : [game[k]]).forEach(function (o, i) {
+        if (o && typeof o === 'object') walk(o, { k: K[k] || 'x', id: K[k] ? o.id : k + ':' + (o.id || i), t: K[k] ? '' : o.name || o.title || k, who: o.owner ? [o.owner] : Array.isArray(o.who) && k !== 'rules' ? o.who : [] });
+      });
+    });
+    ((game.cascade || {}).rows || []).forEach(function (r) { put(ix.ev, cascadeEvent(r), { k: 'casc', id: r.id, t: r.name }); });
+    (game.termPlan || []).forEach(function (r, i) { if (r.event) put(ix.ev, r.event, { k: 'plan', id: i }); });
+    flowMemo = { g: game, ix: ix };
+    return ix;
+  }
+  /* с какого времени задание у персонажа: глава началась, открылось событием, закрыто последнее «после», назначено (ЦУ-1; было в over.js) */
+  function taskSince(game, t, st, acc) {
+    t = tn(t);
+    var c = st.chapter || {}, at = t.chapter === c.n ? +c.at || 0 : 0;
+    function closed(v) { return isClosed(v) ? +v.at || 0 : 0; }
+    [st['taskopen:' + t.id], st['taskasg:' + t.id]].forEach(function (v) { if (v) at = Math.max(at, +v.at || 0); });
+    t.after.forEach(function (id) { at = Math.max(at, closed(st[taskKey(id)]), closed(st[taskKey(id, acc)])); });
+    return at;
+  }
+  function flow(game, st, info, now) {
+    st = st || {}; info = info || {};
+    var ix = flowIndex(game), T = (game.tasks || []).map(tn), C = st.chapter || {}, n = C.n || 1, c0 = +C.at || 0, FI = info.fired || {}, EV = info.ev || {}, plan = game.termPlan || [];
+    var day = !!st['daydone:' + n], hold = dayPaused(game, st, n), off = st.auto === false, vals = {}, HIDE = /^(term|event|fix|censor)$/, LAG = 20000;   // LAG: центр говорит о сработавшем раз в полсекунды, связь бывает медленной
+    Object.keys(st).forEach(function (k) { if (k.indexOf('var:') === 0) vals[k.slice(4)] = st[k]; });
+    function acc(id) { var a = byId(game.accounts, id); return a ? a.name : id || '?'; }
+    var all8 = (game.accounts || []).filter(function (a) { return !a.tester; }).map(function (a) { return a.id; });
+    function accs(l) {
+      if (!l || !l.length || l.length >= all8.length) return 'все';
+      var no = all8.filter(function (id) { return l.indexOf(id) < 0; });
+      return no.length <= 2 && l.length > 4 ? 'все, кроме: ' + no.map(acc).join(', ') : l.map(acc).join(', ');
+    }
+    function hm(t) { var m = Math.max(0, Math.floor((t - c0) / 60000)); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }   // часы главы
+    function dur(ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + m % 60 + ' мин' : ''); }
+    function when(t) { return hm(t) + ' (через ' + dur(t - now) + ')'; }
+    function q(s) { s = String(s || ''); return s.indexOf('«') >= 0 ? s : '«' + s + '»'; }   // свои кавычки внутри — без внешних
+    function memo(t) { return String(t.note || '').replace(/\s*Черновик агента.*$/, '').slice(0, 90); }   // комментарий мастеру
+    function bare(s) { return String(s || '').replace(/^\s*(глава|пролог|интерлюдия|финал)[^:—«]{0,10}[:—]\s*/i, '').replace(/\s+$/, ''); }
+    function chWord(l) { return l.filter(function (x) { return x > n; }).length ? 'в главе ' + Math.min.apply(null, l.filter(function (x) { return x > n; })) : 'в прошлых главах'; }
+
+    /* ---------- названия ---------- */
+    /* событие — словами: сцена терминала, задание, правило (если названо по-человечески), то, что его даёт; иначе — как есть */
+    var labels = {}, byRule = {};   // byRule: названо сценой или правилом — это уже «что придёт», а не условие
+    function evLabel(e) {
+      if (labels[e]) return labels[e];
+      labels[e] = e;   // круг: событие A от B, B от A
+      var p = plan.filter(function (r) { return r.after === e && r.title && !r.min; })[0], t = T.filter(function (x) { return x.doneEvent === e; })[0], x, y;
+      if (p) { byRule[e] = 1; return (labels[e] = p.title); }
+      if (t) return (labels[e] = 'выполнено ' + q(t.title) + (t.who.length === 1 ? ' (' + acc(t.who[0]) + ')' : ''));
+      x = (game.rules || []).filter(function (r) { return r.on === 'event' && r.event === e && bare(r.name) && bare(r.name).toLowerCase().indexOf(e.toLowerCase()) !== 0; }).sort(function (a, b) { return seen(b) - seen(a); })[0];
+      if (x && seen(x)) { byRule[e] = 1; return (labels[e] = bare(x.name)); }
+      y = (ix.ev[e] || []).filter(function (o) { return !/^(plan|x)$/.test(o.k); }).sort(function (a, b) { return (a.k === 'rule' ? 1 : 0) - (b.k === 'rule' ? 1 : 0); })[0];
+      if (y) return (labels[e] = y.k === 'rule' ? name('rule', y.id) : { game: 'мини-игра ', psy: 'психотест ', block: 'прочли ', code: 'код ', task: 'выполнено ', trip: 'экспедиция ', casc: 'каскад: починили ' }[y.k] + q(y.k === 'casc' ? y.t : name(y.k, y.id)));
+      x = x || (game.rules || []).filter(function (r) { return r.on === 'event' && r.event === e && r.name; })[0];
+      return x ? (labels[e] = bare(x.name)) : e;
+    }
+    function name(k, id) {
+      var o = k === 'task' ? byId(T, id) : k === 'file' || k === 'block' ? byId(game.blocks, id) : k === 'rule' ? byId(game.rules || [], id) : k === 'code' ? byId(game.codes, id) : k === 'game' ? byId(game.games || [], id) : k === 'psy' ? byId(game.psy || [], id) : k === 'trip' ? byId(game.trips || [], id) : null;
+      if (k === 'ev') return evLabel(id);
+      if (k === 'var') { var v = sharedVar(game, id); return (v && v.label) || id; }
+      if (k === 'plan') return 'терминал: ' + evLabel((plan[id] || {}).event);
+      if (!o) return String(id);
+      return k === 'rule' ? bare(o.name) || id : k === 'code' ? bare(o.note) || o.qrName || o.id : k === 'game' ? o.name || o.title || o.id : o.title || o.name || o.id;
+    }
+    /* видно ли игрокам, что даёт правило (не только служебные переменные и события); minor — только сбой или сигнал: ловушки, пугалки */
+    function minor(r) { return r.on === 'var' && !(r.actions || []).some(function (a) { return !HIDE.test(a.type) && !/^(glitch|alarm|beep|torch)$/.test(a.type); }); }
+    function seen(r) { return (r.actions || []).some(function (a) { return !HIDE.test(a.type) && !(a.type === 'alarm' && a.on === false); }) ? 1 : 0; }
+    function effect(a) {
+      var o;
+      if (a.type === 'open') return (a.blocks || []).length ? (a.blocks.length > 1 ? 'файлы ' : 'файл ') + a.blocks.slice(0, 3).map(function (id) { return q(name('file', id)); }).join(', ') + (a.blocks.length > 3 ? ' и ещё ' + (a.blocks.length - 3) : '') + (Array.isArray(a.to) && a.to.length ? ' — ' + accs(a.to) : '') : '';
+      if (a.type === 'notify') { o = byId(game.notices, a.notice) || {}; return 'уведомление ' + q(a.title || o.title || a.text || o.text) + (Array.isArray(a.to) && a.to.length ? ' — ' + accs(a.to) : ''); }
+      if (a.type === 'task') return (a.op === 'open' ? 'задание ' : a.op === 'drop' ? 'снимет задание ' : 'засчитает задание ') + q(name('task', a.task));
+      if (a.type === 'room') { o = byId(game.rooms || [], a.room); return 'отсек ' + q(o ? o.name : a.room); }
+      if (a.type === 'alarm') { if (a.on === false) return 'снимет аварию'; o = byId(game.alarms, a.alarm); return 'авария ' + q(o ? o.title || o.name : ''); }
+      if (a.type === 'glitch') { o = byId(game.glitches || [], a.glitch); return 'сбой ' + q(o ? o.name : ''); }
+      if (a.type === 'app') { o = toolOf(game, a.app); return 'прибор ' + q(o ? o.name : a.app); }
+      if (a.type === 'event') return 'событие: ' + q(evLabel(a.name));
+      if (a.type === 'term') return name('var', String(a.name).replace(/^\$/, '')) + (a.op === 'add' ? ' ' + (num(a.value) < 0 ? '−' : '+') + Math.abs(num(a.value)) : ' = ' + a.value);
+      return ACTIONS[a.type] || a.type;
+    }
+    function effects(l, all) { var o = {}; return (l || []).filter(function (a) { return all || !HIDE.test(a.type); }).map(effect).filter(function (t) { if (!t || o[t]) return false; o[t] = 1; return true; }); }
+
+    /* ---------- что уже было ---------- */
+    function evAt(e) { return EV[e] ? +EV[e].at || 0 : 0; }
+    function firedAt(id) { var m = +FI[id] || 0; Object.keys(FI).forEach(function (k) { if (k.indexOf(id + '@') === 0) m = Math.max(m, +FI[k] || 0); }); return m; }
+    function varNow(r) { return sharedVar(game, r.var) ? varValue(game, vals, r.var, r.acc || '') : vals[r.var]; }
+    function testInit(r) { var v = sharedVar(game, r.var); return varTest(v ? initOf(v, r.acc || '') : null, r.op, r.value); }   // верно с самого начала — центр ждёт, пока станет неверным и снова верным
+    function testNow(r) {
+      if (r.win) return false;
+      var v = sharedVar(game, r.var);
+      return (v && v.personal ? (r.acc ? [r.acc] : accIds(game)) : ['']).some(function (id) { return varTest(varValue(game, vals, r.var, id), r.op, r.value); });
+    }
+    /* правило: done — сработало (at), time — по часам (at), late — срок или условие было, а не сработало, wait, next / past — не в этой главе */
+    function ruleSt(r) {
+      var f = firedAt(r.id), chs = r.on === 'chapter' ? [r.chapter] : r.chapters || [], here = !chs.length || chs.indexOf(n) >= 0, due, e;
+      if (!here) return { s: chs.some(function (x) { return x > n; }) ? 'next' : 'past', at: f, chs: chs };
+      if (f && (f >= c0 || !chs.length)) return { s: 'done', at: f };
+      if (r.on === 'chapter') {
+        if (!c0) return { s: 'wait', at: 0 };
+        due = c0 + (+r.minutes || 0) * 60000;
+        if (due > now - LAG) return { s: 'time', at: due };
+        return { s: hold || off || (info.at && due > +info.at) ? 'late' : 'done', at: due };
+      }
+      e = r.on === 'event' ? evAt(r.event) : 0;
+      if (e && (e >= c0 || !chs.length)) return { s: e < now - LAG && info.at && e > +info.at ? 'late' : 'done', at: e };
+      if (r.on === 'var' && testNow(r) && !testInit(r)) return { s: 'late', at: 0 };
+      return { s: 'wait', at: 0 };
+    }
+    /* строка termPlan: терминал шлёт событие через min минут после after (или от начала главы) */
+    function planSt(r) {
+      var a = r.after ? evAt(r.after) : c0, got = r.event ? evAt(r.event) : 0;
+      if (r.ch !== n) return { s: r.ch > n ? 'next' : 'past', chs: [r.ch] };
+      if (got && got >= c0) return { s: 'done', at: got };
+      if (!a || a < c0) return { s: 'wait' };
+      a += r.min * 60000;
+      return { s: a > now ? 'time' : 'late', at: a };
+    }
+
+    /* ---------- задания ---------- */
+    function taskSt(t) {
+      var cands = taskCands(game, t), A = taskAssignees(game, t, st), key = st[taskKey(t.id)];
+      var dn = t.mode === 'each' ? cands.filter(function (id) { return isClosed(st[taskKey(t.id, id)]); }) : isClosed(key) ? [key.acc || A[0] || ''] : [];
+      var all = t.mode === 'each' ? cands.length && dn.length === cands.length : dn.length;
+      if (all) return { s: 'done', at: t.mode === 'each' ? Math.max.apply(null, dn.map(function (id) { return +st[taskKey(t.id, id)].at || 0; })) : +key.at || 0, who: dn, drop: t.mode === 'each' ? dn.every(function (id) { return isGone(st[taskKey(t.id, id)]); }) : isGone(key), by: t.mode === 'each' ? '' : key.by };
+      if (!taskIn(t, n)) return { s: t.chapter > n ? 'next' : 'past', chs: [t.chapter] };
+      var who = cands.filter(function (id) { var x = taskStatus(game, t, id, st, n); return x === 'now' || x === 'offer'; });
+      if (who.length) return { s: 'now', who: who, at: Math.min.apply(null, who.map(function (id) { return taskSince(game, t, st, id); })), offer: who.every(function (id) { return taskStatus(game, t, id, st, n) === 'offer'; }), dn: dn.length, of: cands.length };
+      if (taskIsOpen(game, t, st, '')) return { s: 'asg', who: cands, at: taskSince(game, t, st, '') };
+      return { s: 'wait', who: cands, late: t.openMin > 0 && c0 && t.chapter === n ? c0 + t.openMin * 60000 : 0 };
+    }
+    /* строка «кто держит»: что даёт событие, переменную, файл — и в каком это состоянии. go: now — делают, act — ждёт игроков, time, late, wait, done */
+    function src(o, depth) {
+      var x, r, s;
+      if (o.k === 'task') {
+        x = byId(T, o.id); s = taskSt(x);
+        return { k: 'task', id: o.id, go: s.s === 'asg' ? 'act' : s.s === 'next' || s.s === 'past' ? 'no' : s.s, at: s.at, t: 'задание ' + q(x.title) + ' — ' + (s.s === 'done' ? 'выполнено' + (s.at ? ' в ' + hm(s.at) : '') : s.s === 'now' ? accs(s.who) + ', ' + (s.offer ? 'решает' : 'идёт ' + dur(now - s.at)) : s.s === 'asg' ? 'ждёт назначения' : s.s === 'wait' ? 'ещё не открыто' : chWord(s.chs)) };
+      }
+      if (o.k === 'rule') {
+        r = byId(game.rules || [], o.id); s = ruleSt(r);
+        return { k: 'rule', id: o.id, go: s.s === 'next' || s.s === 'past' ? 'no' : s.s, at: s.at, t: q(bare(r.name) || r.id) + ' — ' + ({ done: 'было' + (s.at ? ' в ' + hm(s.at) : ''), time: 'по часам: ' + when(s.at), late: 'должно было случиться' + (s.at ? ' в ' + hm(s.at) : ''), next: chWord(s.chs || []), past: chWord(s.chs || []) }[s.s] || need(r)) };
+      }
+      if (o.k === 'plan') {
+        r = plan[o.id]; s = planSt(r);
+        return { k: r.after ? 'ev' : '', id: r.after, go: s.s === 'next' || s.s === 'past' ? 'no' : s.s === 'late' ? 'act' : s.s, at: s.at, t: 'терминал' + (s.s === 'done' ? ' — было в ' + hm(s.at) : s.s === 'time' ? ' сам: ' + when(s.at) : s.s === 'late' ? ' сам: обычно к ' + hm(s.at) + ', ждём ' + dur(now - s.at) : ' сам' + (r.min ? ' через ' + dur(r.min * 60000) : '') + ' после ' + q(evLabel(r.after)) + (s.s === 'wait' ? '' : ' ' + chWord(s.chs))) };
+      }
+      if (o.k === 'psy') { x = byId(game.psy, o.id); s = st['psydone:' + o.id]; return { k: '', go: s ? 'done' : 'act', at: s && s.at, t: 'психотест ' + q(x.title) + (s ? ' — проведён' : ' — проводит ' + acc(x.by)) }; }
+      if (o.k === 'trip') { x = byId(game.trips, o.id); return { k: '', go: st['tripdone:' + o.id] ? 'done' : 'act', t: 'экспедиция ' + q(x.name) + (st['tripdone:' + o.id] ? ' — пройдена' : '') }; }
+      if (o.k === 'code') { x = byId(game.codes, o.id); return { k: '', go: (x.chapter || 1) > n ? 'no' : 'act', t: 'код ' + q(name('code', o.id)) + ((x.chapter || 1) > n ? ' — с главы ' + x.chapter : ' — сканируют: ' + accs(x.who)) }; }
+      if (o.k === 'game') return { k: '', go: 'act', t: 'мини-игра ' + q(name('game', o.id)) };
+      if (o.k === 'block') { x = byId(game.blocks, o.id); return { k: 'file', id: o.id, go: x.chapter > n ? 'no' : 'act', t: 'прочтут файл ' + q(x.title) + ' — ' + accs(x.who) }; }
+      if (o.k === 'casc') return { k: '', go: 'act', t: 'каскад: починят ' + q(o.t) };
+      x = { bags: 'багаж ', boxes: 'ящик ', glitches: 'починят сбой ', notices: 'уведомление ', rooms: 'отсек ', deps: 'зависимость ', apps: 'прибор ', votes: 'голосование ', speeches: 'речь ', duel: 'потасовка', scene: 'сцена', cabinet: 'шкафчик ', rest: 'рекреация' }[String(o.id).split(':')[0]];
+      return { k: '', go: 'act', t: x ? x + (/ $/.test(x) ? q(o.t) : '') : o.t || o.id };
+    }
+    /* чего ждёт правило — коротко */
+    function need(r) {
+      if (r.on === 'event') return 'ждёт события: ' + q(evLabel(r.event));
+      if (r.on === 'chapter') return 'через ' + dur(r.minutes * 60000) + ' от начала главы';
+      if (r.on === 'var') return 'ждёт: ' + name('var', r.var) + (r.acc ? ' (' + acc(r.acc) + ')' : '') + '; ' + count(r);
+      return { interend: 'ждёт конца интерлюдии', dayend: 'ждёт конца дня', every: 'повторяется каждые ' + r.minutes + ' мин', limit: 'ждёт предела переменной', phone: 'ждёт действия на самом телефоне', skew: 'ждёт перекоса влияния', chapter: '' }[r.on] || 'ждёт своего условия';
+    }
+    function count(r) { return 'нужно ' + ({ '=': '', '!=': 'не ' }[r.op] == null ? r.op.replace('>=', '≥').replace('<=', '≤') + ' ' : { '=': '', '!=': 'не ' }[r.op]) + r.value + ', сейчас ' + String(varNow(r) == null ? '—' : varNow(r)); }
+    /* кто даёт событие или переменную — самое близкое сверху */
+    var ORD = { late: 0, now: 1, act: 2, time: 3, wait: 4, no: 6, done: 5 };
+    function givers(k, id, only) {
+      var l = (k === 'ev' ? ix.ev : k === 'var' ? ix.vr : k === 'file' ? ix.file : k === 'open' ? ix.open : ix.done)[id] || [];
+      if (k === 'ev' && !l.length) l = T.filter(function (t) { return t.doneEvent === id; }).map(function (t) { return { k: 'task', id: t.id }; });   // присылает терминал, когда сделают это задание
+      if (only) { var own = l.filter(function (o) { return !(o.who || []).length || o.who.indexOf(only) >= 0; }); if (own.length) l = own; }   // личная переменная: чужая вещь её не даст
+      l = l.map(function (o) { return src(o); });
+      return l.filter(function (x, i) { return !l.some(function (y, j) { return j < i && y.t === x.t; }); }).sort(function (x, y) { return ORD[x.go] - ORD[y.go] || (x.at || 0) - (y.at || 0); });
+    }
+    /* корень: на чём всё держится прямо сейчас — {d: сколько шагов, x: строка src} */
+    function root(k, id, path, only) {
+      path = path || [];
+      if (path.length > 7 || path.indexOf(k + id) >= 0) return null;
+      var p2 = path.concat([k + id]), l = givers(k, id, only).filter(function (x) { return x.go !== 'no' && x.go !== 'done'; }), best = null;
+      if (k === 'ev' && !l.length) return { d: 0, x: { k: 'ev', id: id, go: 'act', t: 'терминал или мастер: ' + q(evLabel(id)) } };
+      l.forEach(function (x) {
+        var y = x.go !== 'wait' ? { d: 0, x: x } : null, r, t;
+        if (!y && x.k === 'rule') { r = byId(game.rules, x.id); y = r.on === 'event' ? root('ev', r.event, p2) : r.on === 'var' ? root('var', r.var, p2, r.acc) : { d: 0, x: x }; }
+        else if (!y && x.k === 'ev') y = root('ev', x.id, p2);
+        else if (!y && x.k === 'task') y = taskRoot(byId(T, x.id), p2);
+        if (!y) return;
+        if (x.go === 'wait') y = { d: y.d + 1, x: y.x };
+        if (!best || y.d < best.d || (y.d === best.d && ORD[y.x.go] < ORD[best.x.go])) best = y;
+      });
+      return best;
+    }
+    function taskRoot(t, path) {
+      var a = t.after.filter(function (id) { return id !== t.id && !taskDoneFor(game, id, st, ''); })[0];
+      if (a) { var x = src({ k: 'task', id: a }); if (x.go !== 'wait' || path.length > 7 || path.indexOf('t' + a) >= 0) return { d: 0, x: x }; x = taskRoot(byId(T, a), path.concat(['t' + a])); return x && { d: x.d + 1, x: x.x }; }
+      if (t.openEvent) return root('ev', t.openEvent, path);
+      return { d: 0, x: { k: 'task', id: t.id, go: 'act', t: 'открывает мастер: ' + q(t.title) } };
+    }
+
+    /* ---------- что ждёт события или переменной ---------- */
+    function users(e) {
+      return { rules: (game.rules || []).filter(function (r) { return r.on === 'event' && r.event === e && (!(r.chapters || []).length || r.chapters.indexOf(n) >= 0); }),
+        open: T.filter(function (t) { return t.openEvent === e && taskIn(t, n); }), done: T.filter(function (t) { return t.doneEvent === e && taskIn(t, n); }),
+        plan: plan.filter(function (r) { return r.ch === n && r.after === e; }) };
+    }
+    function givesOf(e) {   // что случится, когда событие придёт, — видимое игрокам
+      var u = users(e), out = [];
+      u.plan.forEach(function (r) { if (r.title && out.indexOf(r.title) < 0 && r.min < 3) out.push(r.title); });
+      u.rules.forEach(function (r) { out = out.concat(effects(r.actions)); });
+      if (u.open.length) out.push((u.open.length > 1 ? 'задания ' : 'задание ') + u.open.slice(0, 4).map(function (t) { return q(t.title); }).join(', ') + (u.open.length > 4 ? ' и ещё ' + (u.open.length - 4) : ''));
+      return out.filter(function (x, i) { return out.indexOf(x) === i; });
+    }
+    function hidden(e) { return users(e).rules.reduce(function (l, r) { return l.concat(effects((r.actions || []).filter(function (a) { return HIDE.test(a.type); }), true)); }, []); }
+
+    /* ---------- списки: случилось, идёт, скоро, ждёт ---------- */
+    function lists() {
+      var past = [], live = [], soon = [], wait = [], late = [], hand = [];
+      if (c0) past.push({ at: c0, t: 'Глава началась', k: '' });
+      Object.keys(EV).forEach(function (e) {
+        if (evAt(e) < c0 || !c0) return;
+        var u = users(e), g = givesOf(e);
+        if (!u.rules.length && !u.open.length && !u.plan.length) return;
+        past.push({ at: evAt(e), k: 'ev', id: e, t: cap(evLabel(e)), sub: g, tech: !g.length, tk: u.done.map(function (t) { return t.id; }) });
+      });
+      T.forEach(function (t) {
+        if (!taskIn(t, n)) return;
+        var s = taskSt(t);
+        if (s.s === 'done') { if (s.at >= c0) past.push({ at: s.at, k: 'task', id: t.id, t: (s.drop ? 'Снято ' : 'Выполнено ') + q(t.title), sub: s.drop || !s.who.filter(Boolean).length ? [] : [accs(s.who.filter(Boolean))] }); }
+        else if (s.s === 'now') live.push({ at: s.at, k: 'task', id: t.id, t: t.title, sub: [accs(s.who) + (t.mode === 'each' ? ' · выполнили ' + s.dn + ' из ' + s.of : '') + (s.offer ? ' · решает, брать ли' : '')], opt: !!t.opt });
+        else if (s.s === 'asg') live.push({ at: s.at, k: 'task', id: t.id, t: t.title, sub: ['ждёт назначения'], warn: true, opt: !!t.opt });
+      });
+      plan.forEach(function (r) {
+        if (r.ch !== n || !c0) return;
+        var a = (r.after ? evAt(r.after) : c0), at = a + r.min * 60000;
+        if (!a || a < c0) return;
+        if (r.title && r.takes > 0) {
+          if (at <= now && now < at + r.takes * 60000 && !day) live.push({ at: at, until: at + r.takes * 60000, k: r.after ? 'ev' : '', id: r.after, t: r.title, sub: [(r.who || []).length ? accs(r.who) : 'все у терминала'], scene: true });
+          else if (at > now) soon.push({ at: at, k: r.after ? 'ev' : '', id: r.after, t: r.title, sub: (r.who || []).length ? [accs(r.who)] : [], scene: true });
+          else if (!r.after) past.push({ at: at, k: '', t: r.title, sub: [] });
+        } else if (r.event && at > now && !(evAt(r.event) >= c0)) { var g = givesOf(r.event); soon.push({ at: at, k: 'ev', id: r.event, t: cap(evLabel(r.event)), sub: g, tech: !g.length }); }
+      });
+      (game.rules || []).forEach(function (r) {
+        if (!(r.actions || []).length) return;
+        var s = ruleSt(r), tech = !seen(r), g = effects(r.actions);
+        if (r.on === 'chapter' && r.chapter === n) {
+          if (s.s === 'time') soon.push({ at: s.at, k: 'rule', id: r.id, t: cap(bare(r.name)), sub: g, tech: tech });
+          else if (s.s === 'done') past.push({ at: s.at, k: 'rule', id: r.id, t: cap(bare(r.name)), sub: g, tech: tech });
+        } else if (r.on !== 'event' && s.s === 'done' && s.at >= c0) past.push({ at: s.at, k: 'rule', id: r.id, t: cap(bare(r.name)), sub: g, tech: tech });
+        if (s.s === 'late' && !hold && !off) late.push({ at: s.at, k: 'rule', id: r.id, t: cap(bare(r.name)), sub: g, tech: tech });
+      });
+      // «не позже»: открывается само — близкие по часам
+      T.forEach(function (t) { var s = taskIn(t, n) ? taskSt(t) : {}; if (s.s === 'wait' && s.late && s.late > now && s.late - now < 600000) soon.push({ at: s.late, k: 'task', id: t.id, t: 'Откроется само: ' + q(t.title), sub: [] }); });
+      (game.blocks || []).forEach(function (b) { if (b.story && b.openMin > 0 && b.chapter === n && !b.start && c0) { var at = c0 + b.openMin * 60000; if (at > now && at - now < 600000) soon.push({ at: at, k: 'file', id: b.id, t: 'Откроется само: ' + q(b.title), sub: [accs(b.who)] }); } });
+      var lim = chapterFlow(game, n).limit;
+      if (lim && c0 && !day && c0 + lim * 60000 > now) soon.push({ at: c0 + lim * 60000, k: '', t: 'Предел главы: день закончится сам', sub: [] });
+      // ждёт условия — по событиям и по переменным
+      var used = {};
+      function useEv(e) { if (e) used[e] = 1; }
+      (game.rules || []).forEach(function (r) { if (r.on === 'event' && (r.actions || []).length && (!(r.chapters || []).length || r.chapters.indexOf(n) >= 0)) useEv(r.event); });
+      T.forEach(function (t) { if (taskIn(t, n) && t.openEvent && taskSt(t).s === 'wait') useEv(t.openEvent); });
+      plan.forEach(function (r) { if (r.ch === n && r.after) useEv(r.after); });
+      Object.keys(used).forEach(function (e) {
+        if (evAt(e) && evAt(e) >= c0) return;
+        var g = givesOf(e), src0 = givers('ev', e), inCh = src0.filter(function (x) { return x.go !== 'no'; });
+        if (src0.length && !inCh.length) return;   // придёт в другой главе
+        var u1 = users(e), cap1 = u1.open.concat(u1.done).map(function (t) { return taskSt(t).late || 0; }).filter(function (x) { return x > now; }).sort(function (x, y) { return x - y; })[0] || 0;
+        var o1 = { k: 'ev', id: e, t: cap(evLabel(e)), gives: g, tech: !g.length, by: cap1 };
+        if (!byRule[e] && g.length) { o1.t = cap(g[0]); o1.gives = g.slice(1); }   // заголовок — что придёт; условие — строками ниже
+        if (!src0.length && !u1.open.length && !u1.done.length && !u1.plan.length && !u1.rules.some(function (r) { return (r.chapters || []).length; })) o1.tech = true;   // присылает только мастер, не из этой главы (пролог)
+        o1.gives = o1.gives.filter(function (x) { return x.toLowerCase() !== o1.t.toLowerCase(); });
+        add(o1, root('ev', e), inCh.length ? inCh : [{ k: '', go: 'act', t: 'терминал — ' + evLabel(e) }]);
+      });
+      (game.rules || []).forEach(function (r) {
+        if (r.on !== 'var' || !(r.actions || []).length || ruleSt(r).s !== 'wait') return;
+        var g = effects(r.actions), ev = (r.actions || []).filter(function (a) { return a.type === 'event'; });
+        ev.forEach(function (a) { g = g.concat(givesOf(a.name)); });
+        var l = givers('var', r.var, r.acc);
+        if (l.length && !l.some(function (x) { return x.go !== 'no'; })) return;
+        add({ k: 'rule', id: r.id, t: cap(bare(r.name)), gives: g, tech: !g.length || minor(r), by: 0, need: need(r), cnt: /[<>]/.test(r.op) && num(r.value) > 1 ? count(r) : '' }, root('var', r.var, [], r.acc), l.filter(function (x) { return x.go !== 'no' && x.go !== 'done'; }));
+      });
+      T.forEach(function (t) {   // ждёт заданий «после» или мастера
+        if (!taskIn(t, n) || t.openEvent) return;
+        var s = taskSt(t); if (s.s !== 'wait') return;
+        var a = t.after.filter(function (id) { return id !== t.id && !taskDoneFor(game, id, st, ''); }), op = ix.open[t.id] || [];
+        if (!a.length && !op.length) {   // открывает мастер — или часы («не позже» без условия)
+          if (s.late > now) { if (s.late - now >= 600000) soon.push({ at: s.late, k: 'task', id: t.id, t: 'Задание ' + q(t.title), sub: [accs(taskCands(game, t))] }); } else hand.push({ k: 'task', id: t.id, t: t.title, sub: [accs(taskCands(game, t)), memo(t)].filter(Boolean), all: !t.who.length });
+          return;
+        }
+        add({ k: 'task', id: t.id, t: 'Задание ' + q(t.title), gives: [], by: s.late > now ? s.late : 0, opt: !!t.opt }, a.length ? taskRoot(t, []) : null, a.length ? a.map(function (id) { return src({ k: 'task', id: id }); }) : givers('open', t.id));
+      });
+      function add(o, r, l) {
+        o.hold = l.slice(0, 3); o.more = Math.max(0, l.length - 3);
+        o.d = r ? r.d : l.length ? 0 : 9; o.go = l.length ? ORD[l[0].go] : 9; o.root = r && r.d > 0 ? r.x : null;
+        wait.push(o);
+      }
+      function by(x, y) { return x.at - y.at; }
+      function merge(l) {
+        var out = [];
+        l.sort(by).forEach(function (x) {
+          var y = out.filter(function (o) { return Math.abs(o.at - x.at) < 90000 && (o.t.toLowerCase() === x.t.toLowerCase() || (o.k === 'task' && (x.tk || []).indexOf(o.id) >= 0) || (x.k === 'task' && (o.tk || []).indexOf(x.id) >= 0)); })[0];
+          x.sub = (x.sub || []).filter(function (t) { return t && t !== x.t; });
+          if (!y) { out.push(x); return; }
+          y.sub = y.sub.concat(x.sub.filter(function (t) { return y.sub.indexOf(t) < 0; }));
+          y.sub = y.sub.filter(function (t) { return !y.sub.some(function (z) { return z !== t && z.slice(-t.length - 2) === '— ' + t; }); });   // «файл … — ВИП; ВИП»
+          y.tech = y.tech && x.tech;
+          if (x.k === 'task') y.t = x.t;
+          if (y.k !== 'ev' && x.k === 'ev') { y.k = x.k; y.id = x.id; }
+        });
+        return out;
+      }
+      wait.sort(function (x, y) { return x.d - y.d || x.go - y.go || (x.by || 9e15) - (y.by || 9e15) || (x.t < y.t ? -1 : 1); });
+      return { n: n, at: c0, hold: hold, off: off, day: day, past: merge(past), live: live.sort(function (x, y) { return (y.scene ? 1 : 0) - (x.scene ? 1 : 0) || (y.warn ? 1 : 0) - (x.warn ? 1 : 0) || (x.opt ? 1 : 0) - (y.opt ? 1 : 0) || x.at - y.at; }), soon: merge(soon), wait: wait, hand: hand.sort(function (x, y) { return (x.all ? 1 : 0) - (y.all ? 1 : 0); }), late: late.sort(by) };
+    }
+    function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    /* ---------- «почему не происходит» ----------
+       {t: название, s: состояние, line: одной строкой, why: [строки src — чего не хватает], then: [что даст], hid: [служебное], acts: [что можно сделать вручную]} */
+    function why(k, id) {
+      var o = { k: k, id: id, t: name(k, id), s: '', line: '', why: [], then: [], hid: [], acts: [] }, x, s, e;
+      function note(t) { o.why.push({ k: '', go: 'wait', t: t }); }
+      if (off) note('Автоматика выключена: правила и часы главы ждут, пока её не включат.');
+      if (hold) note('День завершён, часы главы стоят: назначенное на время придёт с новой главой или не придёт вовсе.');
+      if (k === 'task') {
+        x = byId(T, id); if (!x) return o;
+        s = taskSt(x); o.s = s.s; o.then = effects(x.actions); if (x.doneEvent) o.then = o.then.concat(givesOf(x.doneEvent));
+        if (s.s === 'done') { o.line = s.drop ? 'Снято' + (s.at ? ' в ' + hm(s.at) : '') + '.' : 'Выполнено' + (s.at ? ' в ' + hm(s.at) : '') + (s.who[0] ? ': ' + accs(s.who) : '') + '.'; return o; }
+        if (s.s === 'next' || s.s === 'past') { o.line = s.s === 'next' ? 'Это задание главы ' + x.chapter + '.' : 'Задание прошлой главы.'; return o; }
+        if (s.s === 'now') { o.line = (s.offer ? 'Предложено: ' : 'Идёт ' + dur(now - s.at) + ': ') + accs(s.who) + (x.mode === 'each' ? ' (выполнили ' + s.dn + ' из ' + s.of + ')' : '') + '.'; o.why = o.why.concat(x.doneEvent ? givers('ev', x.doneEvent) : [], givers('done', x.id)).filter(function (y, i, l) { return !(y.k === 'task' && y.id === x.id) && !l.some(function (z, j) { return j < i && z.t === y.t; }); }); if (!o.why.length) note(x.doneEvent ? 'Засчитает терминал, когда игроки сделают это у него.' : 'Отмечает выполненным сам игрок.'); }
+        else if (s.s === 'asg') o.line = 'Открыто, но никому не назначено. Могут: ' + accs(s.who) + '.';
+        else {
+          o.line = 'Ещё не открыто. Кому: ' + accs(s.who) + '.';
+          e = x.after.filter(function (a) { return a !== x.id && !taskDoneFor(game, a, st, ''); });
+          e.forEach(function (a) { o.why.push(src({ k: 'task', id: a })); });
+          if (x.open && !st['taskopen:' + x.id]) {
+            if (x.openEvent) { o.why.push({ k: 'ev', id: x.openEvent, go: evAt(x.openEvent) >= c0 && evAt(x.openEvent) ? 'late' : 'wait', t: evAt(x.openEvent) ? 'событие: ' + q(evLabel(x.openEvent)) + ' — уже было' + (evAt(x.openEvent) >= c0 ? ' в ' + hm(evAt(x.openEvent)) : ' до начала этой главы') + ', а задание не открылось' : 'ждёт события: ' + q(evLabel(x.openEvent)) }); if (!evAt(x.openEvent)) o.why = o.why.concat(givers('ev', x.openEvent)); }
+            o.why = o.why.concat(givers('open', x.id));
+            if (!x.openEvent && !(ix.open[x.id] || []).length) note('Открывает мастер вручную.');
+          }
+          if (s.late) o.why.push({ k: '', go: 'time', at: s.late, t: s.late > now ? 'само — не позже ' + when(s.late) : 'должно было открыться само в ' + hm(s.late) });
+          o.acts.push({ op: 'open', t: 'Открыть сейчас', warn: e.length ? 'Задания, которых оно ждёт, засчитаются выполненными без награды: ' + e.map(function (a) { return q(name('task', a)); }).join(', ') + '.' : '' });
+        }
+        if (s.s === 'asg' || (s.s === 'now' && x.mode === 'one' && taskCands(game, x).length > x.picks)) o.acts.push({ op: 'assign', t: s.s === 'asg' ? 'Назначить' : 'Переназначить', who: taskCands(game, x) });
+        o.acts.push({ op: 'done', t: 'Засчитать выполненным' }, { op: 'drop', t: 'Снять' });
+      } else if (k === 'ev') {
+        s = users(id); o.then = givesOf(id); s.done.forEach(function (t) { if (taskSt(t).s !== 'done') o.then.unshift('засчитает задание ' + q(t.title)); }); o.hid = hidden(id);
+        o.s = evAt(id) && evAt(id) >= c0 ? 'done' : 'wait';
+        o.line = evAt(id) ? 'Было' + (evAt(id) >= c0 ? ' в ' + hm(evAt(id)) : ' до начала этой главы') + (EV[id].n > 1 ? ', всего раз: ' + EV[id].n : '') + '.' : 'Ещё не было.';
+        if (o.s !== 'done') { o.why = o.why.concat(givers('ev', id)); if (!(ix.ev[id] || []).length) note('Приходит с терминала: его присылает экран, до которого там ещё не дошли, или кнопка мастера.'); }
+        o.acts.push({ op: 'event', t: o.s === 'done' ? 'Прислать ещё раз' : 'Прислать событие сейчас', warn: o.s === 'done' ? 'Событие уже было: всё, что от него зависит, сработает ещё раз.' : 'Придёт потом и само — сработает ещё раз.' });
+      } else if (k === 'rule') {
+        x = byId(game.rules || [], id); if (!x) return o;
+        s = ruleSt(x); o.s = s.s; o.then = effects(x.actions); (x.actions || []).forEach(function (a) { if (a.type === 'event') o.then = o.then.concat(givesOf(a.name)); }); o.hid = effects((x.actions || []).filter(function (a) { return HIDE.test(a.type); }), true);
+        o.line = s.s === 'done' ? 'Сработало' + (s.at ? ' в ' + hm(s.at) : '') + '.' : s.s === 'time' ? 'По часам главы: ' + when(s.at) + '.' : s.s === 'late' ? (off || hold ? 'Время пришло, но часы стоят.' : x.on === 'var' ? 'Условие верно, а правило не сработало: условие выполнилось до начала главы или при выключенной автоматике.' : 'Должно было сработать' + (s.at ? ' в ' + hm(s.at) : '') + ', но центр его не выполнил.') : s.s === 'next' ? 'Сработает ' + chWord(s.chs) + '.' : s.s === 'past' ? 'Правило прошлой главы.' : cap(need(x)) + '.';
+        if (s.s === 'wait') o.why = o.why.concat(x.on === 'event' ? givers('ev', x.event) : x.on === 'var' ? givers('var', x.var, x.acc) : []);
+        if (!x.on.match(/^(phone|every|limit)$/) && (x.actions || []).length) o.acts.push({ op: 'fire', t: s.s === 'done' ? 'Повторить' : 'Сделать сейчас', warn: s.s === 'done' ? 'Уже сработало: повторится ещё раз.' : x.on === 'chapter' ? 'По часам второй раз не придёт.' : 'Выполнится условие потом — сработает ещё раз.' });
+      } else if (k === 'var') {
+        o.line = 'Сейчас: ' + String(varValue(game, vals, id, '') == null ? '—' : varValue(game, vals, id, '')) + '.'; o.why = o.why.concat(givers('var', id));
+      } else if (k === 'file') {
+        x = byId(game.blocks, id); if (!x) return o;
+        var pr = mPair(game, x), l = givers('file', id).concat(pr ? givers('file', pr.id) : []), got = l.filter(function (y) { return y.go === 'done' && y.k === 'rule'; })[0], at = c0 && x.story && x.openMin > 0 && x.chapter === n ? c0 + x.openMin * 60000 : 0;
+        o.who = (x.who || []).length ? x.who.slice() : pr && (pr.who || []).length ? pr.who.slice() : accIds(game);
+        o.then = effects(x.readActions); o.read = true; o.hid = effects((x.readActions || []).filter(function (a) { return HIDE.test(a.type); }), true);
+        (x.readActions || []).forEach(function (a) { if (a.type === 'event') o.then = o.then.concat(givesOf(a.name)); });
+        o.s = x.chapter > n ? 'next' : x.start || got || (at && at <= now) ? 'done' : 'wait';
+        o.line = x.chapter > n ? 'Файл главы ' + x.chapter + '.' : x.start ? 'Есть с начала главы' + (x.chapter < n ? ' ' + x.chapter : '') + '.' : got || (at && at <= now) ? 'Открыт центром' + (got && got.at ? ' в ' + hm(got.at) : at ? ' в ' + hm(at) : '') + '.' : 'Центр его ещё не открывал.';
+        o.line += ' Кому: ' + accs(o.who) + '.';
+        if (o.s !== 'next') {
+          if (o.s === 'wait') o.why = o.why.concat(l);
+          if (at > now && o.s === 'wait') o.why.push({ k: '', go: 'time', at: at, t: 'само — не позже ' + when(at) });
+          if (x.tablet && x.tablet.on) o.why.push({ k: '', go: 'act', t: 'в инфопланшете: файл появится, когда планшет починят' });
+          if (!o.why.length && o.s === 'wait') note(x.story ? 'В пакете его ничто не открывает.' : 'Приходит от другого экрана или с терминала.');
+          o.acts.push({ op: 'file', t: 'Открыть сейчас', who: o.who });
+        }
+      }
+      if (o.s === 'wait') o.root = whyRoot(k, id);
+      return o;
+    }
+
+    function whyRoot(k, id) { var x = k === 'task' ? byId(T, id) : k === 'rule' ? byId(game.rules || [], id) : null, r = k === 'ev' ? root('ev', id) : k === 'file' ? root('file', id) : k === 'task' && x ? taskRoot(x, []) : k === 'rule' && x ? (x.on === 'event' ? root('ev', x.event) : x.on === 'var' ? root('var', x.var, [], x.acc) : null) : null; return r && r.d > 0 ? r.x : null; }
+
+    /* ---------- кому нечего делать: что можно дать прямо сейчас (новых дел не придумывает — только то, что есть в главе) ---------- */
+    function give(id) {
+      var out = [];
+      T.forEach(function (t) {
+        if (!taskIn(t, n) || taskCands(game, t).indexOf(id) < 0) return;
+        var s = taskSt(t);
+        if (s.s === 'asg') { if (taskStatus(game, t, id, st, n) === 'wait' || t.asgBy === 'master') out.push({ o: 0, op: 'assign', k: 'task', id: t.id, t: t.title, sub: 'ждёт назначения ' + dur(now - s.at), act: 'Назначить' }); }
+        else if (s.s === 'wait' && !t.after.some(function (a) { return a !== t.id && !taskDoneFor(game, a, st, ''); })) {
+          var hand = !t.openEvent && !(ix.open[t.id] || []).length;
+          if (s.late > now) hand = false;   // откроют часы
+          out.push({ o: hand ? (t.who.length ? 1 : 5) : 2, at: s.late || 9e15, op: 'opento', k: 'task', id: t.id, t: t.title, sub: hand ? 'открывает мастер' + (memo(t) ? ' · ' + memo(t) : '') : 'само — ' + (s.late > now ? 'не позже ' + when(s.late) : 'когда придёт условие') + (t.openEvent ? '; ждёт: ' + evLabel(t.openEvent) : ''), act: hand ? 'Открыть' : 'Открыть раньше' });
+        }
+      });
+      (game.rules || []).forEach(function (r) {
+        if (r.on !== 'chapter' || r.chapter !== n || ruleSt(r).s !== 'time') return;
+        (r.actions || []).forEach(function (a) { if (a.type === 'open') (a.blocks || []).forEach(function (f) { file(f, c0 + r.minutes * 60000, Array.isArray(a.to) && a.to.length ? a.to : null); }); });
+      });
+      (game.blocks || []).forEach(function (b) { if (b.story && b.openMin > 0 && b.chapter === n && !b.start && c0) file(b.id, c0 + b.openMin * 60000, null); });
+      function file(f, at, to) {
+        var b = byId(game.blocks, f), l;
+        if (!b || at <= now || (to && to.indexOf(id) < 0) || ((b.who || []).length && b.who.indexOf(id) < 0) || (!(b.who || []).length && !to) || out.some(function (y) { return y.k === 'file' && y.id === f; })) return;
+        l = givers('file', f); if (l.some(function (y) { return y.go === 'done'; })) return;
+        out.push({ o: 3, at: at, op: 'file', k: 'file', id: f, t: b.title, sub: 'файл; сам — ' + when(at), act: 'Открыть раньше' });
+      }
+      T.forEach(function (t) { var s = taskIn(t, n) ? taskSt(t) : {}; if (s.s === 'now' && !t.opt && s.who.indexOf(id) < 0 && s.who.length < 3 && now - s.at > 1200000) out.push({ o: 4, at: s.at, op: 'help', k: 'task', id: t.id, t: t.title, sub: 'помочь: ' + accs(s.who) + ', идёт ' + dur(now - s.at), act: 'Написать' }); });
+      return out.sort(function (x, y) { return x.o - y.o || (x.at || 0) - (y.at || 0); });
+    }
+
+    /* поиск по названию: сначала эта глава */
+    function find(text) {
+      var w = String(text || '').trim().toLowerCase(), out = [];
+      if (w.length < 2) return out;
+      function hit(k, id, t, ch) { var i = String(t || '').toLowerCase().indexOf(w), j = String(id).toLowerCase().indexOf(w); if (i >= 0 || j >= 0) out.push({ k: k, id: id, t: t || id, ch: ch, o: (ch && ch !== n ? 10 : 0) + (i === 0 ? 0 : i > 0 ? 1 : 2) }); }
+      T.forEach(function (t) { hit('task', t.id, t.title, taskIn(t, n) ? n : t.chapter); });
+      (game.blocks || []).forEach(function (b) { if (b.chapter > 0) hit('file', b.id, b.title, b.chapter); });
+      var evs = {}; Object.keys(ix.ev).concat((game.rules || []).map(function (r) { return r.on === 'event' ? r.event : ''; }), T.map(function (t) { return t.openEvent; }), plan.map(function (r) { return r.after; })).forEach(function (e) { if (e) evs[e] = 1; });
+      Object.keys(evs).forEach(function (e) { hit('ev', e, evLabel(e), 0); });
+      (game.rules || []).forEach(function (r) { hit('rule', r.id, bare(r.name), r.on === 'chapter' ? r.chapter : (r.chapters || [])[0] || 0); });
+      return out.sort(function (x, y) { return x.o - y.o; });
+    }
+    return { n: n, lists: lists, why: why, give: give, find: find, name: name, seen: seen, hm: hm, dur: dur, gives: givesOf };
+  }
   function problems(game, files) {
     var out = [];
     var seen = {};
@@ -4429,7 +4894,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    packWays: packWays, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,
