@@ -88,7 +88,7 @@
       }
       return z ? l.sort(function (a, b) { return a.z - b.z || a.i - b.i; }) : l;
     }
-    function skip(el) { var id = el.id; return id === 'hk-own' || id === 'spy-ripple' || (o.master ? el.className === 'hk-l hk-clear' : id === 'hklay'); }
+    function skip(el) { var id = el.id; return id === 'hk-own' || id === 'spy-ripple' || id === 'fx' || (o.master ? el.className === 'hk-l hk-clear' : id === 'hklay'); }
     function walk(el, s, r, k, full) {
       if (out.length > 2000) return;
       var t = el.tagName;
@@ -101,9 +101,10 @@
         for (var i = 0; i < 4; i++) if (bw[i]) { bi = bc[i]; break; }
         var pic = o.master && t === 'IMG' && P.mediaName ? P.mediaName(el.src) : '';
         var svg = o.master && t === 'svg';
-        var bg = pic || svg ? '' : media ? 'rgba(60,60,80,.85)' : s.backgroundColor;
+        var bg = pic || svg ? '' : media ? 'rgba(60,60,80,.85)' : s.backgroundColor, gr = o.master && !media ? s.backgroundImage : 'none';
         // непрозрачное во весь экран — всё, что под ним, не видно и не нужно
         if (full && !media && solid(bg) && v[0] <= 0 && v[1] <= 0 && v[2] >= W && v[3] >= H) out.length = 0;
+        if (gr !== 'none' && gr.length < 400 && /gradient/.test(gr) && !/url|repeating/.test(gr)) bg = clear(bg) ? gr : gr + ', ' + bg;   // провод, полоса, кнопка с переходом цвета
         if (pic) out.push(['i', R(r.left), R(r.top), R(r.width), R(r.height), pic, s.objectFit === 'cover' ? 1 : s.objectFit === 'contain' ? 2 : 0]);
         else if (svg) vec(el, r, k);
         else if (!clear(bg) || bi) out.push(['b', R(v[0]), R(v[1]), R(v[2] - v[0]), R(v[3] - v[1]), clear(bg) ? '' : bg, bi, bi ? bw : 0, Math.round(parseFloat(s.borderTopLeftRadius) || 0)]);
@@ -143,7 +144,7 @@
   /* ---------- рисование копии ----------
      Копия пришла по сети: в стиль идут только числа, цвет и название шрифта. */
   function N(v) { return Math.round((+v || 0) * 10) / 10; }
-  function col(c) { return /^[#\w(),.\s%\/-]{1,60}$/.test(c || '') && !/url/i.test(c) ? c : 'transparent'; }
+  function col(c) { return /^[#\w(),.\s%\/-]{1,460}$/.test(c || '') && !/url|image/i.test(c) ? c : 'transparent'; }
   function fam(f) { return /^[\w\s,'.-]{1,90}$/.test(f || '') ? f : 'inherit'; }
   function one(it, f) {
     var C = f.C || [], pos = 'left:' + N(it[1]) + 'px;top:' + N(it[2]) + 'px;', box = 'width:' + N(it[3]) + 'px;height:' + N(it[4]) + 'px;';

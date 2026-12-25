@@ -162,6 +162,7 @@ body.desk.fx-glow{text-shadow:none}
   #dk-who em{display:none}
   #dk-side .cday{font-size:12.5px}
   #dk-side .cday td{padding:3px 2px}
+  #dk-side .cday td:first-child{width:28%}
   #dk-side .cday .btn{padding:3px 4px}
   #dk-main.scr{grid-template-columns:minmax(0,1fr) 300px}
   .scr #dk-scr{grid-gap:6px}

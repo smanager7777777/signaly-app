@@ -420,7 +420,7 @@ body.alarm-on{--bg:#140202;--panel:#260404;--text:#ff3b30;--dim:#9a1d17;--accent
 .cday{width:100%;border-collapse:collapse;font-size:13px}
 .cday td{padding:3px 6px;border-bottom:1px solid var(--dim)}
 .cday .btn{padding:4px 8px;font-size:12px}
-.cday td:first-child,.cday .cleft{overflow-wrap:anywhere;hyphens:auto}   /* ЦУ-2: длинное имя переносится — кнопки не выходят за рамку */
+.cday td:first-child{overflow-wrap:anywhere;hyphens:auto}   /* ЦУ-2: длинное имя переносится — кнопки не выходят за рамку */
 .crest{color:#ffd23a}
 .ccard .hint.warn{color:var(--warn)}
 .peers{display:flex;flex-direction:column;gap:4px}

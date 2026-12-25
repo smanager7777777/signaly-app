@@ -186,6 +186,7 @@ await ph.aE.evaluate(() => { const i = document.createElement('input'); i.type =
 const pw = await ph.aE.evaluate(() => JSON.stringify(window.sgPlayer.P.snap({ master: 1 }).items) + JSON.stringify(window.sgPlayer.P.snap().items));
 ok(!/СЕКРЕТ/.test(pw) && /••••••/.test(pw), 'набранный пароль — точками (и у взломщика тоже)');
 await ph.aE.evaluate(() => document.getElementById('tpw').remove());
+ok(await ph.aE.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:20px;top:300px;width:200px;height:30px;z-index:99;background:linear-gradient(#ff0000, #ff0000)'; document.body.appendChild(d); const P = window.sgPlayer.P, t = P.snapHtml(P.snap({ master: 1 })); d.remove(); return /background:linear-gradient\(rgb\(255, 0, 0\)/.test(t); }), 'цвет переходом (провод в мини-игре) — виден');
 await ph.aT.evaluate(() => { const v = document.createElement('video'); v.id = 'tvid'; v.muted = true; v.style.cssText = 'position:fixed;left:0;top:100px;width:300px;height:300px;z-index:99'; document.body.appendChild(v); return navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { v.srcObject = s; return v.play(); }); });
 const camSnap = await ph.aT.evaluate(() => JSON.stringify(window.sgPlayer.P.snap({ master: 1 })));
 ok(/КАМЕРА/.test(camSnap) && camSnap.length < 30000 && !/data:image/.test(camSnap), 'камера игрока — подписью «КАМЕРА», без картинки');
