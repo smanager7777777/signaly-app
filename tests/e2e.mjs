@@ -585,6 +585,8 @@ await ed.screenshot({ path: `${shots}/editor-preview.png` });
 // П16 (Т6-8 Б): несколько мест нажатия в шапке
 await pv.locator('#bar-name').click();
 ok((await pv.locator('#dlg.on .dlg-title').textContent()) === 'ДОСЬЕ: Инженер Тест' && (await pv.locator('#dlg.on .dlg-text .profile').count()) === 1, 'П16: нажатие на имя — досье персонажа (профиль)');
+{ const d = pv.locator('#dlg.on .dlg-text'), t = await d.textContent();   // В5: всё, что было на плашке над файлами, — в этом окне: должность и записи профиля
+  ok(await d.locator('.badge-qr canvas, .badge-qr svg, .badge-qr img').count() === 1 && (await d.locator('.badge-prof').textContent()) === 'Инженер' && /Допуск/.test(t) && /Процедуры: 101, 102/.test(t), 'В5: в окне — QR, имя, должность и досье: ' + t.replace(/\s+/g, ' ').slice(0, 90)); }
 await pv.locator('#dlg .dlg-btns .btn').last().click();
 await pv.locator('#bar-vars .hv').first().click();
 const tapT = await pv.locator('#dlg.on .dlg-text').textContent();
@@ -764,7 +766,7 @@ await app.locator('#bar-color').click();
 await app.locator('#dlg.on .swatch[data-color=violet]').click();
 await app.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--text').trim() === '#b58cff', null, { timeout: 3000 }).catch(() => {});
 ok(await cssVar('--text') === '#b58cff', 'кнопка ◐ («в любое время»): фиолетовый');
-ok(await app.locator('.profile', { hasText: 'Допуск' }).count() === 1, 'профиль (Мультипаспорт) виден');
+ok(await app.locator('#tab-data .profile').count() === 0 && !/МУЛЬТИПАСПОРТ|Допуск/.test(await app.locator('#tab-data').textContent()), 'В5: над списком файлов плашки профиля нет');
 ok(await app.locator('.item.folder', { hasText: 'Схемы' }).count() === 1 && await app.locator('.item', { hasText: 'План отсека' }).count() === 0, 'на верхнем уровне — папка «Схемы»');
 ok(await app.locator('.item.folder', { hasText: 'Находки' }).count() === 0, 'папки без открытых блоков не видно');
 ok((await app.locator('.item.folder', { hasText: 'Схемы' }).locator('.new').textContent()) === 'НОВОЕ 1', 'у папки счётчик новых');

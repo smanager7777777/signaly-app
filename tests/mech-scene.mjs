@@ -594,7 +594,7 @@ await pM.evaluate(() => { window.sgPlayer.P.state.masterDev = true; });
 ok(!(await gs(pM)).copy && await copied(pM), 'на телефоне мастера — можно');
 ok((await gs(pA)).secure === true && await waitFor(async () => (await gs(pT)).secure === false && (await gs(pM)).secure === false, 5000), 'снимки экрана запрещены игроку; тестировщику и мастеру — нет');
 const intro = await pA.evaluate(() => { const S = window.SG, g = JSON.parse(JSON.stringify(window.sgPlayer.P.game)), f = (o) => Object.assign({ who: ['aA'], story: true, start: true, chapter: 0, items: [{ type: 'text', text: 'текст ' + o.id }] }, o);
-  g.rulesText = 'Не бегать по трапу.'; g.masterCode = 'SECRET9';
+  g.rulesText = 'Не бегать по трапу.'; g.masterCode = 'SECRET9'; g.accounts.filter((a) => a.id === 'aA')[0].items = [{ type: 'text', text: 'Допуск: трюм.' }];
   g.blocks.push(...S.normalize({ blocks: [f({ id: 'in2', title: 'Второй', showName: '−1 год. Второй' }), f({ id: 'in1', title: 'Первый', showName: '−3 года. Первый' }), f({ id: 'in1m', title: 'Первый М', mOf: 'in1', chapter: 1, start: false }), f({ id: 'inB', title: 'Чужой', who: ['aB'] }),
     f({ id: 'inL', title: 'Позже', chapter: 1 }), f({ id: 'inS', title: 'Статья', story: false, who: [], docSec: 1, chapter: 1 }), f({ id: 'inP', title: 'Плакат', story: false, who: [], docSec: 3, chapter: 1 })] }).blocks);
   const x = S.introPack(g, 'aA'), t = JSON.stringify(x);
@@ -615,6 +615,8 @@ ok(['in1', 'in1m', 'in2', 'inS', 'intro-rules'].every((x) => intro.ids.split(','
   await p.locator('#tab-menu .sec[data-sec=data]').click();
   const li = await p.evaluate(() => [...document.querySelectorAll('#tab-data .item')].map((e) => e.dataset.id));
   ok(li.indexOf('in1') >= 0 && li.indexOf('in1') < li.indexOf('in2') && li[li.length - 1] === 'intro-rules', 'по дате в мире игры, правила — последними: ' + li.join());
+  const prof = await p.evaluate(() => { const f = document.querySelector('#tab-data'), was = !!f.querySelector('.profile') || /Допуск/.test(f.textContent); window.sgPlayer.P.headerTap('who'); return { was, win: document.querySelector('#dlg.on .dlg-text').textContent }; });
+  ok(!prof.was && /Допуск: трюм/.test(prof.win), 'В5: в ознакомительной плашки профиля в файлах нет, досье — по нажатию на имя: ' + prof.win.slice(0, 60)); await closeDlg(p);
   await p.locator('#menu button[data-top=svz]').click();
   ok(await p.locator('#menu button.shut').count() === 4 && /ПОСЛЕ НАЧАЛА/.test(await text(p)), 'остальные вкладки серые: ответ вместо входа');
   await closeDlg(p);

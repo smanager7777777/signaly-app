@@ -358,6 +358,16 @@ if (process.argv[1] && process.argv[1].endsWith('net-test.mjs')) {
   k4.send({ t: 'claim', id: 'cz3', key: 'code:z', limit: 1 }); const cz3 = await k4.wait((o) => o.t === 'claimed' && o.id === 'cz3');
   ok(cz2 && cz2.ok && cz3 && !cz3.ok, 'В4: отменённая выдача возвращается один раз'); k4.close();
 
+  // В5: два телефона записали один ключ почти разом; первый переподключился и повторил своё — центр возвращает ему нынешнее значение
+  const k5 = who('K5'), k6 = who('K6'); await k5.ready; await k6.ready; await k5.wait((o) => o.t === 'welcome'); await k6.wait((o) => o.t === 'welcome');
+  k5.send({ t: 'set', key: 'req:x', value: { at: 1 }, cs: 'w5', cn: 1 }); await k6.wait((o) => o.t === 'state' && o.key === 'req:x' && o.value.at === 1);
+  k6.send({ t: 'set', key: 'req:x', value: { at: 2 }, cs: 'w6', cn: 1 }); await k5.wait((o) => o.t === 'state' && o.key === 'req:x' && o.value.at === 2);
+  k5.send({ t: 'set', key: 'req:x', value: { at: 1 }, cs: 'w5', cn: 1 }); await sleep(300);
+  const r5 = k5.all((o) => o.t === 'state' && o.key === 'req:x').map((o) => o.value.at).join(), r6 = k6.all((o) => o.t === 'state' && o.key === 'req:x').map((o) => o.value.at).join();
+  k6.send({ t: 'set', key: 'req:x', value: { at: 2 }, cs: 'w6', cn: 1 }); await sleep(200);
+  ok(r5 === '1,2,2' && r6 === '1,2' && k6.all((o) => o.t === 'state' && o.key === 'req:x').length === 2, 'В5: повтор уже принятого — приславшему нынешнее значение, если оно другое; остальным ничего: ' + r5 + ' / ' + r6);
+  k5.close(); k6.close();
+
   for (const c of [A, M, T, B2, C, M2, ...many]) c.close();
   center.kill();
   await linkDone;

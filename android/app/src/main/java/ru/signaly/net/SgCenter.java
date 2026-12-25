@@ -150,7 +150,11 @@ public class SgCenter implements SgWs.Handler {
       default:
         if (me == null) return;   // сначала hello
         { Map<String, Object> pi = m(peers.get(s(me, "dev"))); if (pi != null) pi.put("last", now()); }   // П16: время последней связи
-        if (s(o, "cs") != null && !take(c, s(me, "dev"), s(o, "cs"), l(o, "cn", 0))) return;   // В4: уже выполнено
+        if (s(o, "cs") != null && !take(c, s(me, "dev"), s(o, "cs"), l(o, "cn", 0))) {   // В4: уже выполнено
+          // В5: своё повторное значение приславший уже показал у себя; если после него ключ записал кто-то другой — вернуть ему нынешнее
+          if ("set".equals(t) && s(o, "key") != null && o.get("add") == null && !same(state.get(s(o, "key")), o.get("value"))) c.send(SgJson.str(map("t", "state", "key", s(o, "key"), "value", state.get(s(o, "key")), "by", "center")));
+          return;
+        }
         switch (t) {
           case "msg": msg(c, me, o); break;
           case "set": setIn(me, o); break;
@@ -171,6 +175,8 @@ public class SgCenter implements SgWs.Handler {
         }
     }
   }
+
+  static boolean same(Object a, Object b) { return a == null || b == null ? a == b : SgJson.str(map("v", a)).equals(SgJson.str(map("v", b))); }
 
   /** В4: true — новое; false — уже принято (повтор). Подтверждение уйдёт после записи (flushGots). */
   boolean take(SgWs.Conn c, String dev, String cs, long cn) {

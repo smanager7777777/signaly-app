@@ -880,7 +880,7 @@
             colorsCard(a),
             notesCard(a),
             h('div', { class: 'card' }, h('h3', { text: 'Профиль (Мультипаспорт)' }),
-              h('div', { class: 'hint', style: 'margin-bottom:8px', text: 'Необязательно. Если пусто, карточки профиля не будет.' }), itemsEditor(a.items)),
+              h('div', { class: 'hint', style: 'margin-bottom:8px', text: 'Необязательно. Игрок видит это по нажатию на своё имя в шапке, под личным QR. Пусто — «Досье пусто».' }), itemsEditor(a.items)),
             h('div', { class: 'card' }, h('h3', { text: 'Только для этого персонажа' }),
               own.length ? own.map(function (b) { return h('div', {}, '• ', b.title || '(без названия)'); }) : h('div', { class: 'hint', text: 'Блоков, отмеченных только для него, нет.' }))];
         }

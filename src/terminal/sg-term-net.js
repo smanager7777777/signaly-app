@@ -357,7 +357,7 @@
   N.panel = function () {
     if (box) { box.remove(); box = null; return; }
     var B = 'background:#000;color:#3f3;border:1px solid #3f3;font:15px monospace;padding:6px 10px;margin:4px 6px 4px 0;cursor:pointer';
-    box = el('div', 'position:fixed;z-index:100000;right:12px;bottom:34px;width:440px;max-width:95vw;background:#010;color:#3f3;border:2px solid #3f3;padding:12px;font:15px monospace;box-shadow:0 0 18px #3f3a');
+    box = el('div', 'position:fixed;z-index:100000;right:calc(var(--sg-in-x, 0px) + 12px);bottom:calc(var(--sg-in-y, 0px) + 34px);width:440px;max-width:95vw;background:#010;color:#3f3;border:2px solid #3f3;padding:12px;font:15px monospace;box-shadow:0 0 18px #3f3a');
     var st = el('div', 'margin-bottom:8px;white-space:pre-wrap');
     var inp = el('input', 'width:100%;box-sizing:border-box;background:#000;color:#3f3;border:1px solid #3f3;font:16px monospace;padding:6px');
     inp.placeholder = 'адрес с пульта мастера, например 192.168.43.1'; inp.value = (N.url || store(KEY)).replace(/^ws:\/\//, '');
@@ -387,7 +387,7 @@
   // движок Twine ставит window.SG_TERM_NET_QUIET: огонёк — только если сеть есть в истории или терминал уже подключали
   function ui() {
     if (!D || !D.body || dot) return;
-    dot = el('div', 'position:fixed;z-index:99999;right:6px;bottom:6px;width:10px;height:10px;border-radius:50%;cursor:pointer;opacity:.8');
+    dot = el('div', 'position:fixed;z-index:99999;right:calc(var(--sg-in-x, 0px) + 6px);bottom:calc(var(--sg-in-y, 0px) + 6px);width:10px;height:10px;border-radius:50%;cursor:pointer;opacity:.8');
     dot.onclick = N.panel;
     if (store('sg-term-net-dot') !== '0' && (!W.SG_TERM_NET_QUIET || store(KEY))) D.body.appendChild(dot);
     N.showDot = function () { if (dot && !dot.parentNode) D.body.appendChild(dot); };

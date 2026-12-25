@@ -490,14 +490,7 @@
   function renderFiles() {
     var box = $('tab-data');
     box.innerHTML = '';
-    var a = acc();
-    if (a.items.length) {
-      var p = document.createElement('div');
-      p.className = 'profile';
-      p.innerHTML = '<div class="p-head"><span>МУЛЬТИПАСПОРТ</span><span>' + SG.esc(a.profession || '') + '</span></div>';
-      p.appendChild(renderItems(a.items));
-      box.appendChild(p);
-    }
+    // Плашки профиля над списком нет (автор, 25.12.2026): QR, имя, должность и досье — в окне по нажатию на имя (P.headerTap)
     // П17 (Т8-5 А): скрытые блоки в списке не видны — их показывает только код
     var list = dataList();   // П20: события — папка «События» (или своя); П32: просмотренные вспышки — каталог видео
     docSecSync(list);
