@@ -37,6 +37,8 @@ final class SgLight {
   Map<String, Object> bad;
   boolean tell;
   long sayUntil;
+  /** С3-5: вопросы игроков ассистенту. */
+  final SgAsk ask = new SgAsk(this);
 
   SgLight(SgCenter c) { this.c = c; }
 
@@ -116,7 +118,8 @@ final class SgLight {
       for (Object k : a(o.get("unknown"))) if (un.size() < 12) un.add(cut(k, 40));
       q.put("unknown", un);
       tell = true;
-    } else if ("say".equals(t)) say(b(o, "on"), l(o, "max", l(o, "sec", 15) * 1000));   // max — мс (Свет-26), sec — как было в П-181
+    } else if ("ask".equals(t)) ask.from(o);
+    else if ("say".equals(t)) say(b(o, "on"), l(o, "max", l(o, "sec", 15) * 1000));   // max — мс (Свет-26), sec — как было в П-181
   }
   static String cut(Object v, int n) { String t = v == null ? "" : String.valueOf(v).replaceAll("[\\x00-\\x1f<>]", " ").trim(); return t.length() > n ? t.substring(0, n) : t; }
 
@@ -175,6 +178,7 @@ final class SgLight {
     for (String k : new ArrayList<>(c.state.keySet())) if (k.startsWith("light:") && l(m(c.state.get(k)), "until", 0) > 0 && l(m(c.state.get(k)), "until", 0) <= t) c.set(null, k, null);
     for (SgWs.Conn x : new ArrayList<>(wait.keySet())) if (t - l(wait.get(x), "at", 0) > HELLO) x.close();
     if (c.stale && wait.size() + live.size() > 0) drop();
+    ask.tick();
     if (!tell) return;
     tell = false;
     String v = SgJson.str(view());

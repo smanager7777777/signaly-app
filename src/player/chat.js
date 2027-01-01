@@ -188,6 +188,8 @@
       w.textContent = 'НЕТ ПОДКЛЮЧЕНИЯ К СЕТИ. Мастер подключает телефон QR-кодом «СЕТЬ».';
       box.appendChild(w);
     }
+    var as = P.assistRow && P.assistRow();   // С3-5: спросить ассистента
+    if (as) box.appendChild(as);
     var chs = channels();
     chs.forEach(function (ch) {
       var last = m.chat.filter(function (x) { return x.ch === ch; }).slice(-1)[0];

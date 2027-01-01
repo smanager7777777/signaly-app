@@ -140,6 +140,17 @@
     letterYour: 'ВАШЕ ПИСЬМО',
     letterBack: 'НЕ ДОСТАВЛЕНО',
     letterBackWhy: 'Почтовый ящик отсутствует.',
+    // С3-5: вопрос ассистенту (отвечает вслух ноутбук со «Светом»)
+    asRow: 'спросить — ответит вслух',
+    asSend: 'СПРОСИТЬ',
+    asHold: 'Вопрос принят. Ответ будет позже.',
+    asWait: 'В очереди.',
+    asThink: 'Обдумывает.',
+    asSay: 'Отвечает вслух.',
+    asLate: 'Без ответа.',
+    asBusy: 'Сначала дождитесь ответа на прежний вопрос.',
+    asSoon: 'Не так часто. Подождите.',
+    asOff: 'Молчит.',
     // П73 (06, 541): пролог
     sayRole: 'НАЗВАНИЕ СВОЕЙ РОЛИ',
     inkAsk: 'КАКИМ ЦВЕТОМ НАПИСАНО СЛОВО НА ЭКРАНЕ?',
@@ -661,6 +672,7 @@
     g.tablets = normTablets(g.tablets);   // П68 (К12-г)
     g.cascade = normCascade(g.cascade);   // П69
     g.light = normLight(g.light);   // С3-2: свет на игре
+    g.assist = normAssist(g.assist);   // С3-5: вопросы ассистенту
     g.flowers = normFlowers(g.flowers);   // П70
     g.final = normFinal(g.final);   // П72
     g.tcam = normTcam(g.tcam);   // П74
@@ -997,6 +1009,18 @@
     r.n = n;
     return r;
   }
+  /* С3-5: вопросы ассистенту с телефона — отвечает вслух программа «Свет» (docs/06, 2е). game.assist: on — строка в СВЗ у игроков; name —
+     как он подписан; hint — что написано над полем; from — с какой главы (0 — и до начала); max — знаков в вопросе; pause — секунд между
+     вопросами одного игрока; hush — моменты света, на которых он молчит (вопросы ждут у центра); text — показывать ответ и буквами. */
+  function normAssist(x) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+    x.on = x.on === true; x.name = String(x.name || 'АССИСТЕНТ'); x.hint = String(x.hint || ''); x.from = Math.max(0, Math.floor(+x.from) || 0);
+    x.max = Math.max(20, Math.min(400, Math.round(+x.max) || 200)); x.pause = x.pause == null || x.pause === '' ? 30 : Math.max(0, Math.min(3600, Math.round(+x.pause) || 0));
+    x.hush = (Array.isArray(x.hush) ? x.hush : []).map(lightKey).filter(function (k, i, l) { return k && l.indexOf(k) === i; }); x.text = x.text !== false;
+    return x;
+  }
+  function assistRule(game) { var A = normAssist(game.assist); return A.on ? { id: 'assist', on: 'assist', emit: [], max: A.max, pause: A.pause, hush: A.hush } : null; }
+  function assistOpen(game, chapter) { var A = game && game.assist; return !!(A && A.on && (+chapter || 0) >= (A.from || 0)); }
   function lightNow(r, st, now) {
     var out = { chapter: '', on: [], scene: '', gauges: {} };
     st = st || {};
@@ -3618,6 +3642,8 @@
     // С3-2: свет — центр сам считает, что сообщить программе «Свет»
     var lr = lightRule(game);
     if (lr) list.push(lr);
+    var ar = assistRule(game);
+    if (ar) list.push(ar);   // С3-5
     game.votes.forEach(function (v) {
       if (v.every > 0) list.push({ id: 'v-' + v.id, on: 'every', every: v.every * 60000, chapters: v.chapters, emit: voteMessages(v, '{{now}}') });
     });
@@ -4449,6 +4475,14 @@
       if (LT.total.by === 'var') lVar('Свет, общий прогресс', [{ var: LT.total.v }]);
       if (LT.total.by && lSeen[LT.total.key]) err('Свет, общий прогресс: такой ключ уже есть у системы.');
     }
+    // С3-5: ассистент
+    var AS = normAssist(game.assist), aKeys = lightKeys(game).map(function (k) { return k[0]; });
+    if (AS.on) {
+      if (!AS.name.trim()) err('Ассистент: нет имени.');
+      if (AS.from > (game.chapters || []).length) warn('Ассистент: открывается с главы ' + AS.from + ', а глав ' + (game.chapters || []).length + '.');
+      AS.hush.forEach(function (k) { if (aKeys.indexOf(k) < 0) err('Ассистент, «Молчит, пока на ленте…»: нет такого момента света («' + k + '»).'); });
+      if (AS.hush.length && !LT.on) warn('Ассистент: свет выключен — сцен, на которых он молчит, центр не увидит.');
+    }
     var lActs = JSON.stringify(game.codes.concat(game.rules, game.tasks || [], game.games || [], game.trips || [], game.bags || [])).match(/\{[^{}]*"type":"light"[^{}]*\}/g) || [], lKnown = lightKeys(game).map(function (k) { return k[0]; });
     lActs.forEach(function (t) {
       var a; try { a = JSON.parse(t); } catch (e) { return; }
@@ -5056,7 +5090,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, normLight: normLight, lightKey: lightKey, lightKeys: lightKeys, lightRule: lightRule, lightNow: lightNow, LIGHT_SRC: LIGHT_SRC, LIGHT_NAMES: LIGHT_NAMES, LIGHT_ST: LIGHT_ST, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    normAssist: normAssist, assistRule: assistRule, assistOpen: assistOpen, packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, normLight: normLight, lightKey: lightKey, lightKeys: lightKeys, lightRule: lightRule, lightNow: lightNow, LIGHT_SRC: LIGHT_SRC, LIGHT_NAMES: LIGHT_NAMES, LIGHT_ST: LIGHT_ST, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

@@ -202,6 +202,8 @@
     if (w.length) l.push(['Ждут назначения (' + w.length + '): ' + w.slice(0, 3).map(function (t) { return '«' + t.title + '»'; }).join(', ') + (w.length > 3 ? '…' : ''), 'yel', 'tasks', 'ЗАДАНИЯ']);
     var lt = P.lightSum();
     if (lt && lt.lv) l.push(['Свет. ' + lt.long + '.', lt.lv > 1 ? 'red' : 'yel', 'effects', 'СВЕТ']);   // С3-2
+    var as = P.assistSum();
+    if (as) l.push(['Ассистент. ' + as.long + '.', as.lv > 1 ? 'red' : 'yel', 'effects', 'АССИСТЕНТ']);   // С3-5
     if (late && mode !== 'flow') l.push(['Не сработало само: ' + late + ' — показать', 'yel', 'flow']);
     var other = (Net.peers || []).filter(function (p) { return p.online && p.role !== 'terminal' && p.dev !== P.state.dev && p.pack && P.packCmp(p.pack); });
     var mst = other.filter(function (p) { return p.role === 'master'; })[0];

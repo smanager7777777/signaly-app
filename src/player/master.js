@@ -1002,6 +1002,7 @@
         btn('ВКЛЮЧИТЬ', function () { if (!need()) return; P.doActions([{ type: 'alarm', alarm: form.alarm, on: true }]); done('АВАРИЯ ВКЛЮЧЕНА'); }, 'warn'),
         btn('ВЫКЛЮЧИТЬ', function () { if (!need()) return; P.doActions([{ type: 'alarm', on: false }]); done('АВАРИЯ ВЫКЛЮЧЕНА'); }))));
     if (P.lightCard && !(g.light && g.light.on === false)) box.appendChild(P.lightCard({ h: h, card: card, btn: btn, need: need, done: done, ask: ask }));   // С3-2
+    if (P.assistCard && g.assist && g.assist.on) box.appendChild(P.assistCard({ h: h, card: card, btn: btn, need: need, done: done, ask: ask }));   // С3-5
 
     // цвет интерфейса (П-53): предложить выбрать или поставить мастеру
     var cs = sel([['', 'цвет по умолчанию (из редактора)']].concat(g.palette.map(function (c) { return [c.id, c.name]; })), form.color);

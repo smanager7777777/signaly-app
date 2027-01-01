@@ -170,6 +170,7 @@ public class SgCenter implements SgWs.Handler {
         if (m(o.get("act")) != null && "master".equals(s(me, "role")) && !act(c, me, o, m(o.get("act")))) return;
         switch (t) {
           case "msg": msg(c, me, o); break;
+          case "asst": light.ask.ask(c, me, o); break;   // С3-5
           case "set": setIn(me, o); break;
           case "claim": claim(c, me, o); break;
           case "unclaim": unclaim(s(o, "id")); break;
@@ -293,7 +294,7 @@ public class SgCenter implements SgWs.Handler {
     long since = same ? Math.min(l(o, "since", 0), seq) : 0;
     Map<String, Object> w = map("t", "welcome", "epoch", epoch, "seq", seq, "now", now(), "state", state,
       "rulesVer", rules.get("ver"), "gen", gen, "rel", 1L);
-    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); w.put("scr", 1L); w.put("flow", map("ev", evs, "fired", fired, "at", flowAt)); w.put("light", light.view()); }
+    if ("master".equals(s(p, "role"))) { w.put("peers", peerList()); w.put("later", laterList()); w.put("acts", acts); w.put("scr", 1L); w.put("flow", map("ev", evs, "fired", fired, "at", flowAt)); w.put("light", light.view()); w.put("asks", light.ask.view()); }
     // В4: персонаж вошёл на другом телефоне — сначала копия с прежнего (до welcome: пока ничего не началось), пропущенное — с её места
     Map<String, Object> kp = acc instanceof String ? m(keeps.get(acc)) : null;
     if (kp != null && !dev.equals(s(kp, "dev"))) {
@@ -965,6 +966,7 @@ public class SgCenter implements SgWs.Handler {
       return;
     }
     if ("light".equals(op)) { light.admin(c, o); return; }   // С3-2
+    if ("assist".equals(op)) { light.ask.admin(o); return; }   // С3-5
     if ("restore".equals(op)) { restore(m(o.get("data"))); return; }
     if ("fire".equals(op)) {
       // ЦУ-3: «Сделать сейчас» — правило срабатывает по слову мастера: всё сразу, без отложенного; его таймеры снимаются (второй раз не придёт)
@@ -1012,6 +1014,7 @@ public class SgCenter implements SgWs.Handler {
       dirty = true;
       sendLater();
       light.sync();
+      light.ask.clear();
       for (SgWs.Conn x : conns) x.send(SgJson.str(map("t", "reset", "epoch", epoch)));
     } else if ("drop".equals(op)) {
       // мастер удаляет отложенное сообщение (П-43)

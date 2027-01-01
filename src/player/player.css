@@ -967,15 +967,15 @@ body.vox-on #app{animation:vox-jit .2s steps(2) infinite}
 body.rest-on #dayline{background:#0c2a18;color:#9fe8b8}
 /* П71: блокировка, запрет выделения, ознакомительная */
 /* П72: письмо и финал */
-#letw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:36;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;overflow:auto}
-#letw[hidden],#finw[hidden]{display:none}
-#letw>*{flex:none}
-#letw .let-ask{margin:0;text-align:center;white-space:pre-wrap}
+#letw,#asw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:36;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;overflow:auto}
+#letw[hidden],#asw[hidden],#finw[hidden]{display:none}
+#letw>*,#asw>*{flex:none}
+#letw .let-ask,#asw .let-ask{margin:0;text-align:center;white-space:pre-wrap}
 #letw .let-row{width:100%;display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
 #letw .let-time.late{color:var(--accent)}
-#letw .let-in{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--dim);font:inherit;font-size:17px;line-height:1.35;padding:10px;resize:none;user-select:text;-webkit-user-select:text}
-#letw .kbd{width:100%}
-#letw .btn{width:100%;margin:0}
+#letw .let-in,#asw .let-in{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--dim);font:inherit;font-size:17px;line-height:1.35;padding:10px;resize:none;user-select:text;-webkit-user-select:text}
+#letw .kbd,#asw .kbd{width:100%}
+#letw .btn,#asw .btn{width:100%;margin:0}
 .let-text{white-space:pre-wrap}
 #finw{position:fixed;top:0;right:0;bottom:0;left:0;z-index:94;background:#000;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px;text-align:center;overflow:auto}
 #finw:before,#finw:after{content:"";margin:auto}
@@ -1219,3 +1219,9 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 .cl-s.closed{color:var(--dim)}
 .cl-s.u{border-color:#ff1414;color:#ff6a5e}
 .cl-pc{overflow-wrap:break-word}
+/* С3-5: вопрос ассистенту */
+#asw .let-ask{color:var(--dim)}#asw .as-err{color:var(--accent)}#asw .as-err[hidden]{display:none}
+#asw .as-log{width:100%;display:flex;flex-direction:column;gap:10px}
+#asw .as-q{border-left:2px solid var(--dim);padding:2px 0 2px 10px}
+.as-q p,.as-one p{margin:0 0 4px;overflow-wrap:anywhere}.as-s{color:var(--dim);font-size:14px}.as-a{white-space:pre-wrap}
+.as-one{border-top:1px solid var(--dim);padding:8px 0}.as-one.n .as-s{color:var(--accent)}.as-one.u{border:2px solid var(--accent);padding:8px}

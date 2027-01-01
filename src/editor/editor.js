@@ -518,7 +518,7 @@
       tabSilent: '«Допрос»: не вышло',
       robNone: 'Кража: ничего нет', alarmAsk: 'Кража: вопрос владельцу', blkTitle: 'Блок: заголовок', blkText: 'Блок: к капитану', blkBoth: 'Блок: к капитану или владельцу', blkOwner: 'Блок: к владельцу', blkCall: 'Блок: кнопка', blkOther: 'Блок: владельцу', blkMore: 'Капитан: продлить', blkNothing: 'Капитан: ничего', blkFree: 'Простить', blkNo: 'Не прощать', blkDebt: 'Долг', blkShame: 'Порицание', debtAsk: 'Долг: вопрос', visitWait: 'Вход по заданию: ожидание', visitAsk: 'Вход по заданию: вопрос владельцу', visitRob: 'Вход по заданию: обыскать', bagEmpty: 'Багаж: больше нет', bagOpened: 'Багаж: открывали', bagNoise: 'Багаж: шум', tripGo: 'Экспедиция: начать', tripReady: 'Экспедиция: готовы', tripWrong: 'Экспедиция: чужой QR', tripMore: 'Экспедиция: нужно ещё',
       duelOpp: 'Потасовка: соперник', duelFree: 'Потасовка: без пары', duelOut: 'Потасовка: выбыл', duelNext: 'Потасовка: ждёт следующего', duelDraw: 'Потасовка: ничья', duelWon: 'Потасовка: выиграл', duelLost: 'Потасовка: проиграл', duelGive: 'Потасовка: отдайте победителю', duelTake: 'Потасовка: победителю', duelGot: 'Потасовка: кнопка «получил»', duelPick: 'Выбор целей', duelFire: 'Кнопка выстрела', sceneInfo: 'Сцена: сведения', sceneSynth: 'Сцена: синтезатор', sceneScan: 'Сцена: кнопка сканера', sceneScanHint: 'Сцена: подсказка сканера', sceneCut: 'Сцена: заставка', sceneLeave: 'Сцена: жертве — выйти', sceneBack: 'Сцена: возвращение', notSent: 'Сцена: не доставлено', synthGive: 'Синтезатор: сколько отдать',
-      letterSend: 'Письмо: кнопка', letterSure: 'Письмо: второе нажатие', letterHold: 'Письмо: отложить', letterLate: 'Письмо: время вышло', letterYour: 'Письмо: в выполненном задании', letterBack: 'Письмо вернулось: заголовок', letterBackWhy: 'Письмо вернулось: почему', finalWait: 'Финал: ожидание', finalVote: 'Финал: голос',
+      letterSend: 'Письмо: кнопка', letterSure: 'Письмо: второе нажатие', letterHold: 'Письмо: отложить', letterLate: 'Письмо: время вышло', letterYour: 'Письмо: в выполненном задании', letterBack: 'Письмо вернулось: заголовок', letterBackWhy: 'Письмо вернулось: почему', asRow: 'Ассистент: строка в СВЗ', asSend: 'Ассистент: кнопка', asHold: 'Ассистент: вопрос отложен', asWait: 'Ассистент: в очереди', asThink: 'Ассистент: обдумывает', asSay: 'Ассистент: отвечает', asLate: 'Ассистент: без ответа', asBusy: 'Ассистент: прежний вопрос ещё ждёт', asSoon: 'Ассистент: слишком часто', asOff: 'Ассистент: выключен', finalWait: 'Финал: ожидание', finalVote: 'Финал: голос',
       sayRole: 'Сбой: что произнести (вместо {роль})', inkAsk: 'Цвета: вопрос', inkOk: 'Цвета: верно', inkNo: 'Цвета: неверно', crewYour: 'Камеры вместе: группа', tcamMark: 'Камера на терминале: значок',
       lineAsk: 'Горячая линия: надпись', lineOk: 'Горячая линия: повод был', lineNo: 'Горячая линия: повода не было', lineDeny: 'Горячая линия: недоступна', airNew: 'Радио: появилась чужая запись', radioEar: 'Радио: нет наушника',
       tempNew: 'Временный перехват: напоминание', spyDeny: 'Перехват: доступ запрещён', fwSync: 'Заслонка: синхронизация', fwLost: 'Заслонка: обрыв',
@@ -2442,6 +2442,23 @@
               h('button', { text: '+ Код выключения', on: { click: function () { var c = newCode(''); c.note = 'конец аварии'; c.actions.push({ type: 'alarm', on: false }); ui.sel.codes = c.id; ui.tab = 'codes'; changed(); render(); } } })))];
         } })];
   }
+  /* С3-5: вопросы ассистенту с телефона (SG.normAssist; docs/06, 2е) */
+  function assistCardEd() {
+    var g = P.game, A = g.assist = SG.normAssist(g.assist), keys = SG.lightKeys(g), known = keys.map(function (k) { return k[0]; });
+    function box(k, nm) {
+      var c = h('input', { type: 'checkbox', checked: A.hush.indexOf(k) >= 0 });
+      c.addEventListener('change', function () { var i = A.hush.indexOf(k); if (c.checked && i < 0) A.hush.push(k); if (!c.checked && i >= 0) A.hush.splice(i, 1); changed(); });
+      return h('label', {}, c, nm);
+    }
+    return h('div', { class: 'card', id: 'assist-ed' }, h('h3', { text: 'Ассистент: вопросы с телефонов' }),
+      hint('Игрок спрашивает голосом или буквами из СВЗ, отвечает вслух ноутбук со «Светом» (ассистент и его записи — там). Фильтр речи на телефонах, пока он говорит, молчит. Чего нет в записях — видно на пульте, ответить можно за него.'),
+      check('Игроки могут спрашивать', A, 'on', function () { render(); }),
+      A.on ? h('div', {}, h('div', { class: 'grid2' }, fld('Как он подписан', A, 'name'), fld('Что написано над полем', A, 'hint')),
+        h('div', { class: 'grid3' }, fld('С какой главы (0 — и до начала)', A, 'from', { type: 'number' }), fld('Знаков в вопросе', A, 'max', { type: 'number' }), fld('Секунд между вопросами игрока', A, 'pause', { type: 'number' })),
+        check('Показывать ответ и буквами — у того, кто спросил', A, 'text'),
+        h('p', { class: 'hint', text: 'Молчит, пока на ленте (вопросы ждут конца сцены):' }),
+        h('div', { class: 'checks' }, keys.map(function (k) { return box(k[0], k[1]); }), A.hush.filter(function (k) { return known.indexOf(k) < 0; }).map(function (k) { return box(k, k + ' (нет такого момента)'); }))) : null);
+  }
   /* С3-2: свет на игре — что центр сообщает программе «Свет» (SG.normLight; docs/06, 2д) */
   function evLight() {
     var g = P.game, L = g.light = SG.normLight(g.light), names = function () { return [['', '— нет —']].concat((g.shared || []).filter(function (v) { return !v.personal; }).map(function (v) { return [v.name, (v.label || v.name) + ' ($' + v.name + ')']; })); };
@@ -2488,7 +2505,8 @@
       !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Общий прогресс' }), h('div', { class: 'grid2' },
         fld('Что показывать', L.total, 'by', { options: [['tasks', 'сколько заданий главы закрыто (кроме необязательных)'], ['systems', 'сколько систем работает'], ['var', 'общая переменная'], ['', 'не сообщать']], after: render }), L.total.by ? fld('Ключ показателя', L.total, 'key', { placeholder: 'total' }) : null),
         L.total.by === 'var' ? h('div', { class: 'grid2' }, fld('Переменная', L.total, 'v', { options: names() }), fld('Полная шкала', L.total, 'max', { type: 'number' })) : null,
-        hint('Чем выше прогресс, тем меньше «Свет» сбоит и мигает сам по себе. «Не сообщать» — «Свет» посчитает это по системам.'))];
+        hint('Чем выше прогресс, тем меньше «Свет» сбоит и мигает сам по себе. «Не сообщать» — «Свет» посчитает это по системам.')),
+      assistCardEd()];
   }
   var FXN = [['noise', 'шум, полосы'], ['shift', 'сдвиг и цветовой сбой'], ['blur', 'размытие'], ['shake', 'дрожь экрана'], ['tunnel', 'туннельное зрение'],
     ['dark', 'темнота'], ['bright', 'засветка'], ['tint', 'красный оттенок'], ['invert', 'негатив'], ['scramble', 'пляшущие буквы'], ['jam', 'помехи в связи'],

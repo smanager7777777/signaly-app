@@ -1,0 +1,166 @@
+package ru.signaly.net;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static ru.signaly.net.SgJson.a;
+import static ru.signaly.net.SgJson.b;
+import static ru.signaly.net.SgJson.l;
+import static ru.signaly.net.SgJson.m;
+import static ru.signaly.net.SgJson.map;
+import static ru.signaly.net.SgJson.s;
+
+/** С3-5: вопросы с телефонов игроков ассистенту программы «Свет» (docs/06, 2е). Отвечает ноутбук — голосом из колонок; центр держит
+ *  очередь, пока «Свет» не на связи или идёт сцена, на которой ассистент молчит, и говорит телефону и пульту, что с вопросом.
+ *  Вопрос: {id, acc, name, text, at, st, kind, say, sid — под каким id ушёл «Свету», sent — когда}. st: hold — ждёт у центра; wait, think,
+ *  ready, say — у «Света»; done, late, drop, fail — кончился. Живёт только в памяти центра: в копии и выгрузку не попадает. */
+final class SgAsk {
+  static final int KEEP = 40;
+  static final long OLD = 15 * 60000, LOST = 20000;
+  final SgLight d;
+  final List<Map<String, Object>> list = new ArrayList<>();
+  boolean was, tell;
+  long n;
+
+  SgAsk(SgLight d) { this.d = d; }
+
+  Map<String, Object> rule() {
+    for (Object x : a(d.c.rules.get("list"))) { Map<String, Object> r = m(x); if (r != null && "assist".equals(s(r, "on"))) return r; }
+    return null;
+  }
+  static boolean open(Map<String, Object> q) { return "hold".equals(s(q, "st")) || sent(q); }
+  static boolean sent(Map<String, Object> q) { String t = s(q, "st"); return "wait".equals(t) || "think".equals(t) || "ready".equals(t) || "say".equals(t); }
+
+  /** Идёт сцена, на которой ассистент молчит. */
+  boolean quiet() {
+    Map<String, Object> r = rule();
+    if (r == null) return true;
+    List<Object> h = a(r.get("hush")), on = a(d.cur.get("on"));
+    String sc = s(d.cur, "scene"), ch = s(d.cur, "chapter");
+    for (Object k : h) if (on.contains(k) || k.equals(sc) || k.equals(ch)) return true;
+    return false;
+  }
+
+  /** С телефона: {t:'asst', id, text}; без text — «что с моими вопросами». */
+  void ask(SgWs.Conn x, Map<String, Object> me, Map<String, Object> o) {
+    String acc = s(me, "acc"), id = SgLight.cut(o.get("id"), 40);
+    Map<String, Object> r = rule();
+    if (acc == null || !"phone".equals(s(me, "role"))) return;
+    if (o.get("text") == null) { x.send(mine(acc, "")); return; }
+    String text = SgLight.cut(o.get("text"), (int) Math.max(20, Math.min(400, r == null ? 200 : l(r, "max", 200))));
+    if (r == null) { x.send(mine(acc, "off")); return; }
+    if (text.isEmpty() || id.isEmpty()) return;
+    long t = SgCenter.now(), last = 0;
+    boolean busy = false;
+    for (Map<String, Object> q : list) if (acc.equals(s(q, "acc"))) {
+      if (id.equals(s(q, "id"))) { x.send(mine(acc, "")); return; }   // повтор после обрыва
+      if (open(q)) busy = true;
+      last = Math.max(last, l(q, "at", 0));
+    }
+    if (busy) { x.send(mine(acc, "busy")); return; }
+    if (t - last < l(r, "pause", 0) * 1000) { x.send(mine(acc, "soon")); return; }
+    String name = s(me, "name");
+    add(map("id", id, "acc", acc, "name", name == null ? acc : name, "text", text, "at", t, "st", "hold"));
+    tick();
+  }
+  void add(Map<String, Object> q) {
+    list.add(q);
+    while (list.size() > KEEP) list.remove(0);
+    changed(q);
+  }
+
+  /** «Свет»: что с вопросом. Свой id — с микрофона ноутбука: пульту видно и его. */
+  void from(Map<String, Object> o) {
+    String id = SgLight.cut(o.get("id"), 60), st = SgLight.cut(o.get("st"), 10);
+    if (id.isEmpty() || st.isEmpty()) return;
+    Map<String, Object> q = null;
+    for (Map<String, Object> x : list) if (id.equals(s(x, "sid"))) q = x;
+    if (q == null) {
+      for (Map<String, Object> x : list) if (x.get("old") != null && a(x.get("old")).contains(id)) return;   // отозванный перед сценой — уже не о нём
+      q = map("id", "l:" + id, "acc", "", "name", SgLight.cut(o.get("from"), 40), "text", SgLight.cut(o.get("text"), 400), "at", SgCenter.now(), "st", st, "sid", id);
+      add(q);
+    }
+    if (!open(q) && !"done".equals(st) && !"say".equals(st)) return;
+    q.put("st", st); q.put("sent", SgCenter.now());
+    if (!SgLight.cut(o.get("kind"), 10).isEmpty()) q.put("kind", SgLight.cut(o.get("kind"), 10));
+    if (!SgLight.cut(o.get("say"), 600).isEmpty()) q.put("say", SgLight.cut(o.get("say"), 600));
+    if (!SgLight.cut(o.get("why"), 120).isEmpty()) q.put("why", SgLight.cut(o.get("why"), 120));
+    changed(q);
+  }
+
+  /** Вернуть вопрос в очередь центра: началась сцена или «Свет» пропал. Прежний id «Свет» второй раз не примет — дальше пойдёт новый. */
+  void back(Map<String, Object> q) {
+    List<Object> old = new ArrayList<>(a(q.get("old")));
+    if (q.get("sid") != null) old.add(q.get("sid"));
+    q.put("old", old); q.remove("sid"); q.put("st", "hold");
+    changed(q);
+  }
+
+  /** Раз в полсекунды и после каждого вопроса. */
+  void tick() {
+    boolean quiet = quiet(), live = !d.live.isEmpty();
+    long t = SgCenter.now();
+    if (quiet && !was && rule() != null) {
+      boolean any = d.sayUntil > t + 1500;
+      for (Map<String, Object> q : new ArrayList<>(list)) if (sent(q)) { any = true; if (s(q, "acc").isEmpty()) { q.put("st", "drop"); changed(q); } else back(q); }
+      if (any) d.all(map("t", "hush"));
+    }
+    was = quiet;
+    for (Map<String, Object> q : new ArrayList<>(list)) {
+      if (sent(q) && (!live || t - l(q, "sent", t) > ("wait".equals(s(q, "st")) ? 6 : 3) * LOST)) { if (s(q, "acc").isEmpty()) { q.put("st", "drop"); changed(q); } else back(q); }
+      if (!"hold".equals(s(q, "st"))) continue;
+      if (t - l(q, "at", t) > OLD) { q.put("st", "late"); changed(q); continue; }
+      if (quiet || !live) continue;
+      q.put("sid", s(q, "id") + (a(q.get("old")).isEmpty() ? "" : "~" + a(q.get("old")).size())); q.put("st", "wait"); q.put("sent", t);
+      d.all(map("t", "ask", "id", q.get("sid"), "from", q.get("name"), "text", q.get("text")));
+      changed(q);
+    }
+    if (!tell) return;
+    tell = false;
+    String v = SgJson.str(view());
+    for (SgWs.Conn x : d.c.conns) if ("master".equals(s(m(x.tag), "role"))) x.send(v);
+  }
+
+  /** Пульт: reply — ответить голосом ассистента (id — на какой вопрос), drop — снять, hush — замолчать сейчас же. */
+  void admin(Map<String, Object> o) {
+    Map<String, Object> q = null;
+    for (Map<String, Object> x : list) if (s(x, "id").equals(s(o, "id"))) q = x;
+    String text = SgLight.cut(o.get("text"), 600);
+    if (b(o, "hush")) d.all(map("t", "hush"));
+    else if (b(o, "drop")) { if (q != null && open(q)) { if (sent(q)) back(q); q.put("st", "drop"); changed(q); } }
+    else if (!text.isEmpty()) {
+      if (!d.live.isEmpty()) d.all(map("t", "reply", "id", q == null || q.get("sid") == null ? "" : q.get("sid"), "text", text));
+      if (q != null) { q.put("st", "done"); q.put("kind", "say"); q.put("say", text); q.put("by", "master"); changed(q); }   // «Свет» не на связи — ответ хотя бы на телефоне
+    }
+    tick();
+  }
+
+  void clear() { if (list.isEmpty()) return; list.clear(); tell = true; for (SgWs.Conn x : d.c.conns) if (s(m(x.tag), "acc") != null && "phone".equals(s(m(x.tag), "role"))) x.send(mine(s(m(x.tag), "acc"), "")); }
+
+  void changed(Map<String, Object> q) {
+    tell = true;
+    String acc = s(q, "acc");
+    if (acc.isEmpty()) return;
+    String v = mine(acc, "");
+    for (SgWs.Conn x : d.c.conns) if ("phone".equals(s(m(x.tag), "role")) && acc.equals(s(m(x.tag), "acc"))) x.send(v);
+  }
+  static Map<String, Object> pub(Map<String, Object> q) {
+    Map<String, Object> r = new LinkedHashMap<>(q);
+    r.remove("sid"); r.remove("old"); r.remove("sent");
+    return r;
+  }
+  String mine(String acc, String err) {
+    List<Object> r = new ArrayList<>();
+    for (Map<String, Object> q : list) if (acc.equals(s(q, "acc"))) r.add(pub(q));
+    Map<String, Object> o = map("t", "asst", "list", r.size() > 8 ? new ArrayList<>(r.subList(r.size() - 8, r.size())) : r);
+    if (!err.isEmpty()) o.put("err", err);
+    return SgJson.str(o);
+  }
+  Map<String, Object> view() {
+    List<Object> r = new ArrayList<>();
+    for (Map<String, Object> q : list) r.add(pub(q));
+    return map("t", "asks", "list", r, "on", rule() != null, "quiet", rule() != null && quiet(), "live", (long) d.live.size());
+  }
+}
