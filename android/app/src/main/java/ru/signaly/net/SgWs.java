@@ -54,6 +54,7 @@ public final class SgWs {
     volatile long lastIn = System.currentTimeMillis();
     public final String remote;
     public Object tag;           // кто это (заполняет центр)
+    public String path = "/";    // С3-2: путь запроса — /light: программа «Свет»
 
     Conn(Socket s, InputStream in, boolean mask) throws IOException {
       this.sock = s;
@@ -292,6 +293,8 @@ public final class SgWs {
           "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         out.flush();
         Conn c = new Conn(s, in, false);
+        String[] first = head.get(0).split(" ");
+        if (first.length > 1) c.path = first[1];
         synchronized (conns) { conns.add(c); }
         h.onOpen(c);
         c.loop(new Handler() {

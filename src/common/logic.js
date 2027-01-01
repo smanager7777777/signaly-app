@@ -575,6 +575,7 @@
       a.title = a.title || '';
       a.text = a.text || '';
       ['red', 'full', 'siren', 'vibrate', 'torch', 'jam'].forEach(function (k) { if (a[k] == null) a[k] = true; });
+      a.light = a.light === '-' ? '-' : lightKey(a.light);   // С3-2: момент света ('' — как у всех, '-' — не сообщать)
       a.sirenSec = a.sirenSec == null || a.sirenSec === '' ? 10 : Math.max(0, +a.sirenSec || 0);   // П67 (192): сирена на телефоне, с; 0 — пока авария
     });
     g.glitches = Array.isArray(g.glitches) ? g.glitches : [];
@@ -659,6 +660,7 @@
     g.theft = normTheft(g.theft);   // П65 (К12-б)
     g.tablets = normTablets(g.tablets);   // П68 (К12-г)
     g.cascade = normCascade(g.cascade);   // П69
+    g.light = normLight(g.light);   // С3-2: свет на игре
     g.flowers = normFlowers(g.flowers);   // П70
     g.final = normFinal(g.final);   // П72
     g.tcam = normTcam(g.tcam);   // П74
@@ -919,6 +921,126 @@
     return prev == null || prev < 0 ? s : Math.min(1, Math.max(s, prev + 0.05));
   }
   function cascadeVol(c, level) { var lo = Math.min(0.85, c.minVol / 100); return lo + (0.85 - lo) * level; }
+  /* ---------- С3-2: свет на игре (программа «Свет», дверь /light центра — docs/06, 2д) ----------
+     Центр сообщает «Свету», что происходит, ключами моментов; чем светить, решает «Свет». game.light:
+       on — центр открывает дверь;
+       pro, inter, fin — ключи пролога (главы ещё нет), интерлюдии, финала; у глав — chapters[].light (пусто — ch1, ch2…);
+       eve, alarm, trip, casc — поверх главы: пауза после конца дня, авария у всех, экспедиция, каскад ('' — не сообщать);
+         у аварийного режима свой ключ — alarms[].light ('' — как у всех, '-' — не сообщать);
+       moments — [{id, key, name, when: [{var, op, value}], chapters}]: свои моменты поверх главы — пока условия верны; без условий —
+         только действием «Свет» или с пульта;
+       systems — [{id, key, name, v, row, tasks, urgent}]: показатель системы — общая переменная v (0 — не открыта, 1 — требует ремонта,
+         2 и больше — работает), строка каскада row, задания (есть открытые — «ремонтировалась»), срочная поломка urgent;
+         пусто — строки каскада по порядку: sys1, sys2…
+       total — {by: 'tasks' | 'systems' | 'var' | '', key, v, max}: общий прогресс, %.
+     Действие «Свет» — ключи центра light:<момент> = {at, until — 0: пока не уберут} и lightscene = {key, at} (показать именно это);
+     ev: true — короткое событие, длится сколько настроено в «Свете».
+     lightRule(game) — всё это для центра (правило {on: 'light'}); lightNow(правило, st, now) → {chapter, on, scene, gauges} — то же
+     считает центр (SgLight.java); менять — в обоих местах, сверяет tests/net-test.mjs. */
+  var LIGHT_SRC = [['pro', 'Пролог (глава ещё не началась)', 'prologue'], ['inter', 'Интерлюдия', 'interlude'], ['fin', 'Финал', 'finale'],
+    ['eve', 'Пауза после конца дня', 'evening'], ['alarm', 'Аварийный режим у всех', 'alarm'], ['trip', 'Экспедиция', 'expedition'], ['casc', 'Каскад поломок', 'alarm']];
+  var LIGHT_NAMES = { prologue: 'Пролог', interlude: 'Интерлюдия', finale: 'Финал', evening: 'Вечер', alarm: 'Тревога', expedition: 'Экспедиция', failure: 'Сбой не устранён' };
+  var LIGHT_ST = { work: 'работает', repair: 'ремонтировалась', broken: 'требует ремонта', closed: 'не открыта' };
+  function lightKey(v) { v = String(v == null ? '' : v).trim(); return /^[\wа-яё.:-]{1,40}$/i.test(v) ? v : ''; }
+  function lightConds(l) { return (Array.isArray(l) ? l : []).filter(function (w) { return w && typeof w === 'object'; }).map(function (w) { w.var = String(w.var || ''); w.op = w.op || '='; if (w.value == null) w.value = ''; return w; }); }
+  function normLight(x) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+    x.on = x.on !== false;
+    LIGHT_SRC.forEach(function (s) { x[s[0]] = typeof x[s[0]] === 'string' ? x[s[0]].trim() : s[2]; });
+    x.moments = (Array.isArray(x.moments) ? x.moments : []).filter(function (m) { return m && typeof m === 'object'; }).map(function (m) {
+      m.id = m.id || uid('lm'); m.key = String(m.key || '').trim(); m.name = String(m.name || ''); m.when = lightConds(m.when); m.chapters = Array.isArray(m.chapters) ? m.chapters : []; return m;
+    });
+    x.systems = (Array.isArray(x.systems) ? x.systems : []).filter(function (s) { return s && typeof s === 'object'; }).map(function (s, i) {
+      s.id = s.id || uid('ls'); s.key = String(s.key || 'sys' + (i + 1)).trim(); s.name = String(s.name || ''); s.v = String(s.v || ''); s.row = String(s.row || '');
+      s.tasks = Array.isArray(s.tasks) ? s.tasks : []; s.urgent = lightConds(s.urgent); return s;
+    });
+    var t = x.total = x.total && typeof x.total === 'object' ? x.total : {};
+    t.by = ['tasks', 'systems', 'var', ''].indexOf(t.by) >= 0 ? t.by : 'tasks'; t.key = String(t.key || 'total').trim(); t.v = String(t.v || ''); t.max = +t.max > 0 ? +t.max : 100;
+    return x;
+  }
+  /* моменты, которые центр этой игры может назвать: [[ключ, подпись]] — для списков действия и пульта */
+  function lightKeys(game) {
+    var L = game.light && game.light.moments ? game.light : normLight(game.light), out = [], seen = {};
+    function put(k, n) { k = lightKey(k); if (k && !seen[k]) { seen[k] = 1; out.push([k, n || LIGHT_NAMES[k] || k]); } }
+    put(L.pro); (game.chapters || []).forEach(function (c, i) { put(c.light || 'ch' + (i + 1), c.name || 'Глава ' + (i + 1)); }); put(L.inter); put(L.fin);
+    L.moments.forEach(function (m) { put(m.key, m.name); });
+    put(L.alarm); (game.alarms || []).forEach(function (a) { if (a.light && a.light !== '-') put(a.light); });
+    put(L.trip); put(L.eve); put(L.casc);
+    return out;
+  }
+  function lightRule(game) {
+    var L = game.light && game.light.moments ? game.light : normLight(game.light), n = (game.chapters || []).length;
+    if (!L.on) return null;
+    function conds(l) {   // личные переменные — не сюда: свет один на всех
+      return l.filter(function (w) { var v = sharedVar(game, w.var); return v && !v.personal; }).map(function (w) { var i = initOf(sharedVar(game, w.var)); return { k: 'var:' + w.var, op: w.op, v: termValue(w.value), i: i === undefined || i === '' ? null : termValue(i) }; });
+    }
+    function done(t) { return t.mode === 'each' ? taskCands(game, t).map(function (id) { return taskKey(t.id, id); }) : [taskKey(t.id)]; }
+    var r = { id: 'light', on: 'light', emit: [], base: [], al: {}, when: [], sys: [], pause: [] };
+    LIGHT_SRC.forEach(function (s) { r[s[0]] = lightKey(L[s[0]]); });
+    (game.chapters || []).forEach(function (c, i) { r.base.push(lightKey(c.light) || 'ch' + (i + 1)); if (chapterFlow(game, i + 1).pause) r.pause.push(i + 1); });
+    (game.alarms || []).forEach(function (a) { if (a.light) r.al[a.id] = a.light === '-' ? '' : lightKey(a.light); });
+    L.moments.forEach(function (m) { var a = conds(m.when); if (lightKey(m.key) && m.when.length && a.length === m.when.length) r.when.push({ key: lightKey(m.key), a: a, ch: m.chapters.map(Number) }); });
+    var rows = (game.cascade && game.cascade.rows) || [];
+    (L.systems.length ? L.systems : rows.map(function (x, i) { return { key: 'sys' + (i + 1), name: x.name, v: '', row: x.name, tasks: [], urgent: [] }; })).forEach(function (s) {
+      var v = sharedVar(game, s.v), i = v && !v.personal ? initOf(v) : undefined, u = conds(s.urgent);
+      if (!lightKey(s.key)) return;
+      r.sys.push({ id: lightKey(s.key), name: String(s.name || s.row || s.key).slice(0, 40), k: v && !v.personal ? 'var:' + s.v : '', i: i === undefined || i === '' ? null : termValue(i), row: s.row,
+        t: s.tasks.map(function (id) { return byId(game.tasks || [], id); }).filter(Boolean).map(tn).map(function (t) { return { o: 'taskopen:' + t.id, need: !!t.open, p: t.after.map(function (id) { return byId(game.tasks || [], id); }).filter(function (q) { return q && q.id !== t.id; }).map(tn).map(done), d: done(t), a: t.chapter, b: taskLast(t) }; }),
+        u: u.length === s.urgent.length ? u : [] });
+    });
+    if (L.total.by && lightKey(L.total.key)) {
+      var tv = sharedVar(game, L.total.v);
+      r.total = { id: lightKey(L.total.key), by: L.total.by };
+      if (L.total.by === 'var') { if (tv && !tv.personal) { r.total.k = 'var:' + L.total.v; r.total.i = num(initOf(tv)); r.total.max = L.total.max; } else delete r.total; }
+      if (L.total.by === 'tasks') r.total.t = (game.tasks || []).map(tn).filter(function (t) { return !t.opt; }).map(function (t) { return { d: done(t), a: t.chapter, b: taskLast(t) }; });
+    }
+    r.n = n;
+    return r;
+  }
+  function lightNow(r, st, now) {
+    var out = { chapter: '', on: [], scene: '', gauges: {} };
+    st = st || {};
+    if (!r) return out;
+    function put(k) { if (k && out.on.indexOf(k) < 0) out.on.push(k); }
+    function yes(l) { return l.every(function (w) { return centerTest(st[w.k] === undefined || st[w.k] === null ? w.i : st[w.k], w.op, w.v); }); }
+    function closed(l) { var c = 0; l.forEach(function (k) { var v = st[k]; if (v && (v.st === 'done' || v.st === 'drop')) c++; }); return l.length ? c / l.length : 1; }
+    var c = st.chapter || null, n = (c && c.n) || 1, iv = st.inter, al = st.alarm, tr = st.trip, ca = st.cascade, run = !!(ca && ca.on === true && !ca.end), inter = !!(c && iv && iv.n === n && st['interdone:' + n] !== true);
+    out.chapter = st.final && r.fin ? r.fin : !c ? r.pro || r.base[0] || '' : inter && r.inter ? r.inter : r.base[n - 1] || 'ch' + n;
+    r.when.forEach(function (m) { if ((!m.ch.length || m.ch.indexOf(n) >= 0) && yes(m.a)) put(m.key); });
+    if (al && al.on === true) put(r.al[al.id] !== undefined ? r.al[al.id] : r.alarm);
+    if (run) put(r.casc);
+    if (tr && tr.st === 'on') put(r.trip);
+    if (c && !st.final && !inter && st['daydone:' + n] === true && r.pause.indexOf(n) >= 0) put(r.eve);
+    Object.keys(st).sort().forEach(function (k) { var v = st[k]; if (k.indexOf('light:') === 0 && v && (!v.until || v.until > now)) put(lightKey(k.slice(6))); });
+    var sc = st.lightscene; out.scene = sc ? lightKey(sc.key) : '';
+    var all = 0, good = 0;
+    r.sys.forEach(function (s) {
+      var g = null, v = s.k ? (st[s.k] === undefined || st[s.k] === null ? s.i : st[s.k]) : null;
+      if (run && s.row && Array.isArray(ca.bad)) { var bad = ca.bad.indexOf(s.row) >= 0; g = { s: bad ? 'broken' : 'work', u: bad }; }
+      else if (s.k) {
+        var x = v === true ? 2 : num(v);
+        g = { s: x <= 0 ? 'closed' : x < 2 ? 'broken' : 'work', u: false };
+        if (g.s === 'broken' && s.u.length && yes(s.u)) g.u = true;
+        if (g.s === 'work' && c && s.t.some(function (t) { return n >= t.a && n <= t.b && ((st[t.o] && st[t.o].late) || ((!t.need || st[t.o]) && t.p.every(function (l) { return closed(l) > 0; }))) && closed(t.d) < 1; })) g.s = 'repair';
+      }
+      if (!g) return;
+      g.name = s.name; out.gauges[s.id] = g; all++; if (g.s === 'work' || g.s === 'repair') good++;
+    });
+    var T = r.total, v2 = -1;
+    if (T && T.by === 'systems') { if (all) v2 = 100 * good / all; }
+    else if (T && T.by === 'var') v2 = 100 * num(st[T.k] === undefined || st[T.k] === null ? T.i : st[T.k]) / T.max;
+    else if (T && T.by === 'tasks') { var q = T.t.filter(function (t) { return n >= t.a && n <= t.b; }); if (q.length) v2 = 100 * q.reduce(function (a, t) { return a + closed(t.d); }, 0) / q.length; }
+    if (T && v2 >= 0) out.gauges[T.id] = { v: Math.max(0, Math.min(100, Math.floor(v2 + 0.5))) };
+    return out;
+  }
+  /* сравнение, как у центра (SgCenter.test): числа — числами, остальное — текстом */
+  function centerTest(v, op, w) {
+    function n(x) { if (typeof x === 'number') return x; if (typeof x !== 'string' || !/^\s*[-+]?(\d+([.,]\d*)?|[.,]\d+)\s*$/.test(x)) return null; return Number(x.trim().replace(',', '.')); }
+    var x = n(v), y = n(w);
+    if (x !== null && y !== null) return op === '>' ? x > y : op === '>=' ? x >= y : op === '<' ? x < y : op === '<=' ? x <= y : op === '!=' ? x !== y : x === y;
+    var a = v == null ? '' : String(v).trim().toLowerCase(), b = w == null ? '' : String(w).trim().toLowerCase();
+    return op === '!=' ? a !== b : op === '=' || !op ? a === b : false;
+  }
   /* П67 (К13; 06, 367, 884): речь по кускам — src/player/speech.js; sec — сколько звучит кусок (самый длинный), spread — разнос, с */
   function normSpeech(x) {
     x = x && typeof x === 'object' ? x : {};
@@ -1289,6 +1411,7 @@
     c.screen = String(c.screen || ''); c.sub = String(c.sub || '');
     c.wipe = c.wipe == null ? i > 0 : !!c.wipe;
     c.reboot = !!c.reboot;
+    c.light = lightKey(c.light);   // С3-2: момент света (пусто — ch и номер)
     c.inter = normInter(c.inter);
     return c;
   }
@@ -3067,7 +3190,7 @@
     open: 'Открыть блоки', notify: 'Уведомление', alarm: 'Аварийный режим', dep: 'Зависимость', censor: 'Фильтр цензуры', lock: 'Блокировка приложений', final: 'Финал: ожидание и личное «после»', letterback: 'Письма вернулись', duel: 'Потасовка', speech: 'Речь с телефонов', topline: 'Строка вверху экрана', temp: 'Временный перехват', glitch: 'Сбой / состояние', fix: 'Убрать сбой',
     ask: 'Запрос «подтвердить / отклонить»', room: 'Отсек (открыть, закрыть, улучшить)', module: 'Функция приложения', app: 'Открыть прибор', chapter: 'Глава для всех', term: 'Переменная терминала',
     event: 'Событие (для правил и терминала)', countdown: 'Обратный отсчёт', vote: 'Голосование', color: 'Цвет интерфейса',
-    torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
+    torch: 'Вспышка (фонарик)', beep: 'Короткий сигнал', light: 'Свет (лента)', game: 'Мини-игра', spykind: 'Вид перехвата (шпионаж)', task: 'Задание (выполнено / открыть / снять)'
   };
   /* П16 (основа 2): события телефона — условие правила «на телефоне» (выполняет сам телефон). seconds — «дольше N с». */
   var PHONE_SENSORS = [['shake', 'встряхнули'], ['facedown', 'положили экраном вниз'], ['faceup', 'перевернули экраном вверх'], ['flip', 'перевернули (вниз или вверх)'],
@@ -3144,6 +3267,12 @@
       else if (a.type === 'app') route(a, 'app', { id: a.app });
       else if (a.type === 'speech') out.net.push({ t: 'set', key: 'speech', value: a.on === false ? null : { id: a.speech || '', at: now }, local: true });   // П67
       else if (a.type === 'topline') out.net.push({ t: 'set', key: 'topline', value: a.text ? { text: a.text, until: +a.seconds > 0 ? plus(+a.seconds * 1000) : 0 } : null, local: true });
+      else if (a.type === 'light') {   // С3-2: момент света; flash — короткое событие (sec пусто — сколько настроено в «Свете»), scene — показать именно это
+        var lk = lightKey(a.key), ls = Math.max(0, Math.min(3600, +a.seconds || 0));
+        if (a.op === 'auto') out.net.push({ t: 'set', key: 'lightscene', value: null, local: true });
+        else if (lk && a.op === 'scene') out.net.push({ t: 'set', key: 'lightscene', value: { key: lk, at: now }, local: true });
+        else if (lk) out.net.push({ t: 'set', key: 'light:' + lk, value: a.op === 'off' ? null : a.op === 'on' ? { at: now, until: 0 } : ls ? { at: now, until: plus(ls * 1000) } : { at: now, ev: true }, local: a.op === 'on' || a.op === 'off' });
+      }
       else if (a.type === 'duel') out.net.push({ t: 'set', key: 'duelreq', value: { at: now, to: Array.isArray(a.to) ? a.to : [] }, local: true });   // П64
       else if (a.type === 'temp') {   // П61: открыть персонажам / больше не открывать никому
         if (a.op === 'stop') out.net.push({ t: 'set', key: 'temp:stop', value: { at: now }, local: true });
@@ -3485,6 +3614,9 @@
       list.push({ id: 'n-' + n.id, on: 'state', key: 'chapter', n: n.chapter,
         emit: delayAll(emit([{ type: 'notify', notice: n.id, to: n.to }]), n.minutes * 60000) });
     });
+    // С3-2: свет — центр сам считает, что сообщить программе «Свет»
+    var lr = lightRule(game);
+    if (lr) list.push(lr);
     game.votes.forEach(function (v) {
       if (v.every > 0) list.push({ id: 'v-' + v.id, on: 'every', every: v.every * 60000, chapters: v.chapters, emit: voteMessages(v, '{{now}}') });
     });
@@ -4895,7 +5027,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, normLight: normLight, lightKey: lightKey, lightKeys: lightKeys, lightRule: lightRule, lightNow: lightNow, LIGHT_SRC: LIGHT_SRC, LIGHT_NAMES: LIGHT_NAMES, LIGHT_ST: LIGHT_ST, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

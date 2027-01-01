@@ -18,8 +18,8 @@ export function buildJava() {
   rmSync(cls, { recursive: true, force: true });
   mkdirSync(cls, { recursive: true });
   const src = resolve(root, 'android/app/src/main/java/ru/signaly/net');
-  execFileSync('javac', ['-encoding', 'UTF-8', '-Xlint:none', '-d', cls, ...['SgJson', 'SgWs', 'SgCenter', 'SgLink', 'SgSeen', 'SgVad', 'SgVoiceCore', 'SgB64', 'SgReplica', 'SgPhoneCore', 'SgInbox', 'SgCalls'].map((n) => `${src}/${n}.java`),
-    resolve(root, 'tests/java/LinkCheck.java'), resolve(root, 'tests/java/VoiceCheck.java'), resolve(root, 'tests/java/BackupCheck.java'), resolve(root, 'tests/java/ReplicaPhone.java'), resolve(root, 'tests/java/PhoneCheck.java'), resolve(root, 'tests/java/InboxCheck.java'), resolve(root, 'tests/java/CallCheck.java')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('javac', ['-encoding', 'UTF-8', '-Xlint:none', '-d', cls, ...['SgJson', 'SgWs', 'SgCenter', 'SgLight', 'SgLink', 'SgSeen', 'SgVad', 'SgVoiceCore', 'SgB64', 'SgReplica', 'SgPhoneCore', 'SgInbox', 'SgCalls'].map((n) => `${src}/${n}.java`),
+    resolve(root, 'tests/java/LinkCheck.java'), resolve(root, 'tests/java/LightCheck.java'), resolve(root, 'tests/java/VoiceCheck.java'), resolve(root, 'tests/java/BackupCheck.java'), resolve(root, 'tests/java/ReplicaPhone.java'), resolve(root, 'tests/java/PhoneCheck.java'), resolve(root, 'tests/java/InboxCheck.java'), resolve(root, 'tests/java/CallCheck.java')], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
 export async function startCenter(port, file, more) {
