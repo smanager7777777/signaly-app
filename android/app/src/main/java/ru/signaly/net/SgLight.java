@@ -230,7 +230,7 @@ final class SgLight {
     Map<String, Object> ch = obj(st.get("chapter")), iv = obj(st.get("inter")), al = obj(st.get("alarm")), tr = obj(st.get("trip")), ca = obj(st.get("cascade"));
     long n = ch == null ? 1 : Math.max(1, l(ch, "n", 1));
     List<Object> base = a(r.get("base"));
-    boolean run = ca != null && Boolean.TRUE.equals(ca.get("on")) && !truthy(ca.get("end")), fin = truthy(st.get("final"));
+    boolean run = ca != null && Boolean.TRUE.equals(ca.get("on")) && !truthy(ca.get("end")), fin = truthy(st.get("final")) && !(obj(st.get("final")) != null && "wait".equals(obj(st.get("final")).get("st")));   // «ожидание решения» — ещё не финал (П-182)
     boolean inter = ch != null && iv != null && l(iv, "n", 0) == n && !Boolean.TRUE.equals(st.get("interdone:" + n));
     String first = base.isEmpty() ? "" : String.valueOf(base.get(0));
     out.put("chapter", fin && !str(r, "fin").isEmpty() ? str(r, "fin") : ch == null ? (str(r, "pro").isEmpty() ? first : str(r, "pro")) : inter && !str(r, "inter").isEmpty() ? str(r, "inter")

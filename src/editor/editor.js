@@ -2464,7 +2464,7 @@
       h('div', { class: 'card light-card' }, check('Центр сообщает программе «Свет», что происходит', L, 'on', render),
         L.on ? h('div', {}, h('h3', { text: 'Главы' }), h('div', { class: 'grid3' }, g.chapters.map(function (c, i) { return fld(c.name || 'Глава ' + (i + 1), c, 'light', { placeholder: 'ch' + (i + 1) }); })), hint('Пусто — ch1, ch2… ' + keyHint)) : null),
       !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Что ещё центр узнаёт сам' }), h('div', { class: 'grid3' }, SG.LIGHT_SRC.map(function (s) { return fld(s[1], L, s[0], { placeholder: 'не сообщать' }); })),
-        hint('Пролог, интерлюдия и финал — вместо главы, остальное — поверх неё. Пусто — центр промолчит, останется свет главы.'),
+        hint('Пролог, интерлюдия и финал — вместо главы, остальное — поверх неё. Финал — с личного «после» на телефонах, «ожидание решения» — ещё глава. Пусто — центр промолчит, останется свет главы.'),
         g.alarms.length ? h('details', {}, h('summary', { text: 'Свой свет у аварийных режимов' }), hint('Пусто — «' + (L.alarm || 'не сообщать') + '», как у всех. Знак «-» — при этой аварии свет не менять.'), h('div', { class: 'grid3' }, g.alarms.map(function (a) { return fld(a.name || '?', a, 'light', { placeholder: L.alarm }); }))) : null),
       !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Свои моменты поверх главы' }), hint('С условиями — горит, пока все условия верны. Без условий — включается действием «Свет (лента)» у кода или правила и с пульта.'),
         L.moments.map(function (m, i) {

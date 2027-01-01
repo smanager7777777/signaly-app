@@ -65,6 +65,9 @@ if (process.argv[1] && process.argv[1].endsWith('light-test.mjs')) {
   ok(JSON.stringify(A([{ type: 'light', key: 'flash', op: 'flash' }, { type: 'light', key: 'flash', op: 'flash', seconds: '5' }, { type: 'light', key: 'flash', op: 'on' }, { type: 'light', key: 'flash', op: 'off' }, { type: 'light', key: 'ch1', op: 'scene' }, { type: 'light', op: 'auto' }]).map((m) => [m.key, m.value])) ===
     JSON.stringify([['light:flash', { at: 1000, ev: true }], ['light:flash', { at: 1000, until: 6000 }], ['light:flash', { at: 1000, until: 0 }], ['light:flash', null], ['lightscene', { key: 'ch1', at: 1000 }], ['lightscene', null]]), 'действие «Свет»: событие, на время, включить, убрать, показать, вернуть');
 
+  const fin = (st) => SG.lightNow(R, { chapter: { n: 1, at: 1 }, final: st }, 500).chapter;
+  ok(fin({ st: 'wait' }) === 'ch1' && fin({ st: 'after', end: 1 }) === 'finale' && fin(null) === 'ch1', '«ожидание решения» — ещё глава, финал — с личного «после»');
+
   // --- центр считает то же, что logic.js
   buildJava();
   let seed = 7; const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; }, pick = (l) => l[rnd(l.length)];
