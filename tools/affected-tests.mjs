@@ -26,6 +26,8 @@ export const SETS = {
   'raw-fields': { cmd: 'node tests/raw-fields.mjs playwright', sec: 30 },
   'sstv-test': { cmd: 'node tests/sstv-test.mjs', sec: 60 },
   'net-test': { cmd: 'node tests/net-test.mjs', sec: 60, net: true },
+  'ask-test': { cmd: 'node tests/ask-test.mjs', sec: 20, net: true },   // С3-5: вопросы ассистенту
+  'ask-e2e': { cmd: 'node tests/ask-e2e.mjs playwright SHOTS', sec: 50, net: true },
   'light-test': { cmd: 'node tests/light-test.mjs', sec: 25, net: true },   // С3-2: дверь /light для программы «Свет»
   'e2e': { cmd: 'node tests/e2e.mjs playwright SHOTS', sec: 120 },
   'story-e2e': { cmd: 'node tests/story-e2e.mjs playwright SHOTS', sec: 90, net: true },
@@ -50,18 +52,20 @@ export const SETS = {
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
 export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes', 'mech-voice', 'mech-scene'];
-const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e', 'net-e2e', 'raw-fields'];
-const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e', 'net-e2e', 'raw-fields'];
+const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e', 'ask-e2e', 'net-e2e', 'raw-fields'];
+const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e', 'ask-e2e', 'net-e2e', 'raw-fields'];
 
 // Таблица «файл → наборы» (та же — docs/00, п. 5). Первое совпадение не останавливает: наборы складываются.
 export const RULES = [
-  [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'light-test', 'net-e2e', 'flow-e2e', 'desk-e2e', 'scr-e2e', 'course-e2e']],
+  [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'light-test', 'ask-test', 'net-e2e', 'flow-e2e', 'desk-e2e', 'scr-e2e', 'course-e2e']],
   [/^android\/.*\.java$/, ['android-check']],
   [/^tests\/java\//, ['javac', 'net-test', 'light-test']],
+  [/^src\/player\/assist\.js$/, ['ask-e2e', 'desk-e2e']],   // С3-5
+  [/^android\/.*\/SgAsk\.java$/, ['ask-e2e']],
   [/^src\/player\/light\.js$/, ['light-e2e', 'desk-e2e']],   // С3-2: свет на пульте
-  [/^src\/common\/logic\.js$/, ['light-test', 'raw-fields', 'e2e', 'story-e2e', 'tasks-e2e', 'day-e2e', 'flow-e2e', 'course-e2e', ...MECH]],
+  [/^src\/common\/logic\.js$/, ['light-test', 'ask-test', 'raw-fields', 'e2e', 'story-e2e', 'tasks-e2e', 'day-e2e', 'flow-e2e', 'course-e2e', ...MECH]],
   [/^src\/common\/(sstv|modem)\.js$/, ['sstv-test', 'e2e']],
-  [/^src\/editor\//, ['raw-fields', 'e2e', 'light-e2e']],
+  [/^src\/editor\//, ['raw-fields', 'e2e', 'light-e2e', 'ask-e2e']],
   [/^src\/player\/story\.js$/, ['raw-fields', 'story-e2e', 'day-e2e']],   // П50: непрочитанное — занятость и «конец дня»
   [/^src\/player\/keep\.js$/, ['raw-fields', 'flow-e2e']],   // В4: персонаж на другом телефоне
   [/^tests\/bad-net\.mjs$/, ['terminal-test', 'scr-e2e']],

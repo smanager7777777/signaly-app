@@ -829,6 +829,7 @@ public class SgCenter implements SgWs.Handler {
     truthsReset();
     light.sync();
     light.tell = true;
+    light.ask.tell = true;
     dirty = true;
   }
 

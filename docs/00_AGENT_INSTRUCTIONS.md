@@ -37,6 +37,7 @@
    | `src/player/flow.js`, `speech.js` | course-e2e (`speech.js` — ещё mech-scene) |
    | `src/desk/*`, `desk/*` | desk-e2e, scr-e2e, course-e2e, light-e2e (сама программа — `tests/desk-app.mjs`: локально под `xvfb-run`, в сборке — на Windows) |
    | `src/player/light.js` | light-e2e, desk-e2e (С3-2) |
+   | `src/player/assist.js`, `SgAsk.java` | ask-test, ask-e2e (С3-5) |
    | `src/player/over.js` | desk-e2e, scr-e2e, course-e2e, day-e2e |
    | `src/player/master.js` | desk-e2e, course-e2e, net-e2e, tasks-e2e, vox-e2e, day-e2e, flow-e2e, все mech-* |
    | `src/player/vox.js` | raw-fields, e2e, vox-e2e (П49: «Новые голоса») |
@@ -90,6 +91,7 @@
 | `src/player/cascade.js` | П69 (К12, К14): каскад поломок — ремонт системы («круг» через `P.startGame('', 1, игра)`), крики, карточка пульта; поля — `normCascade`, громкость — `cascadeLevel`, `cascadeVol`. «Круг» — `KINDS.circle` в `games.js`, числа — `circleRing`, `circleStages`. Громко с заданной громкостью и обрывом — `P.loudCry`, `P.loudStop` (`feat.js`) |
 | `src/player/tcam.js` | П74 (К14; 526): камера телефона — каналом на терминале; обёртка `getUserMedia` — любой другой запрос камеры закрывает её; поля — `normTcam` |
 | `src/player/light.js`, `net/SgLight.java` | С3-2: свет на игре (`docs/06`, 2д). Центр — дверь `/light` для программы «Свет» (`signaly-light`, `DOOR.md`), расчёт «что сообщить» — `SgLight.now` = `SG.lightNow` (менять оба); поля — `game.light` (`normLight`), `chapters[].light`, `alarms[].light`, действие `light` (`op`: flash, on, off, scene, auto; `key`; `seconds`). Пульт — карточка «СВЕТ» (ЭФФЕКТЫ), `P.lightSum` — шапка ноутбука и внимание; ключ — `admin` `light` |
+| `src/player/assist.js`, `net/SgAsk.java` | С3-5: вопросы ассистенту (`docs/06`, 2е) — строка в СВЗ, окно `#asw`, `P.assistCard` и `P.assistSum` на пульте и ноутбуке; поля — `game.assist` (`normAssist`, `assistOpen`, `assistRule`) |
 | `src/player/keep.js` | В4: копия данных персонажа — на центр (`keep`), другой телефон с тем же входом продолжает с того же места; берёт копию только телефон, где персонаж ещё ничего не делал; `P.keepSend` — для проверок |
 | `src/player/flowers.js` | П70 (К4): предмет на бейдж другого — цвет, музыка, видео с камер друг друга; поля — `normFlowers` |
 | `src/player/guard.js` | П71 (К1): ознакомительная версия (`game.intro`; пакет — `SG.introPack`), блокировка после игры (ключ `lock`, `state.locked`), запрет копирования (`body.nocopy`, `P.noCopy`) и снимков экрана (плагин `secure` — FLAG_SECURE; у мастера и тестировщика — нет) |
