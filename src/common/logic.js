@@ -1005,7 +1005,7 @@
     function yes(l) { return l.every(function (w) { return centerTest(st[w.k] === undefined || st[w.k] === null ? w.i : st[w.k], w.op, w.v); }); }
     function closed(l) { var c = 0; l.forEach(function (k) { var v = st[k]; if (v && (v.st === 'done' || v.st === 'drop')) c++; }); return l.length ? c / l.length : 1; }
     var c = st.chapter || null, n = (c && c.n) || 1, iv = st.inter, al = st.alarm, tr = st.trip, ca = st.cascade, run = !!(ca && ca.on === true && !ca.end), inter = !!(c && iv && iv.n === n && st['interdone:' + n] !== true);
-    var fin = !!(st.final && st.final.st !== 'wait');   // «ожидание решения» и две минуты тишины — ещё не финал (П-182)
+    var fin = !!(st.final && st.final.st !== 'wait');   // «ожидание решения» — ещё не финал (П-182)
     out.chapter = fin && r.fin ? r.fin : !c ? r.pro || r.base[0] || '' : inter && r.inter ? r.inter : r.base[n - 1] || 'ch' + n;
     r.when.forEach(function (m) { if ((!m.ch.length || m.ch.indexOf(n) >= 0) && yes(m.a)) put(m.key); });
     if (al && al.on === true) put(r.al[al.id] !== undefined ? r.al[al.id] : r.alarm);

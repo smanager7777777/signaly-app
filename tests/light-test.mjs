@@ -166,6 +166,11 @@ if (process.argv[1] && process.argv[1].endsWith('light-test.mjs')) {
   again.send({ t: 'say', on: true, sec: 5 });
   const c1 = await P.wait((m) => m.t === 'state' && m.key === 'censor:all' && m.value && m.value.until > Date.now() + 4000); ok(!!c1, 'ассистент говорит — фильтр цензуры у всех молчит до срока');
   again.send({ t: 'say', on: false }); ok(!!(await P.wait((m) => m.t === 'state' && m.key === 'censor:all' && m.value && m.value.until < Date.now() + 2000 && m.value.at > c1.value.at)), 'договорил — фильтр вернётся через полторы секунды');
+  again.send({ t: 'say', on: true, id: 'q1', max: 6000 }); await sleep(300); const n1 = P.got.filter((m) => m.key === 'censor:all').length, u1 = P.got.filter((m) => m.key === 'censor:all').pop().value.until;
+  ok(u1 > Date.now() + 5500 && u1 < Date.now() + 8000, '«max» из «Света» — миллисекунды');
+  again.send({ t: 'say', on: true, id: 'q1', max: 5700 }); await sleep(300); ok(P.got.filter((m) => m.key === 'censor:all').length === n1, 'повтор «говорит» с тем же сроком телефоны не будит');
+  again.send({ t: 'say', on: true, id: 'q1', max: 9000 }); await sleep(300); ok(P.got.filter((m) => m.key === 'censor:all').pop().value.until > u1 + 2000, 'говорит дольше — срок отодвигается');
+  again.send({ t: 'say', on: false, id: 'q1' }); await sleep(300); ok(P.got.filter((m) => m.key === 'censor:all').pop().value.until < Date.now() + 2000, 'после повторов «договорил» по-прежнему возвращает фильтр');
   set('censor:all', { off: true, at: 1 }); await sleep(100); again.send({ t: 'say', on: true, sec: 5 }); await sleep(200);
   ok(P.got.filter((m) => m.key === 'censor:all').pop().value.off === true, 'мастер выключил фильтр — «говорит» его не включает');
 

@@ -116,20 +116,22 @@ final class SgLight {
       for (Object k : a(o.get("unknown"))) if (un.size() < 12) un.add(cut(k, 40));
       q.put("unknown", un);
       tell = true;
-    } else if ("say".equals(t)) say(b(o, "on"), l(o, "sec", 15));
+    } else if ("say".equals(t)) say(b(o, "on"), l(o, "max", l(o, "sec", 15) * 1000));   // max — мс (Свет-26), sec — как было в П-181
   }
   static String cut(Object v, int n) { String t = v == null ? "" : String.valueOf(v).replaceAll("[\\x00-\\x1f<>]", " ").trim(); return t.length() > n ? t.substring(0, n) : t; }
 
-  /** Ассистент говорит из колонок: фильтр цензуры на телефонах молчит, пока он не кончит (30, раздел 4). Говорит дольше sec — «Свет» повторяет
+  /** Ассистент говорит из колонок: фильтр цензуры на телефонах молчит, пока он не кончит (30, раздел 4). Говорит дольше — «Свет» повторяет
    *  сообщение; оборвалась связь или программа упала — срок выйдет сам. Выключенный мастером фильтр не трогаем. */
-  void say(boolean on, long sec) {
+  void say(boolean on, long ms) {
     long t = SgCenter.now();
     Map<String, Object> was = m(c.state.get("censor:all"));
     long held = l(was, "until", 0);
     if (b(was, "off") || (held > t && held != sayUntil && held > t + 60000)) return;   // выключен или «не слушать» поставил мастер, и надолго
     if (!on && (sayUntil <= t || held != sayUntil)) return;
-    sayUntil = on ? t + Math.max(1, Math.min(60, sec)) * 1000 + 1500 : t + 1500;
-    if (on && held > sayUntil) { sayUntil = 0; return; }
+    long till = on ? t + Math.max(1000, Math.min(60000, ms)) + 1500 : t + 1500;
+    if (on && held > t && held == sayUntil && Math.abs(till - held) < 1000) return;   // повтор раз в две секунды: срок тот же — телефоны не будим
+    if (on && held > till && held != sayUntil) { sayUntil = 0; return; }   // мастер дал молчать дольше
+    sayUntil = till;
     c.set(null, "censor:all", map("until", sayUntil, "at", t));
   }
   void hush() { if (live.isEmpty() && sayUntil > SgCenter.now() + 1500) say(false, 0); }
