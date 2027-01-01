@@ -2447,7 +2447,7 @@
     var g = P.game, A = g.assist = SG.normAssist(g.assist), keys = SG.lightKeys(g), known = keys.map(function (k) { return k[0]; });
     function box(k, nm) {
       var c = h('input', { type: 'checkbox', checked: A.hush.indexOf(k) >= 0 });
-      c.addEventListener('change', function () { var i = A.hush.indexOf(k); if (c.checked && i < 0) A.hush.push(k); if (!c.checked && i >= 0) A.hush.splice(i, 1); changed(); });
+      c.addEventListener('input', function () { var i = A.hush.indexOf(k); if (c.checked && i < 0) A.hush.push(k); if (!c.checked && i >= 0) A.hush.splice(i, 1); changed(); });
       return h('label', {}, c, nm);
     }
     return h('div', { class: 'card', id: 'assist-ed' }, h('h3', { text: 'Ассистент: вопросы с телефонов' }),
