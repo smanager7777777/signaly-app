@@ -22,14 +22,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clean = (k) => String(k || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
 const sign = (key, who, a, b) => createHmac('sha256', clean(key)).update(who + ':' + a + ':' + b).digest('hex');
 
-class Sock {
+export class Sock {
   constructor(url) { this.got = []; this.closed = false; this.ws = new WebSocket(url); this.ws.onmessage = (e) => { const m = JSON.parse(e.data); this.got.push(m); if (this.on) this.on(m); }; this.ws.onclose = () => { this.closed = true; }; this.ws.onerror = () => {}; this.ready = new Promise((r) => { this.ws.onopen = r; }); }
   send(o) { this.ws.send(JSON.stringify(o)); }
   async wait(fn, ms = 3000) { const t = Date.now() + ms; while (Date.now() < t) { const x = this.got.find(fn); if (x) return x; await sleep(15); } return null; }
   close() { this.ws.close(); }
 }
 /* «Свет»: те же шаги, что windows/door.js, и то же понимание сообщений, что game.js */
-class Light extends Sock {
+export class Light extends Sock {
   constructor(port, key, name, o = {}) {
     super('ws://127.0.0.1:' + port + '/light');
     this.st = null; this.rev = 0; this.ev = []; this.ok = false; this.a = randomBytes(12).toString('hex');

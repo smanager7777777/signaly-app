@@ -115,3 +115,5 @@ table.mini .sm{color:var(--dim);font-size:12px}
 /* П15: «Кому» в таблице меню */
 .checks.small-checks{font-size:12px;max-height:96px;gap:2px 10px;max-width:260px}
 .limit-row{margin-top:-6px}
+.light-card .hint{color:var(--dim);font-size:12px;margin:4px 0 8px}
+.light-card details{margin:8px 0}

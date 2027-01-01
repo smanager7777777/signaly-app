@@ -3844,6 +3844,7 @@
       if (a.type === 'glitch') { o = byId(game.glitches || [], a.glitch); return 'сбой ' + q(o ? o.name : ''); }
       if (a.type === 'app') { o = toolOf(game, a.app); return 'прибор ' + q(o ? o.name : a.app); }
       if (a.type === 'event') return 'событие: ' + q(evLabel(a.name));
+      if (a.type === 'light') { var lk = lightKeys(game).filter(function (x) { return x[0] === a.key; })[0]; return a.op === 'auto' ? 'свет — по ходу игры' : (a.op === 'off' ? 'уберёт свет ' : 'свет ') + q(lk ? lk[1] : a.key); }
       if (a.type === 'term') return name('var', String(a.name).replace(/^\$/, '')) + (a.op === 'add' ? ' ' + (num(a.value) < 0 ? '−' : '+') + Math.abs(num(a.value)) : ' = ' + a.value);
       return ACTIONS[a.type] || a.type;
     }
@@ -4427,6 +4428,33 @@
     Object.keys(fa).forEach(function (id) { if (accIds(game).indexOf(id) < 0) err('Финал: личное «после» у удалённого персонажа.'); });
     if (fu.indexOf('"type":"final"') >= 0 && fu.indexOf('"st":"after"') >= 0) (game.accounts || []).forEach(function (a) { if (!a.tester && !finalText(game, a.id, 0) && ![1, 2, 3].every(function (n) { return finalText(game, a.id, n); })) warn('Финал: у «' + (a.name || '?') + '» нет личного «после» — экран просто закроется.'); });
     if (fu.indexOf('"type":"letterback"') >= 0 && !(game.tasks || []).some(function (t) { return t.perf === 'letter'; })) warn('«Письма вернулись»: в игре нет задания «письмо».');
+    // С3-2: свет
+    var LT = game.light && game.light.moments ? game.light : normLight(game.light);
+    if (LT.on) {
+      var lSeen = {}, lVar = function (nm, list) { list.forEach(function (w) { var v = sharedVar(game, w.var); if (!v) err(nm + ': в условии нет такой общей переменной («' + (w.var || 'не выбрана') + '»).'); else if (v.personal) err(nm + ': переменная «' + w.var + '» — у каждого своя, а свет один на всех.'); }); };
+      LIGHT_SRC.forEach(function (s) { if (LT[s[0]] && !lightKey(LT[s[0]])) err('Свет, «' + s[1] + '»: в ключе «' + LT[s[0]] + '» лишние знаки.'); });
+      LT.moments.forEach(function (m) { var nm = 'Свет, момент «' + (m.name || m.key || '?') + '»'; if (!lightKey(m.key)) err(nm + (m.key ? ': в ключе лишние знаки.' : ': нет ключа.')); lVar(nm, m.when); });
+      LT.systems.forEach(function (s) {
+        var nm = 'Свет, система «' + (s.name || s.key) + '»', v = s.v && sharedVar(game, s.v);
+        if (!lightKey(s.key)) err(nm + ': в ключе лишние знаки.');
+        if (lSeen[s.key]) err(nm + ': такой ключ уже есть у другой системы.');
+        lSeen[s.key] = 1;
+        if (s.v && !v) err(nm + ': общая переменная «' + s.v + '» удалена.'); else if (v && v.personal) err(nm + ': переменная «' + s.v + '» — у каждого своя.');
+        if (!s.v && !s.row) warn(nm + ': не выбраны ни переменная, ни строка каскада — на ленте её не будет.');
+        if (s.row && !((game.cascade || {}).rows || []).some(function (r) { return r.name === s.row; })) err(nm + ': в каскаде нет строки «' + s.row + '».');
+        s.tasks.forEach(function (id) { if (!byId(game.tasks || [], id)) err(nm + ': в связанных — удалённое задание.'); });
+        lVar(nm, s.urgent);
+      });
+      if (LT.total.by === 'var') lVar('Свет, общий прогресс', [{ var: LT.total.v }]);
+      if (LT.total.by && lSeen[LT.total.key]) err('Свет, общий прогресс: такой ключ уже есть у системы.');
+    }
+    var lActs = JSON.stringify(game.codes.concat(game.rules, game.tasks || [], game.games || [], game.trips || [], game.bags || [])).match(/\{[^{}]*"type":"light"[^{}]*\}/g) || [], lKnown = lightKeys(game).map(function (k) { return k[0]; });
+    lActs.forEach(function (t) {
+      var a; try { a = JSON.parse(t); } catch (e) { return; }
+      if (a.op === 'auto') return;
+      if (!a.key) err('Действие «Свет (лента)»: не выбран момент.'); else if (lKnown.indexOf(a.key) < 0) warn('Действие «Свет (лента)»: момента «' + a.key + '» нет на вкладке «Свет» — убедитесь, что он есть в программе «Свет».');
+      if (!LT.on) warn('Действие «Свет (лента)» ничего не сделает: в «Сеть и события» → «Свет» центр выключен.');
+    });
     // П69: каскад поломок
     var csc = game.cascade || normCascade(null), csSeen = {};
     if (csc.rows.length) {

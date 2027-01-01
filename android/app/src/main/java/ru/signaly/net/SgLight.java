@@ -172,7 +172,7 @@ final class SgLight {
     long t = SgCenter.now();
     for (String k : new ArrayList<>(c.state.keySet())) if (k.startsWith("light:") && l(m(c.state.get(k)), "until", 0) > 0 && l(m(c.state.get(k)), "until", 0) <= t) c.set(null, k, null);
     for (SgWs.Conn x : new ArrayList<>(wait.keySet())) if (t - l(wait.get(x), "at", 0) > HELLO) x.close();
-    if (c.stale) drop();
+    if (c.stale && wait.size() + live.size() > 0) drop();
     if (!tell) return;
     tell = false;
     String v = SgJson.str(view());

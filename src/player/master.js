@@ -52,7 +52,7 @@
       var row = el.closest('.ctask,.cdep,tr,.shared-var,.spy-row,.spy-kr,.cl');
       if (row) out.push((row.querySelector('b,td,p,span,div') || row).textContent.slice(0, 60));
       else {
-        Array.prototype.forEach.call(c.querySelectorAll('select'), function (x) { if (!x.closest('tr,.ctask') && x.selectedIndex >= 0) out.push(x.options[x.selectedIndex].textContent.slice(0, 50)); });
+        Array.prototype.forEach.call(c.querySelectorAll('select'), function (x) { if (!x.closest('tr,.ctask') && x.selectedIndex >= 0 && !/^— /.test(x.options[x.selectedIndex].textContent)) out.push(x.options[x.selectedIndex].textContent.slice(0, 50)); });
         var who = c.querySelector('.cwho,.mg-who');
         if (who) out.push(Array.prototype.filter.call(who.querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.parentNode.textContent; }).join(', ') || 'всем');
       }
@@ -1001,6 +1001,7 @@
       h('div', { class: 'row2' },
         btn('ВКЛЮЧИТЬ', function () { if (!need()) return; P.doActions([{ type: 'alarm', alarm: form.alarm, on: true }]); done('АВАРИЯ ВКЛЮЧЕНА'); }, 'warn'),
         btn('ВЫКЛЮЧИТЬ', function () { if (!need()) return; P.doActions([{ type: 'alarm', on: false }]); done('АВАРИЯ ВЫКЛЮЧЕНА'); }))));
+    if (P.lightCard && !(g.light && g.light.on === false)) box.appendChild(P.lightCard({ h: h, card: card, btn: btn, need: need, done: done, ask: ask }));   // С3-2
 
     // цвет интерфейса (П-53): предложить выбрать или поставить мастеру
     var cs = sel([['', 'цвет по умолчанию (из редактора)']].concat(g.palette.map(function (c) { return [c.id, c.name]; })), form.color);

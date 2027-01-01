@@ -26,6 +26,7 @@ export const SETS = {
   'raw-fields': { cmd: 'node tests/raw-fields.mjs playwright', sec: 30 },
   'sstv-test': { cmd: 'node tests/sstv-test.mjs', sec: 60 },
   'net-test': { cmd: 'node tests/net-test.mjs', sec: 60, net: true },
+  'light-test': { cmd: 'node tests/light-test.mjs', sec: 25, net: true },   // С3-2: дверь /light для программы «Свет»
   'e2e': { cmd: 'node tests/e2e.mjs playwright SHOTS', sec: 120 },
   'story-e2e': { cmd: 'node tests/story-e2e.mjs playwright SHOTS', sec: 90, net: true },
   'tasks-e2e': { cmd: 'node tests/tasks-e2e.mjs playwright SHOTS', sec: 20, net: true },   // П47 (К6-а): задания ЗДН
@@ -45,20 +46,22 @@ export const SETS = {
   'desk-e2e': { cmd: 'node tests/desk-e2e.mjs playwright SHOTS', sec: 80, net: true },   // ЦУ-1: центр управления на ноутбуке
   'scr-e2e': { cmd: 'node tests/scr-e2e.mjs playwright SHOTS', sec: 150, net: true },   // ЦУ-2: экраны телефонов на пульте
   'course-e2e': { cmd: 'node tests/course-e2e.mjs playwright SHOTS', sec: 75, net: true },   // ЦУ-3: ход главы, «почему не происходит», журнал, копии
+  'light-e2e': { cmd: 'node tests/light-e2e.mjs playwright SHOTS', sec: 40, net: true },   // С3-2: свет — пульт, ноутбук, редактор
   'net-e2e': { cmd: 'node tests/net-e2e.mjs playwright SHOTS', sec: 180, net: true },
 };
 export const MECH = ['mech-spy', 'mech-hack', 'mech-games', 'mech-camera', 'mech-codes', 'mech-voice', 'mech-scene'];
-const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'net-e2e', 'raw-fields'];
-const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'net-e2e', 'raw-fields'];
+const BROWSER = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'terminal-test', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e', 'net-e2e', 'raw-fields'];
+const NEEDS_BUILD = ['e2e', 'story-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', 'stand-test', ...MECH, 'desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e', 'net-e2e', 'raw-fields'];
 
 // Таблица «файл → наборы» (та же — docs/00, п. 5). Первое совпадение не останавливает: наборы складываются.
 export const RULES = [
-  [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'net-e2e', 'flow-e2e', 'desk-e2e', 'scr-e2e', 'course-e2e']],
+  [/^android\/.*\/net\/[^/]+\.java$/, ['android-check', 'javac', 'net-test', 'light-test', 'net-e2e', 'flow-e2e', 'desk-e2e', 'scr-e2e', 'course-e2e']],
   [/^android\/.*\.java$/, ['android-check']],
-  [/^tests\/java\//, ['javac', 'net-test']],
-  [/^src\/common\/logic\.js$/, ['raw-fields', 'e2e', 'story-e2e', 'tasks-e2e', 'day-e2e', 'flow-e2e', 'course-e2e', ...MECH]],
+  [/^tests\/java\//, ['javac', 'net-test', 'light-test']],
+  [/^src\/player\/light\.js$/, ['light-e2e', 'desk-e2e']],   // С3-2: свет на пульте
+  [/^src\/common\/logic\.js$/, ['light-test', 'raw-fields', 'e2e', 'story-e2e', 'tasks-e2e', 'day-e2e', 'flow-e2e', 'course-e2e', ...MECH]],
   [/^src\/common\/(sstv|modem)\.js$/, ['sstv-test', 'e2e']],
-  [/^src\/editor\//, ['raw-fields', 'e2e']],
+  [/^src\/editor\//, ['raw-fields', 'e2e', 'light-e2e']],
   [/^src\/player\/story\.js$/, ['raw-fields', 'story-e2e', 'day-e2e']],   // П50: непрочитанное — занятость и «конец дня»
   [/^src\/player\/keep\.js$/, ['raw-fields', 'flow-e2e']],   // В4: персонаж на другом телефоне
   [/^tests\/bad-net\.mjs$/, ['terminal-test', 'scr-e2e']],
@@ -74,7 +77,7 @@ export const RULES = [
   [/^src\/player\/(flow|speech)\.js$/, ['course-e2e']],   // ЦУ-3: ход главы; журнал игры
   [/^src\/player\/(btns|rooms|dose|dep)\.js$/, ['mech-codes']],   // П57: rooms.js — отсеки
   [/^src\/player\/screen\.js$/, ['scr-e2e', 'desk-e2e', 'mech-hack']],   // ЦУ-2: снимок раскладки — общий со взломом
-  [/^(src\/desk|desk)\//, ['desk-e2e', 'scr-e2e', 'course-e2e']],   // ЦУ-1; сама программа — tests/desk-app.mjs (на Windows — в сборке)
+  [/^(src\/desk|desk)\//, ['desk-e2e', 'scr-e2e', 'course-e2e', 'light-e2e']],   // ЦУ-1; сама программа — tests/desk-app.mjs (на Windows — в сборке)
   [/^src\/player\/over\.js$/, ['desk-e2e', 'scr-e2e', 'course-e2e', 'day-e2e']],
   [/^src\/player\/master\.js$/, ['desk-e2e', 'course-e2e', 'net-e2e', 'tasks-e2e', 'vox-e2e', 'day-e2e', 'flow-e2e', ...MECH]],
   [/^src\/player\/vox\.js$/, ['raw-fields', 'e2e', 'vox-e2e']],   // П49: «Новые голоса»

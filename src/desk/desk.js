@@ -16,7 +16,7 @@
       h('div', { class: 'dk-ch' }, h('b', { id: 'dk-chap' }), h('span', { id: 'dk-time' }), h('i', { id: 'dk-bar' }, h('i', {}))),
       h('div', { id: 'dk-mode' }, [['cards', 'Обзор'], ['scr', 'Экраны'], ['flow', 'Ход']].map(function (x) { return h('button', { type: 'button', 'data-m': x[0], class: x[0] === 'cards' ? 'on' : '', text: x[1], on: { click: function () { setMode(x[0]); } } }); })),
       h('div', { id: 'dk-on' }),
-      h('div', { class: 'dk-net' }, h('button', { type: 'button', id: 'dk-link', title: 'Связь с центром' }), h('span', { id: 'dk-ph' }), h('span', { id: 'dk-term' }), h('time', { id: 'dk-clock' }))),
+      h('div', { class: 'dk-net' }, h('button', { type: 'button', id: 'dk-link', title: 'Связь с центром' }), h('span', { id: 'dk-ph' }), h('span', { id: 'dk-term' }), h('button', { type: 'button', id: 'dk-light', hidden: true }), h('time', { id: 'dk-clock' }))),
     h('div', { id: 'dk-main' },
       h('div', { id: 'dk-warn', hidden: true }),
       h('div', { id: 'dk-cards' }),
@@ -182,9 +182,13 @@
     $('dk-link').title = (Net.url === Net.AUTO ? 'поиск' : String(Net.url || '').replace(/^ws:\/\//, '')) + (Net.info ? ' — ' + Net.info : '');
     set('dk-ph', 'телефоны ' + on + '/' + g.accounts.length, Net.up && on < g.accounts.length ? 'yel' : '');
     set('dk-term', 'терминал ' + (t ? '●' : '○'), t ? '' : 'yel');
+    var lt = P.lightSum();   // С3-2
+    $('dk-light').hidden = !lt;
+    if (lt) { set('dk-light', lt.t, ['ok', 'yel', 'bad'][lt.lv]); $('dk-light').title = lt.long || 'Лентой управляет «Свет», центр сообщает ему ход игры'; }
     var d = new Date();
     set('dk-clock', ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
   }
+  $('dk-light').addEventListener('click', function () { P.consoleGo('effects', 'СВЕТ'); });
   $('dk-link').addEventListener('click', function () { P.consoleGo('net', 'ПОДКЛЮЧЕНИЕ НОУТБУКА'); });
 
   /* ---------- общее внимание: не об одном игроке ---------- */
@@ -196,6 +200,8 @@
     var g = P.game, l = [], w = P.overWaiting();
     if (!Net.up) l.push(['Нет связи с центром' + (Net.info ? ' (' + String(Net.info).replace(/[.…]+$/, '') + ')' : '') + ' — на экране последнее, что было. Действия — с телефона мастера.', 'red', 'net', 'ПОДКЛЮЧЕНИЕ НОУТБУКА']);
     if (w.length) l.push(['Ждут назначения (' + w.length + '): ' + w.slice(0, 3).map(function (t) { return '«' + t.title + '»'; }).join(', ') + (w.length > 3 ? '…' : ''), 'yel', 'tasks', 'ЗАДАНИЯ']);
+    var lt = P.lightSum();
+    if (lt && lt.lv) l.push(['Свет. ' + lt.long + '.', lt.lv > 1 ? 'red' : 'yel', 'effects', 'СВЕТ']);   // С3-2
     if (late && mode !== 'flow') l.push(['Не сработало само: ' + late + ' — показать', 'yel', 'flow']);
     var other = (Net.peers || []).filter(function (p) { return p.online && p.role !== 'terminal' && p.dev !== P.state.dev && p.pack && P.packCmp(p.pack); });
     var mst = other.filter(function (p) { return p.role === 'master'; })[0];

@@ -44,6 +44,9 @@ jobs:
       - name: Центр сети (Java)
         run: node tools/repeat.mjs --retry 1 --clean -- node tests/net-test.mjs
 
+      - name: Дверь для «Света» (Java)
+        run: node tools/repeat.mjs --retry 1 --clean -- node tests/light-test.mjs
+
       - name: Сквозная проверка (Chromium)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
@@ -66,6 +69,7 @@ jobs:
           $R node tests/desk-e2e.mjs playwright shots
           $R node tests/scr-e2e.mjs playwright shots
           $R node tests/course-e2e.mjs playwright shots
+          $R node tests/light-e2e.mjs playwright shots
 
       - name: Снимки проверки
         if: always()

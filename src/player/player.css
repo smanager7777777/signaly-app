@@ -1210,3 +1210,12 @@ body.nocopy *:not(input):not(textarea){-webkit-user-select:none!important;user-s
 .fl-give b{display:block;font-weight:normal;color:var(--accent)}
 .fl-give span{display:block;font-size:12px;color:var(--dim);overflow-wrap:break-word}
 .fl-give .btn{flex:none;width:auto;max-width:44%;margin:0 0 0 10px;padding:7px 10px;font-size:12px}
+/* С3-2: свет на пульте */
+.cl-g{display:flex;flex-wrap:wrap;margin:6px -3px}
+.cl-s{margin:3px;padding:4px 8px;border:1px solid var(--dim);border-left-width:6px;font-size:12px;color:var(--text)}
+.cl-s.work{border-left-color:#00c853}
+.cl-s.repair{border-left-color:#ffb000}
+.cl-s.broken{border-left-color:#ff1414}
+.cl-s.closed{color:var(--dim)}
+.cl-s.u{border-color:#ff1414;color:#ff6a5e}
+.cl-pc{overflow-wrap:break-word}

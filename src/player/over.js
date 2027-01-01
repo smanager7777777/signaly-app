@@ -187,6 +187,8 @@
     if (mode === 'scr') { P.screens.grid(gr, P.screenBig); return; }
     if (mode === 'flow') { P.flowView(gr); return; }
     if (w.length) box.appendChild(U.h('button', { class: 'btn ov-wait', text: 'ЖДУТ НАЗНАЧЕНИЯ: ' + w.length, on: { click: function () { P.consoleGo('tasks', 'ЗАДАНИЯ'); } } }));
+    var lt = P.lightSum && P.lightSum();   // С3-2: лента без связи, перехвачена, аварийный свет
+    if (lt && lt.lv) box.appendChild(U.h('button', { class: 'btn ov-wait ov-light', text: 'СВЕТ. ' + lt.long + '.', on: { click: function () { P.consoleGo('effects', 'СВЕТ'); } } }));
     P.overAll().sort(function (a, b) { return b.lv - a.lv; }).forEach(function (o) { box.appendChild(P.overCard(o.id)); });
   }
   function setMode(m) { mode = m; if (box) box.innerHTML = ''; P.screens.gridOff(); P.flowOff(); draw(); }

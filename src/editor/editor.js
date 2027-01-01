@@ -1202,6 +1202,11 @@
           selF('Что сделать', a, 'on', [['on', 'включить / починить'], ['broken', 'сломать («ПОВРЕЖДЕНО»)'], ['denied', '«НЕТ ДОСТУПА»'], ['hidden', 'скрыть'], ['open', 'открыть скрытую программу (до выхода)']]), toEd(a)];
         case 'room': return [selF('Отсек', a, 'room', (g.rooms || []).map(function (x) { return [x.id, x.name]; })), selF('Статус', a, 'st', SG.ROOM_ST), check('Без уведомления', a, 'quiet'),
           h('div', { class: 'hint', style: 'color:var(--dim);font-size:12px', text: 'Открылся — уведомление всем (один раз) и отсек на терминале.' })];
+        case 'light': if (!a.op) a.op = 'flash';
+          return [selF('Что сделать', a, 'op', [['flash', 'событие: само кончится'], ['on', 'включить поверх главы — пока не уберут'], ['off', 'убрать'], ['scene', 'показать именно этот свет, что бы ни происходило'], ['auto', 'вернуть ходу игры (после «показать»)']], draw),
+            a.op === 'auto' ? null : selF('Момент', a, 'key', [['', '— выберите —']].concat(SG.lightKeys(g))),
+            a.op === 'flash' ? txt('Сколько секунд (пусто — как настроено в «Свете»)', a, 'seconds', 'как в «Свете»') : null,
+            h('div', { class: 'hint', text: 'Чем светить, решает программа «Свет»: у каждого момента в ней свой сценарий. Новые моменты — «Сеть и события» → «Свет».' })];
         case 'duel': return [h('div', { class: 'hint', text: 'Начать потасовку. Кто участвует — ниже (никто не отмечен — все, кроме авторежима; отмечен один — он сразу победитель, без боя).' }), toEd(a)];
         case 'temp': return [selF('Что сделать', a, 'op', [['open', 'открыть'], ['stop', 'больше никому не открывать']], function () { render(); }), a.op === 'stop' ? null : toEd(a)];
         case 'censor': return [selF('Что сделать', a, 'op', [['off', 'выключить'], ['on', 'включить снова'], ['hold', 'не слушать N секунд']], function () { render(); }), a.op === 'hold' ? txt('Секунд', a, 'sec', '60') : null, toEd(a)];
@@ -1935,11 +1940,11 @@
   function pEvents() {
     var g = P.game;
     var sub = ui.evSub = ui.evSub || 'notices';
-    var subs = [['notices', 'Уведомления'], ['alarms', 'Аварийные режимы'], ['glitches', 'Сбои и состояния'], ['rules', 'Правила'], ['votes', 'Голосования'], ['spy', 'Шпионаж'], ['hack', 'Взлом'], ['net', 'Как устроена сеть']];
+    var subs = [['notices', 'Уведомления'], ['alarms', 'Аварийные режимы'], ['glitches', 'Сбои и состояния'], ['rules', 'Правила'], ['votes', 'Голосования'], ['spy', 'Шпионаж'], ['hack', 'Взлом'], ['light', 'Свет'], ['net', 'Как устроена сеть']];
     var nav = h('div', { class: 'subnav' }, subs.map(function (x) {
       return h('button', { class: sub === x[0] ? 'on' : '', text: x[1] + (Array.isArray(g[x[0]]) ? ' (' + g[x[0]].length + ')' : ''), on: { click: function () { ui.evSub = x[0]; render(); } } });
     }));
-    var body = { notices: evNotices, alarms: evAlarms, glitches: evGlitches, rules: evRules, votes: evVotes, spy: evSpy, hack: evHack, net: evNet }[sub]();
+    var body = { notices: evNotices, alarms: evAlarms, glitches: evGlitches, rules: evRules, votes: evVotes, spy: evSpy, hack: evHack, light: evLight, net: evNet }[sub]();
     return [h('h1', { text: 'Сеть и события' }), nav, body];
   }
   /* П25 (06, 142, 147): мини-игры (М7). Первая — «два выбора голосом». */
@@ -2437,6 +2442,54 @@
               h('button', { text: '+ Код выключения', on: { click: function () { var c = newCode(''); c.note = 'конец аварии'; c.actions.push({ type: 'alarm', on: false }); ui.sel.codes = c.id; ui.tab = 'codes'; changed(); render(); } } })))];
         } })];
   }
+  /* С3-2: свет на игре — что центр сообщает программе «Свет» (SG.normLight; docs/06, 2д) */
+  function evLight() {
+    var g = P.game, L = g.light = SG.normLight(g.light), names = function () { return [['', '— нет —']].concat((g.shared || []).filter(function (v) { return !v.personal; }).map(function (v) { return [v.name, (v.label || v.name) + ' ($' + v.name + ')']; })); };
+    function hint(t) { return h('div', { class: 'hint', text: t }); }
+    function conds(list, label, empty) {
+      return h('div', { class: 'f' }, h('label', { text: label }), list.length ? null : hint(empty), list.map(function (w, i) {
+        return h('div', { class: 'grid3 light-cond' }, fld('Переменная', w, 'var', { options: names() }), fld('Условие', w, 'op', { options: SG.WHEN_OPS }), h('div', {}, fld('Значение', w, 'value'),
+          h('button', { class: 'small danger', text: 'Убрать условие', on: { click: function () { list.splice(i, 1); changed(); render(); } } })));
+      }), h('div', {}, h('button', { class: 'small', text: '+ Условие', on: { click: function () { list.push({ var: (names()[1] || [''])[0], op: '>=', value: '' }); changed(); render(); } } })));
+    }
+    function picks(list, opts) {
+      return h('div', { class: 'checks' }, opts.map(function (o) {
+        var c = h('input', { type: 'checkbox', checked: list.indexOf(o[0]) >= 0 });
+        c.addEventListener('input', function () { var i = list.indexOf(o[0]); if (c.checked && i < 0) list.push(o[0]); if (!c.checked && i >= 0) list.splice(i, 1); changed(); });
+        return h('label', { class: 'check' }, c, o[1]);
+      }));
+    }
+    var rows = (g.cascade && g.cascade.rows) || [], keyHint = 'Буквы, цифры, знаки _ . : - — такой же ключ у момента в программе «Свет», экран «Игра», «Свет глав».';
+    return [h('p', { class: 'lead', text: 'Лентой управляет программа «Свет» на ноутбуке, а центр игры сообщает ей, что происходит: какая глава, что поверх неё, что с системами, сколько сделано. Сообщает он ключ — короткое имя момента; чем светить при этом ключе, настроено в «Свете». Ключ двери (чтобы «Свет» пустили) создаётся на пульте мастера: ЭФФЕКТЫ → СВЕТ.' }),
+      h('div', { class: 'card light-card' }, check('Центр сообщает программе «Свет», что происходит', L, 'on', render),
+        L.on ? h('div', {}, h('h3', { text: 'Главы' }), h('div', { class: 'grid3' }, g.chapters.map(function (c, i) { return fld(c.name || 'Глава ' + (i + 1), c, 'light', { placeholder: 'ch' + (i + 1) }); })), hint('Пусто — ch1, ch2… ' + keyHint)) : null),
+      !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Что ещё центр узнаёт сам' }), h('div', { class: 'grid3' }, SG.LIGHT_SRC.map(function (s) { return fld(s[1], L, s[0], { placeholder: 'не сообщать' }); })),
+        hint('Пролог, интерлюдия и финал — вместо главы, остальное — поверх неё. Пусто — центр промолчит, останется свет главы.'),
+        g.alarms.length ? h('details', {}, h('summary', { text: 'Свой свет у аварийных режимов' }), hint('Пусто — «' + (L.alarm || 'не сообщать') + '», как у всех. Знак «-» — при этой аварии свет не менять.'), h('div', { class: 'grid3' }, g.alarms.map(function (a) { return fld(a.name || '?', a, 'light', { placeholder: L.alarm }); }))) : null),
+      !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Свои моменты поверх главы' }), hint('С условиями — горит, пока все условия верны. Без условий — включается действием «Свет (лента)» у кода или правила и с пульта.'),
+        L.moments.map(function (m, i) {
+          return h('div', { class: 'item-ed light-mom' }, h('div', { class: 'grid2' }, fld('Название', m, 'name'), fld('Ключ', m, 'key', { placeholder: 'failure', hint: keyHint })), conds(m.when, 'Горит, пока (все условия)', 'Условий нет — только действием и с пульта.'),
+            m.when.length ? h('div', { class: 'f' }, h('label', { text: 'В каких главах (ничего — во всех)' }), picks(m.chapters, g.chapters.map(function (c, j) { return [j + 1, c.name || 'Глава ' + (j + 1)]; }))) : null,
+            h('button', { class: 'small danger', text: 'Убрать момент', on: { click: function () { L.moments.splice(i, 1); changed(); render(); } } }));
+        }), h('button', { class: 'small', text: '+ Момент', on: { click: function () { L.moments.push({}); SG.normLight(L); changed(); render(); } } })),
+      !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Системы — показатели на ленте' }),
+        hint('Состояние системы — общая переменная, та же, что у плитки терминала: 0 — не открыта, 1 — требует ремонта, 2 — работает. Работает, но в этой главе с ней есть незакрытые задания, — «ремонтировалась». Пока идёт каскад, состояние берётся из него.'),
+        L.systems.length ? null : hint(rows.length ? 'Список пуст: центр берёт строки каскада поломок по порядку — sys1, sys2… Вне каскада их состояние неизвестно.' : 'Список пуст: показателей систем на ленте не будет.'),
+        L.systems.map(function (s, i) {
+          return h('div', { class: 'item-ed light-sys' }, h('div', { class: 'grid2' }, fld('Название', s, 'name'), fld('Ключ показателя', s, 'key', { placeholder: 'sys' + (i + 1), hint: 'Как в «Свете», «Игра», «Показатели».' })),
+            h('div', { class: 'grid2' }, fld('Состояние — общая переменная', s, 'v', { options: names() }), fld('Строка каскада поломок', s, 'row', { options: [['', '— нет —']].concat(rows.map(function (r) { return [r.name, r.name || '?']; })) })),
+            (g.tasks || []).length ? h('details', {}, h('summary', { text: 'Связанные задания (' + s.tasks.length + ')' }), picks(s.tasks, g.tasks.map(function (t) { return [t.id, 'гл.' + t.chapter + ' · ' + t.title]; }))) : null,
+            conds(s.urgent, 'Срочно — мигает, если сломана и', 'Условий нет — мигает только в каскаде.'),
+            h('div', { class: 'inline' }, i ? h('button', { class: 'small', text: 'Выше', on: { click: function () { L.systems.splice(i - 1, 0, L.systems.splice(i, 1)[0]); changed(); render(); } } }) : null,
+              h('button', { class: 'small danger', text: 'Убрать систему', on: { click: function () { L.systems.splice(i, 1); changed(); render(); } } })));
+        }),
+        h('div', { class: 'inline' }, h('button', { class: 'small', text: '+ Система', on: { click: function () { var k = 1; while (L.systems.some(function (s) { return s.key === 'sys' + k; })) k++; L.systems.push({ key: 'sys' + k }); SG.normLight(L); changed(); render(); } } }),
+          rows.length && !L.systems.length ? h('button', { class: 'small', text: 'Взять системы каскада (' + rows.length + ')', on: { click: function () { rows.forEach(function (r, j) { L.systems.push({ key: 'sys' + (j + 1), name: r.name, row: r.name }); }); SG.normLight(L); changed(); render(); } } }) : null)),
+      !L.on ? null : h('div', { class: 'card light-card' }, h('h3', { text: 'Общий прогресс' }), h('div', { class: 'grid2' },
+        fld('Что показывать', L.total, 'by', { options: [['tasks', 'сколько заданий главы закрыто (кроме необязательных)'], ['systems', 'сколько систем работает'], ['var', 'общая переменная'], ['', 'не сообщать']], after: render }), L.total.by ? fld('Ключ показателя', L.total, 'key', { placeholder: 'total' }) : null),
+        L.total.by === 'var' ? h('div', { class: 'grid2' }, fld('Переменная', L.total, 'v', { options: names() }), fld('Полная шкала', L.total, 'max', { type: 'number' })) : null,
+        hint('Чем выше прогресс, тем меньше «Свет» сбоит и мигает сам по себе. «Не сообщать» — «Свет» посчитает это по системам.'))];
+  }
   var FXN = [['noise', 'шум, полосы'], ['shift', 'сдвиг и цветовой сбой'], ['blur', 'размытие'], ['shake', 'дрожь экрана'], ['tunnel', 'туннельное зрение'],
     ['dark', 'темнота'], ['bright', 'засветка'], ['tint', 'красный оттенок'], ['invert', 'негатив'], ['scramble', 'пляшущие буквы'], ['jam', 'помехи в связи'],
     ['bits', 'буквы → 0 и 1 (весь интерфейс)'], ['bitschat', 'буквы → 0 и 1 (только чаты)'], ['typo', 'клавиатура печатает не те буквы']];   // П25 (06, 141)
@@ -2627,7 +2680,7 @@
     function actText(c) {
       return c.actions.map(function (a) {
         var to = a.to === 'self' || a.to == null ? '' : Array.isArray(a.to) && a.to.length ? ' → ' + whoShort(a.to) : ' → всем';
-        var what = a.type === 'glitch' || a.type === 'fix' ? ((SG.byId(g.glitches, a.glitch) || {}).name || (a.type === 'fix' ? 'все' : '?')) : a.type === 'game' ? ((SG.byId(g.games || [], a.game) || {}).name || '?') : '';
+        var what = a.type === 'glitch' || a.type === 'fix' ? ((SG.byId(g.glitches, a.glitch) || {}).name || (a.type === 'fix' ? 'все' : '?')) : a.type === 'game' ? ((SG.byId(g.games || [], a.game) || {}).name || '?') : a.type === 'light' ? (a.op === 'auto' ? 'по ходу игры' : (SG.lightKeys(g).filter(function (k) { return k[0] === a.key; })[0] || [0, a.key || '?'])[1]) : '';
         return (SG.ACTIONS[a.type] || a.type) + (what ? ' «' + what + '»' : '') + to;
       }).join('; ') || (c.answer || c.opens.length ? 'ответ / блоки' : '—');
     }

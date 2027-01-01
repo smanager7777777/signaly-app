@@ -100,6 +100,7 @@ public class SgCenter implements SgWs.Handler {
     server = new SgWs.Server(this);
     server.statusPage = "SIGNALY CENTER OK\n";
     server.start(port);
+    synchronized (lock) { light.sync(); }
     running = true;
     ticker = new Thread(this::tickLoop, "sg-center-tick");
     ticker.setDaemon(true);
