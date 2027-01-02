@@ -37,6 +37,9 @@ final class SgLight {
   Map<String, Object> bad;
   boolean tell;
   long sayUntil;
+  /** С3-7: до какого времени говорит ассистент (ключ asay — терминал ждёт и делает тише музыку), кто из ноутбуков говорит; до какого — терминал (termsay). */
+  long asay, busy;
+  SgWs.Conn talker;
   /** С3-5: вопросы игроков ассистенту. */
   final SgAsk ask = new SgAsk(this);
 
@@ -73,7 +76,7 @@ final class SgLight {
   void close(SgWs.Conn x) {
     Map<String, Object> w = wait.remove(x);
     if (w != null && s(w, "name") != null) knock(x, "key", s(w, "name"));   // представился, а до подписи не дошло: ключ другой
-    if (live.remove(x) != null) { tell = true; hush(); }
+    if (live.remove(x) != null) { tell = ask.tell = true; if (x == talker) { talker = null; say(null, false, 0); } hush(); }
   }
 
   /** Стучится, а войти не может: пульту — кто и почему. «Свет» пробует раз в 2 с — повторять то же самое не надо. */
@@ -103,9 +106,11 @@ final class SgLight {
       for (SgWs.Conn y : new ArrayList<>(live.keySet())) if (s(w, "id").equals(s(live.get(y), "id"))) { live.remove(y); y.close(); }   // тот же ноутбук — прежняя связь уже мертва
       live.put(x, map("id", w.get("id"), "name", w.get("name"), "ip", ip(x), "at", SgCenter.now()));
       bad = null;
+      ask.tell = true;
       sync();
       x.send("{\"t\":\"ok\"}");
       full(x);
+      if (busy > SgCenter.now()) x.send(busyMsg());
       tell = true;
       return;
     }
@@ -117,16 +122,21 @@ final class SgLight {
       List<Object> un = new ArrayList<>();
       for (Object k : a(o.get("unknown"))) if (un.size() < 12) un.add(cut(k, 40));
       q.put("unknown", un);
+      if (obj(o.get("desk")) != null) q.put("desk", map("on", b(m(o.get("desk")), "on"), "able", b(m(o.get("desk")), "able")));
+      ask.tell = true;
       tell = true;
     } else if ("ask".equals(t)) ask.from(o);
-    else if ("say".equals(t)) say(b(o, "on"), l(o, "max", l(o, "sec", 15) * 1000));   // max — мс (Свет-26), sec — как было в П-181
+    else if ("say".equals(t)) say(x, b(o, "on"), l(o, "max", l(o, "sec", 15) * 1000));   // max — мс (Свет-26), sec — как было в П-181
   }
   static String cut(Object v, int n) { String t = v == null ? "" : String.valueOf(v).replaceAll("[\\x00-\\x1f<>]", " ").trim(); return t.length() > n ? t.substring(0, n) : t; }
 
   /** Ассистент говорит из колонок: фильтр цензуры на телефонах молчит, пока он не кончит (30, раздел 4). Говорит дольше — «Свет» повторяет
    *  сообщение; оборвалась связь или программа упала — срок выйдет сам. Выключенный мастером фильтр не трогаем. */
-  void say(boolean on, long ms) {
+  void say(SgWs.Conn x, boolean on, long ms) {
     long t = SgCenter.now();
+    if (on) talker = x; else if (x == null || x == talker) talker = null; else return;   // договорил не тот, кто говорит сейчас
+    long end = on ? t + Math.max(1000, Math.min(60000, ms)) : 0;
+    if (on ? Math.abs(end - asay) >= 1000 : asay > 0) { asay = end; c.set(null, "asay", on ? map("until", end, "at", t) : null); }
     Map<String, Object> was = m(c.state.get("censor:all"));
     long held = l(was, "until", 0);
     if (b(was, "off") || (held > t && held != sayUntil && held > t + 60000)) return;   // выключен или «не слушать» поставил мастер, и надолго
@@ -137,7 +147,31 @@ final class SgLight {
     sayUntil = till;
     c.set(null, "censor:all", map("until", sayUntil, "at", t));
   }
-  void hush() { if (live.isEmpty() && sayUntil > SgCenter.now() + 1500) say(false, 0); }
+  void hush() { if (live.isEmpty() && (sayUntil > SgCenter.now() + 1500 || asay > 0)) say(null, false, 0); }
+
+  /** С3-7: терминал говорит вслух (ключ termsay {until}) — ноутбуку с ассистентом: не начинать, пока он не кончит. */
+  String busyMsg() { return SgJson.str(map("t", "busy", "ms", Math.max(0, busy - SgCenter.now()))); }
+  void terminal() {
+    Map<String, Object> r = ask.rule();
+    long u = r == null || Boolean.FALSE.equals(r.get("turn")) ? 0 : l(obj(c.state.get("termsay")), "until", 0), t = SgCenter.now();
+    if (u == busy || u <= t && busy <= t) return;
+    busy = u;
+    String v = busyMsg();
+    for (SgWs.Conn x : new ArrayList<>(live.keySet())) x.send(v);
+  }
+  /** Ноутбуки, на которых ассистент включён и может отвечать. Прежний «Свет» об этом не говорит — через полторы секунды считаем, что может. */
+  List<SgWs.Conn> desks() {
+    List<SgWs.Conn> r = new ArrayList<>();
+    for (Map.Entry<SgWs.Conn, Map<String, Object>> e : live.entrySet()) { Map<String, Object> q = obj(e.getValue().get("desk")); if (q == null ? SgCenter.now() - l(e.getValue(), "at", 0) > 1500 : b(q, "on") && b(q, "able")) r.add(e.getKey()); }
+    return r;
+  }
+  /** Почему отвечать некому, хотя «Свет» на связи: off — ассистент выключен, able — нет моделей или ассистента «Для игры». */
+  String deskWhy() {
+    if (live.isEmpty() || !desks().isEmpty()) return "";
+    String why = "off";
+    for (Map<String, Object> e : live.values()) { if (obj(e.get("desk")) == null) return ""; if (b(obj(e.get("desk")), "on")) why = "able"; }
+    return why;
+  }
 
   void full(SgWs.Conn x) {
     Map<String, Object> o = map("t", "state", "rev", rev);
@@ -148,6 +182,7 @@ final class SgLight {
 
   /* ---------- что происходит → «Свету» только изменившееся ---------- */
   void sync() {
+    terminal();
     Map<String, Object> w = now(rule(), c.state, SgCenter.now()), o = new LinkedHashMap<>(), on = new LinkedHashMap<>(), g = new LinkedHashMap<>();
     if (!s(w, "chapter").equals(s(cur, "chapter"))) o.put("chapter", w.get("chapter"));
     if (!s(w, "scene").equals(s(cur, "scene"))) o.put("scene", w.get("scene"));
@@ -178,6 +213,7 @@ final class SgLight {
     for (String k : new ArrayList<>(c.state.keySet())) if (k.startsWith("light:") && l(m(c.state.get(k)), "until", 0) > 0 && l(m(c.state.get(k)), "until", 0) <= t) c.set(null, k, null);
     for (SgWs.Conn x : new ArrayList<>(wait.keySet())) if (t - l(wait.get(x), "at", 0) > HELLO) x.close();
     if (c.stale && wait.size() + live.size() > 0) drop();
+    if (asay > 0 && asay <= t) say(null, false, 0);   // программа упала на полуслове
     ask.tick();
     if (!tell) return;
     tell = false;

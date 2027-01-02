@@ -85,7 +85,8 @@
       sum && sum.long ? h('p', { class: sum.lv ? 'warn' : '', text: sum.long + '.' }) : null,
       l.map(function (x) {
         return h('p', { class: 'cl-pc', text: (x.mine ? '● ' : '○ ') + x.name + ' — ' + (x.mine ? 'управляет лентой' : 'ждёт' + (x.owner ? ', управляет «' + x.owner + '»' : '')) +
-          (x.mine ? '; ' + (x.alarm ? 'аварийный свет' : x.key ? 'горит «' + name(x.key) + '»' : 'горит своё') + ', яркость ' + x.bri + ' %' : '') });
+          (x.mine ? '; ' + (x.alarm ? 'аварийный свет' : x.key ? 'горит «' + name(x.key) + '»' : 'горит своё') + ', яркость ' + x.bri + ' %' : '') +
+          (P.game.assist && P.game.assist.on && x.desk ? '; ассистент ' + (!x.desk.on ? 'выключен' : x.desk.able ? 'может отвечать' : 'включён, но отвечать нечем') : '') });
       }),
       h('p', { text: 'По ходу игры: ' + name(now.chapter) + (now.on.length ? ', поверх — ' + now.on.map(name).join(', ') : '') + (now.scene ? '. Показывается «' + name(now.scene) + '»' : '') }),
       ids.length ? h('div', { class: 'cl-g' }, ids.map(function (k) {

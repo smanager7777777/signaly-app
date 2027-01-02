@@ -2456,6 +2456,8 @@
       A.on ? h('div', {}, h('div', { class: 'grid2' }, fld('Как он подписан', A, 'name'), fld('Что написано над полем', A, 'hint')),
         h('div', { class: 'grid3' }, fld('С какой главы (0 — и до начала)', A, 'from', { type: 'number' }), fld('Знаков в вопросе', A, 'max', { type: 'number' }), fld('Секунд между вопросами игрока', A, 'pause', { type: 'number' })),
         check('Показывать ответ и буквами — у того, кто спросил', A, 'text'),
+        check('Не говорить разом с терминалом: он ждёт конца объявления, объявление — его', A, 'turn'),
+        h('div', { class: 'grid3' }, fld('Музыка терминала, пока он говорит, %', A, 'duck', { type: 'number' })),
         h('div', { class: 'hint', text: 'Молчит, пока на ленте (вопросы ждут конца сцены):' }),
         h('div', { class: 'checks' }, keys.map(function (k) { return box(k[0], k[1]); }), A.hush.filter(function (k) { return known.indexOf(k) < 0; }).map(function (k) { return box(k, k + ' (нет такого момента)'); }))) : null);
   }

@@ -5,7 +5,7 @@
    P.assistSum — одной строкой для шапки и внимания. Пультам центр шлёт {t:'asks', list, on, quiet, live}. */
 (function () {
   'use strict';
-  var P = window.SGP, SG = window.SG, Net = window.SGNet, box = document.createElement('div'), cur = null, mine = [], note = '', all = null, U = null, form = {}, sending = '';
+  var P = window.SGP, SG = window.SG, Net = window.SGNet, box = document.createElement('div'), cur = null, mine = [], note = '', all = null, U = null, form = {}, sending = '', again = '';
   box.id = 'asw'; box.hidden = true; document.getElementById('dlg').parentNode.appendChild(box);
   function T(k) { return (P.game.texts && P.game.texts[k]) || SG.DEFAULT_TEXTS[k]; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -15,7 +15,7 @@
   P.assistCan = function () { return !!(P.game && P.acc() && SG.assistOpen(P.game, chapter())); };
   P.assistOn = function () { return !!cur; };
   function status(q) {
-    return q.st === 'hold' ? T('asHold') : q.st === 'wait' ? T('asWait') : q.st === 'think' || q.st === 'ready' ? T('asThink') : q.st === 'say' ? T('asSay') : q.st === 'done' ? '' : T('asLate');
+    return q.st === 'hold' ? T(q.line ? 'asWait' : 'asHold') : q.st === 'wait' ? T('asWait') : q.st === 'think' || q.st === 'ready' ? T('asThink') : q.st === 'say' ? T('asSay') : q.st === 'done' ? '' : T('asLate');
   }
   function answer(q) { return q.say && P.game.assist.text && (q.st === 'done' || q.st === 'say') ? q.say : ''; }
 
@@ -73,13 +73,16 @@
     cur.go.disabled = mine.some(busy);
   }
   Net.on('asst', function (o) {
-    var was = {}; mine.forEach(function (q) { was[q.id] = q.st; });
+    var was = {}, lost = mine.filter(function (q) { return busy(q) && Array.isArray(o.list) && !o.list.some(function (x) { return x.id === q.id; }); }); mine.forEach(function (q) { was[q.id] = q.st; });
     mine = Array.isArray(o.list) ? o.list : [];
     if (sending && mine.some(function (q) { return q.id === sending; })) {   // центр принял — поле пустое
       sending = '';
       if (P.game && P.acc()) { P.mine().assistDraft = ''; P.saveSoon(); if (P.jr) P.jr('вопрос', 'assist', mine[mine.length - 1].text); }
       if (cur) cur.ta.value = '';
     }
+    if (P.jr && P.acc() && P.game) mine.forEach(function (q) { if (was[q.id] && was[q.id] !== 'done' && q.st === 'done' && q.say) P.jr('ответ', 'assist', q.say); });   // С3-7: что он сказал — в журнал игры
+    // С3-8: центр перезапустился и вопроса не помнит — спросить ещё раз, под тем же id (после сброса игры список здесь уже пуст)
+    if (lost.length && !o.err && lost[0].id !== again && Net.now() - lost[0].at < 900000) { again = lost[0].id; Net.send({ t: 'asst', id: lost[0].id, text: lost[0].text }); }
     if (o.err) { sending = ''; note = T(o.err === 'busy' ? 'asBusy' : o.err === 'soon' ? 'asSoon' : 'asOff'); if (cur) P.sound('err'); } else if (o.list) note = '';
     draw();
     if (P.renderChat && P.game) P.renderChat();
@@ -92,13 +95,15 @@
 
   /* ---------- пульт ---------- */
   var ST = { hold: 'ждёт у центра', wait: 'в очереди', think: 'обдумывает', ready: 'готов отвечать', say: 'отвечает вслух', done: 'отвечено', late: 'не дождался', drop: 'снят', fail: 'не смог ответить' };
-  function urgent(q) { return q.kind === 'alarm' && !seen[q.id]; }
-  function need(q) { return (q.kind === 'no' && q.by !== 'master' || q.st === 'fail') && !seen[q.id] && Net.now() - q.at < 600000; }
-  var seen = {};
+  function old(q) { return q.seen || seen[q.id]; }   // С3-7: отметка — у центра, видна всем пультам; seen — до его ответа
+  function urgent(q) { return q.kind === 'alarm' && !old(q); }
+  function need(q) { return (q.kind === 'no' && q.by !== 'master' || q.st === 'fail') && !old(q) && Net.now() - q.at < 600000; }
+  var seen = {}, WHY = { off: 'Ассистент на ноутбуке выключен: программа «Свет» → «Игра» → «Ассистент»', able: 'Ассистенту отвечать нечем: в программе «Свет» нет ассистента «Для игры» или файла моделей' };
   P.assistSum = function () {
     if (!all || !all.on || !Net.up) return null;
     var l = all.list || [], bad = l.filter(urgent)[0], no = l.filter(need), hold = l.filter(busy);
     if (bad) return { lv: 2, t: 'ИГРОКУ ПЛОХО?', long: 'Ассистенту сказали то, что похоже на настоящую беду: ' + (bad.name || 'микрофон') + ' — «' + bad.text + '». Подойдите' };
+    if (all.why && (hold.length || chapter() >= Math.max(1, P.game.assist.from))) return { lv: 1, t: 'ассистент ○', long: WHY[all.why] + (hold.length ? '. Вопросов ждёт — ' + hold.length : '') };
     if (!all.live && hold.length) return { lv: 1, t: 'ассистент ○', long: 'Вопросов ассистенту — ' + hold.length + ', а программа «Свет» не на связи' };
     if (no.length) return { lv: 1, t: 'ассистент не знает: ' + no.length, long: 'Ассистент не нашёл ответа: ' + (no[0].name || 'микрофон') + ' — «' + no[0].text + '». Ответить за него — карточка «АССИСТЕНТ»' };
     return null;
@@ -128,12 +133,12 @@
         h('p', { class: 'as-s', text: (ST[q.st] || q.st) + (q.kind === 'no' ? ', в записях нет' : q.kind === 'alarm' ? ', ПОХОЖЕ НА НАСТОЯЩУЮ БЕДУ' : '') + (q.why ? ' — ' + q.why : '') + (q.by === 'master' ? ' — вами' : '') }),
         q.say ? h('p', { class: 'as-a', text: q.say }) : null,
         h('div', { class: 'row2' }, inp, U.btn('Сказать', function () { var s = (form[q.id] || '').trim(); if (!s || !adm({ id: q.id, text: s })) return; seen[q.id] = 1; delete form[q.id]; inp.value = ''; inp.blur(); U.done(); }, 'dim')),
-        busy(q) ? U.btn('Снять вопрос', function () { if (adm({ id: q.id, drop: true })) U.done(); }, 'dim') : urgent(q) || need(q) ? U.btn(urgent(q) ? 'Подошли, всё в порядке' : 'Не отвечать', function () { seen[q.id] = 1; drawCard(); if (P.overDirty) P.overDirty(); }, 'dim') : null);
+        busy(q) ? U.btn('Снять вопрос', function () { if (adm({ id: q.id, drop: true })) U.done(); }, 'dim') : urgent(q) || need(q) ? U.btn(urgent(q) ? 'Подошли, всё в порядке' : 'Не отвечать', function () { if (!adm({ id: q.id, seen: true })) return; seen[q.id] = 1; drawCard(); if (P.overDirty) P.overDirty(); }, 'dim') : null);
     }
     var say = h('input', { type: 'text', class: 'cin as-in', id: 'casst-say', value: form['+'] || '', placeholder: 'сказать в зал его голосом', autocomplete: 'off' });
     say.addEventListener('input', function () { form['+'] = say.value; });
     return U.card('АССИСТЕНТ «' + A.name + '»' + (sum && sum.lv ? ' — ' + sum.t : ''),
-      h('p', { text: (all.live ? 'Программа «Свет» на связи.' : 'Программа «Свет» не на связи: вопросы ждут у центра.') + (all.quiet ? ' Идёт сцена, на которой он молчит, — вопросы ждут её конца.' : '') }),
+      h('p', { text: (all.why ? WHY[all.why] + '. Вопросы ждут у центра.' : all.live ? 'Программа «Свет» на связи.' : 'Программа «Свет» не на связи: вопросы ждут у центра.') + (all.quiet ? ' Идёт сцена, на которой он молчит, — вопросы ждут её конца.' : '') }),
       h('div', { class: 'row2' }, say, U.btn('Сказать', function () { var s = (form['+'] || '').trim(); if (!s || !adm({ text: s })) return; delete form['+']; say.value = ''; say.blur(); U.done(); }, 'dim')),
       U.btn('ЗАМОЛЧАТЬ СЕЙЧАС', function () { if (adm({ hush: true })) U.done(); }, 'dim'),
       l.length ? l.slice(0, 12).map(one) : h('p', { class: 'hint', text: 'Вопросов ещё не было.' }));

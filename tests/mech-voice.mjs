@@ -288,6 +288,7 @@ await sleep(4200);
 
 console.log('Сверка: лозунг дня (06, 619, 876; вызов — 923)');
 await pB.evaluate(() => { window.__msg = []; const N = window.SGNet, m = N.msg; N.msg = function (to, kind, body) { window.__msg.push([to.join(), kind, (body || {}).name].join('|')); return m.apply(N, arguments); }; });
+await pB.evaluate(() => Object.assign(window, { SG_SLOG_MS: 4500, SG_SHOW_MS: 2500 }));   // показ в полсекунды проверка могла проспать
 await openTask('xSl');
 await waitFor(() => isNow(pB, 'xSl')); await closeDlg(pB);
 ok(await waitFor(async () => /^slogan/.test(await cov(pB))) && await pB.evaluate(() => window.__msg.includes('role:terminal|event|slogan')), 'показан — событие терминалу');
@@ -295,7 +296,7 @@ ok(await waitFor(() => pM.evaluate(() => { const v = window.SGNet.state['call:aB
 await waitFor(async () => (await cov(pB)) === '');
 await pB.evaluate(() => window.sgPlayer.P.startGame('mg3', 1));
 ok(await pB.evaluate(() => window.sgPlayer.P.mgRunning()), 'идёт мини-игра (ползунок)');
-await sleep(4000);
+await sleep(5000);
 ok((await scr(pB)) === '', 'запрос ждёт конца мини-игры');
 await pB.evaluate(() => { while (window.sgPlayer.P.stack.length) window.sgPlayer.P.closeTop(); });
 await pB.evaluate(() => { if (window.sgPlayer.P.mgRunning()) window.sgPlayer.P.hook('login'); });

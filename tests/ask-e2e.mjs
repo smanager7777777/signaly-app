@@ -27,7 +27,7 @@ game.assist = { on: true, name: 'ГОЛОС КОРАБЛЯ', hint: 'Коротк
 const pack = await makePack(game);
 buildJava();
 const file = '/tmp/sg-ask-e2e.json', PORT = 18872; if (existsSync(file)) rmSync(file);
-const center = await startCenter(PORT, file);
+let center = await startCenter(PORT, file);
 const web = spawn('python3', ['-m', 'http.server', '8783', '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist'), stdio: 'ignore' }); await sleep(700);
 const browser = await chromium.launch(), errors = [];
 const watch = (p, n) => { p.on('pageerror', (e) => errors.push(n + ': ' + e.message)); };
@@ -50,6 +50,8 @@ ok(await ed.count() === 1 && (await A()).on === false && await ed.locator('input
 await ed.locator('input[type=checkbox]').first().check();
 await ed.locator('.grid2 input').first().fill('ОРАКУЛ ПРОБЫ'); await ed.locator('label', { hasText: 'Сцена' }).locator('input').check();
 ok(JSON.stringify(await A()).includes('"hush":["scene"]') && (await A()).name === 'ОРАКУЛ ПРОБЫ' && (await A()).on, 'имя и сцены, на которых молчит, — в пакете');
+await ed.locator('.f', { hasText: 'Музыка терминала, пока он говорит' }).locator('input').fill('15'); await ed.locator('label', { hasText: 'Не говорить разом с терминалом' }).locator('input').uncheck();
+ok((await A()).duck === 15 && (await A()).turn === false, 'тише музыка терминала и «не говорить разом» — в пакете');
 await ed.scrollIntoViewIfNeeded(); await pE.screenshot({ path: shots + '/ask-editor.png' }); await pE.close();
 
 console.log('Телефон');
@@ -79,11 +81,20 @@ await pM.locator('#casst-box').scrollIntoViewIfNeeded(); await pM.screenshot({ p
 await pM.locator('#casst-box .as-one input').first().fill('Спросите у Инженера.'); await pM.locator('#casst-box .as-one button', { hasText: 'Сказать' }).first().click();
 ok(await waitFor(() => L.replies.length === 1 && L.replies[0].id === id) && await waitFor(async () => /Спросите у Инженера/.test(await p1.locator('#asw').innerText())), 'мастер ответил его голосом; у игрока — новый ответ');
 ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), 'внимания больше нет');
+const now = (desk) => L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk });
+await pM.evaluate(() => window.SGNet.set('chapter', { n: 1, at: window.SGNet.now() })); now({ on: false, able: false });
+ok(await waitFor(() => pM.evaluate(() => /выключен/.test((window.sgPlayer.P.assistSum() || {}).long || ''))) && await waitFor(async () => /Ассистент на ноутбуке выключен/.test(await pM.locator('#casst-box').innerText())), 'ассистент на ноутбуке выключен — пульт говорит, где включить');
+ok(await waitFor(() => pM.evaluate(() => /Ноутбук — управляет лентой.*ассистент выключен/.test([...document.querySelectorAll('.cl-pc')].map((x) => x.textContent).join()))), 'и на карточке «Свет» у ноутбука');
+now({ on: true, able: true }); ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), 'включили — внимания нет');
 await say('Мне плохо, помогите'); await waitFor(() => L.asks.length === 2); L.send({ t: 'ask', id: L.asks[1].id, st: 'done', kind: 'alarm', say: 'Зову мастера.' });
 ok(await waitFor(() => pM.evaluate(() => (window.sgPlayer.P.assistSum() || {}).lv === 2)), 'похоже на беду — срочно');
 await pM.locator('#casst-box .as-one.u button', { hasText: 'Подошли' }).click(); ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), '«Подошли» — снято');
 await pM.locator('#casst-box button', { hasText: 'ЗАМОЛЧАТЬ' }).click(); ok(await waitFor(() => L.hushed === 1), '«Замолчать сейчас»');
 await pM.locator('#casst-say').fill('Всем собраться.'); await pM.locator('#casst-box .row2 button', { hasText: 'Сказать' }).first().click(); ok(await waitFor(() => L.replies.some((r) => r.text === 'Всем собраться.' && !r.id)), 'сказать в зал его голосом');
+// центр упал, пока вопрос ждал: телефон задаёт его сам ещё раз, под тем же id
+L.send({ t: 'say', on: false }); await say('Кто открыл шлюз?'); ok(await waitFor(() => L.asks.some((m) => /открыл шлюз/.test(m.text))), 'вопрос у «Света»'); const lostId = L.asks.find((m) => /открыл шлюз/.test(m.text)).id;
+await sleep(2600); center.kill('SIGKILL'); await sleep(600); center = await startCenter(PORT, file); await waitFor(() => p1.evaluate(() => window.SGNet.up), 20000); const L2 = new Desk(PORT, KEY, 'Ноутбук'); await L2.is(() => true);
+ok(await waitFor(() => L2.asks.some((m) => m.id === lostId), 15000), 'центр перезапустился — тот же вопрос ушёл «Свету» снова'); L2.send({ t: 'ask', id: lostId, st: 'done', kind: 'say', say: 'Никто.' }); ok(await waitFor(async () => /Никто\./.test(await p1.locator('#asw').innerText())), 'и ответ пришёл'); L2.close();
 // связь
 await p1.evaluate(() => { window.SGNet.up = false; }); await say('Без связи?'); ok(/НЕТ СВЯЗИ/.test(await p1.locator('#asw').innerText()) && await p1.locator('#asw textarea').inputValue() === 'Без связи?', 'нет связи — вопрос остался в поле'); await p1.evaluate(() => { window.SGNet.up = true; });
 await p1.locator('#asw .let-no').click(); ok(await p1.locator('#asw').isHidden(), 'закрыл');
