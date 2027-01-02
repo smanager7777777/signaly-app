@@ -17,7 +17,7 @@ import static ru.signaly.net.SgJson.s;
  *  Вопрос: {id, acc, name, text, at, st, kind, say, sid — под каким id ушёл «Свету», sent — когда}. st: hold — ждёт у центра; wait, think,
  *  ready, say — у «Света»; done, late, drop, fail — кончился. Живёт только в памяти центра: в копии и выгрузку не попадает. */
 final class SgAsk {
-  static final int KEEP = 40;
+  static final int KEEP = 40, AHEAD = 3;   // С3-7: у «Света» — не больше трёх сразу (отвечает, думает, ждёт), остальные ждут здесь: там вопрос старше полутора минут уже не нужен
   static final long OLD = 15 * 60000, LOST = 20000;
   final SgLight d;
   final List<Map<String, Object>> list = new ArrayList<>();
@@ -83,6 +83,7 @@ final class SgAsk {
       add(q);
     }
     if (!open(q) && !"done".equals(st) && !"say".equals(st)) return;
+    if ("late".equals(st) && !s(q, "acc").isEmpty() && SgCenter.now() - l(q, "at", 0) < OLD) { back(q); return; }   // не дождался там — спросим ещё раз
     q.put("st", st); q.put("sent", SgCenter.now());
     if (!SgLight.cut(o.get("kind"), 10).isEmpty()) q.put("kind", SgLight.cut(o.get("kind"), 10));
     if (!SgLight.cut(o.get("say"), 600).isEmpty()) q.put("say", SgLight.cut(o.get("say"), 600));
@@ -100,21 +101,27 @@ final class SgAsk {
 
   /** Раз в полсекунды и после каждого вопроса. */
   void tick() {
-    boolean quiet = quiet(), live = !d.live.isEmpty();
+    List<SgWs.Conn> desks = d.desks();
+    boolean quiet = quiet(), live = !desks.isEmpty();
     long t = SgCenter.now();
     if (quiet && !was && rule() != null) {
-      boolean any = d.sayUntil > t + 1500;
+      boolean any = d.sayUntil > t + 1500 || d.asay > t;
       for (Map<String, Object> q : new ArrayList<>(list)) if (sent(q)) { any = true; if (s(q, "acc").isEmpty()) { q.put("st", "drop"); changed(q); } else back(q); }
       if (any) d.all(map("t", "hush"));
     }
     was = quiet;
+    int at = 0;
+    for (Map<String, Object> q : list) if (sent(q)) at++;
     for (Map<String, Object> q : new ArrayList<>(list)) {
-      if (sent(q) && (!live || t - l(q, "sent", t) > ("wait".equals(s(q, "st")) ? 6 : 3) * LOST)) { if (s(q, "acc").isEmpty()) { q.put("st", "drop"); changed(q); } else back(q); }
+      if (sent(q) && (!live || t - l(q, "sent", t) > ("wait".equals(s(q, "st")) ? 6 : 3) * LOST)) { at--; if (s(q, "acc").isEmpty()) { q.put("st", "drop"); changed(q); } else back(q); }
       if (!"hold".equals(s(q, "st"))) continue;
       if (t - l(q, "at", t) > OLD) { q.put("st", "late"); changed(q); continue; }
-      if (quiet || !live) continue;
+      boolean line = !quiet && live && at >= AHEAD;
+      if (line != b(q, "line")) { if (line) q.put("line", true); else q.remove("line"); changed(q); }
+      if (quiet || !live || line) continue;
+      at++;
       q.put("sid", s(q, "id") + (a(q.get("old")).isEmpty() ? "" : "~" + a(q.get("old")).size())); q.put("st", "wait"); q.put("sent", t);
-      d.all(map("t", "ask", "id", q.get("sid"), "from", q.get("name"), "text", q.get("text")));
+      send(desks, map("t", "ask", "id", q.get("sid"), "from", q.get("name"), "text", q.get("text")));
       changed(q);
     }
     if (!tell) return;
@@ -123,21 +130,24 @@ final class SgAsk {
     for (SgWs.Conn x : d.c.conns) if ("master".equals(s(m(x.tag), "role"))) x.send(v);
   }
 
-  /** Пульт: reply — ответить голосом ассистента (id — на какой вопрос), drop — снять, hush — замолчать сейчас же. */
+  static void send(List<SgWs.Conn> to, Map<String, Object> o) { String t = SgJson.str(o); for (SgWs.Conn x : to) x.send(t); }
+
+  /** Пульт: seen — «подошли, всё в порядке» и «не отвечать» (видно всем пультам); reply — ответить голосом ассистента (id — на какой вопрос), drop — снять, hush — замолчать сейчас же. */
   void admin(Map<String, Object> o) {
     Map<String, Object> q = null;
     for (Map<String, Object> x : list) if (s(x, "id").equals(s(o, "id"))) q = x;
     String text = SgLight.cut(o.get("text"), 600);
-    if (b(o, "hush")) d.all(map("t", "hush"));
-    else if (b(o, "drop")) { if (q != null && open(q)) { if (sent(q)) back(q); q.put("st", "drop"); changed(q); } }
+    if (b(o, "seen")) { if (q != null && !b(q, "seen")) { q.put("seen", true); changed(q); } }
+    else if (b(o, "hush")) d.all(map("t", "hush"));
+    else if (b(o, "drop")) { if (q != null && open(q)) { if (sent(q)) { send(d.desks(), map("t", "drop", "id", q.get("sid"))); back(q); } q.remove("line"); q.put("st", "drop"); changed(q); } }
     else if (!text.isEmpty()) {
-      if (!d.live.isEmpty()) d.all(map("t", "reply", "id", q == null || q.get("sid") == null ? "" : q.get("sid"), "text", text));
-      if (q != null) { q.put("st", "done"); q.put("kind", "say"); q.put("say", text); q.put("by", "master"); changed(q); }   // «Свет» не на связи — ответ хотя бы на телефоне
+      send(d.desks(), map("t", "reply", "id", q == null || q.get("sid") == null ? "" : q.get("sid"), "text", text));
+      if (q != null) { q.put("st", "done"); q.put("kind", "say"); q.put("say", text); q.put("by", "master"); q.put("seen", true); changed(q); }   // «Свет» не на связи — ответ хотя бы на телефоне
     }
     tick();
   }
 
-  void clear() { if (list.isEmpty()) return; list.clear(); tell = true; for (SgWs.Conn x : d.c.conns) if (s(m(x.tag), "acc") != null && "phone".equals(s(m(x.tag), "role"))) x.send(mine(s(m(x.tag), "acc"), "")); }
+  void clear() { if (list.isEmpty()) return; for (Map<String, Object> q : list) if (sent(q)) { d.all(map("t", "hush")); break; } list.clear(); tell = true; for (SgWs.Conn x : d.c.conns) if (s(m(x.tag), "acc") != null && "phone".equals(s(m(x.tag), "role"))) x.send(mine(s(m(x.tag), "acc"), "")); }
 
   void changed(Map<String, Object> q) {
     tell = true;
@@ -161,6 +171,6 @@ final class SgAsk {
   Map<String, Object> view() {
     List<Object> r = new ArrayList<>();
     for (Map<String, Object> q : list) r.add(pub(q));
-    return map("t", "asks", "list", r, "on", rule() != null, "quiet", rule() != null && quiet(), "live", (long) d.live.size());
+    return map("t", "asks", "list", r, "on", rule() != null, "quiet", rule() != null && quiet(), "live", (long) d.live.size(), "why", d.deskWhy());
   }
 }

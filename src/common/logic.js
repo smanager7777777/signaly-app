@@ -1011,15 +1011,18 @@
   }
   /* С3-5: вопросы ассистенту с телефона — отвечает вслух программа «Свет» (docs/06, 2е). game.assist: on — строка в СВЗ у игроков; name —
      как он подписан; hint — что написано над полем; from — с какой главы (0 — и до начала); max — знаков в вопросе; pause — секунд между
-     вопросами одного игрока; hush — моменты света, на которых он молчит (вопросы ждут у центра); text — показывать ответ и буквами. */
+     вопросами одного игрока; hush — моменты света, на которых он молчит (вопросы ждут у центра); text — показывать ответ и буквами;
+     С3-7: turn — не говорить разом с терминалом (объявление ждёт его, он — объявление); duck — до скольких процентов становится тише
+     музыка терминала, пока он говорит (100 — не трогать). */
   function normAssist(x) {
     x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
     x.on = x.on === true; x.name = String(x.name || 'АССИСТЕНТ'); x.hint = String(x.hint || ''); x.from = Math.max(0, Math.floor(+x.from) || 0);
     x.max = Math.max(20, Math.min(400, Math.round(+x.max) || 200)); x.pause = x.pause == null || x.pause === '' ? 30 : Math.max(0, Math.min(3600, Math.round(+x.pause) || 0));
     x.hush = (Array.isArray(x.hush) ? x.hush : []).map(lightKey).filter(function (k, i, l) { return k && l.indexOf(k) === i; }); x.text = x.text !== false;
+    x.turn = x.turn !== false; x.duck = x.duck == null || x.duck === '' ? 30 : Math.max(0, Math.min(100, Math.round(+x.duck) || 0));
     return x;
   }
-  function assistRule(game) { var A = normAssist(game.assist); return A.on ? { id: 'assist', on: 'assist', emit: [], max: A.max, pause: A.pause, hush: A.hush } : null; }
+  function assistRule(game) { var A = normAssist(game.assist); return A.on ? { id: 'assist', on: 'assist', emit: [], max: A.max, pause: A.pause, hush: A.hush, turn: A.turn } : null; }
   function assistOpen(game, chapter) { var A = game && game.assist; return !!(A && A.on && (+chapter || 0) >= (A.from || 0)); }
   function lightNow(r, st, now) {
     var out = { chapter: '', on: [], scene: '', gauges: {} };

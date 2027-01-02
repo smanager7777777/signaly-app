@@ -50,6 +50,8 @@ ok(await ed.count() === 1 && (await A()).on === false && await ed.locator('input
 await ed.locator('input[type=checkbox]').first().check();
 await ed.locator('.grid2 input').first().fill('ОРАКУЛ ПРОБЫ'); await ed.locator('label', { hasText: 'Сцена' }).locator('input').check();
 ok(JSON.stringify(await A()).includes('"hush":["scene"]') && (await A()).name === 'ОРАКУЛ ПРОБЫ' && (await A()).on, 'имя и сцены, на которых молчит, — в пакете');
+await ed.locator('.f', { hasText: 'Музыка терминала, пока он говорит' }).locator('input').fill('15'); await ed.locator('label', { hasText: 'Не говорить разом с терминалом' }).locator('input').uncheck();
+ok((await A()).duck === 15 && (await A()).turn === false, 'тише музыка терминала и «не говорить разом» — в пакете');
 await ed.scrollIntoViewIfNeeded(); await pE.screenshot({ path: shots + '/ask-editor.png' }); await pE.close();
 
 console.log('Телефон');
@@ -79,6 +81,10 @@ await pM.locator('#casst-box').scrollIntoViewIfNeeded(); await pM.screenshot({ p
 await pM.locator('#casst-box .as-one input').first().fill('Спросите у Инженера.'); await pM.locator('#casst-box .as-one button', { hasText: 'Сказать' }).first().click();
 ok(await waitFor(() => L.replies.length === 1 && L.replies[0].id === id) && await waitFor(async () => /Спросите у Инженера/.test(await p1.locator('#asw').innerText())), 'мастер ответил его голосом; у игрока — новый ответ');
 ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), 'внимания больше нет');
+const now = (desk) => L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk });
+await pM.evaluate(() => window.SGNet.set('chapter', { n: 1, at: window.SGNet.now() })); now({ on: false, able: false });
+ok(await waitFor(() => pM.evaluate(() => /выключен/.test((window.sgPlayer.P.assistSum() || {}).long || ''))) && await waitFor(async () => /Ассистент на ноутбуке выключен/.test(await pM.locator('#casst-box').innerText())), 'ассистент на ноутбуке выключен — пульт говорит, где включить');
+now({ on: true, able: true }); ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), 'включили — внимания нет');
 await say('Мне плохо, помогите'); await waitFor(() => L.asks.length === 2); L.send({ t: 'ask', id: L.asks[1].id, st: 'done', kind: 'alarm', say: 'Зову мастера.' });
 ok(await waitFor(() => pM.evaluate(() => (window.sgPlayer.P.assistSum() || {}).lv === 2)), 'похоже на беду — срочно');
 await pM.locator('#casst-box .as-one.u button', { hasText: 'Подошли' }).click(); ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), '«Подошли» — снято');
