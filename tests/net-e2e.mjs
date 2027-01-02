@@ -161,6 +161,16 @@ const vf = pA.locator('#chatview-list .msg .mt.vfold');
 ok(await vf.count() === 1 && (await vf.textContent()) === 'голос ›', 'П40 (06, 179): у читающего — свёрнуто до «голос»');
 await vf.click();
 ok(await pA.locator('#chatview-list .msg .mt', { hasText: 'Сказано голосом' }).count() === 1, 'П40: нажал — раскрыто');
+// С4-2: второе нажатие — снова свёрнуто; «показывать» в настройках — тоже сворачивается; прокрутка на месте
+{
+  const mt = pA.locator('#chatview-list .msg.voiced .mt', { hasText: 'Сказано голосом' }), top = () => pA.evaluate(() => document.getElementById('chatview-list').scrollTop);
+  await pA.evaluate(() => { const L = document.getElementById('chatview-list'); for (let i = 0; i < 30; i++) { const d = document.createElement('div'); d.className = 'msg'; d.innerHTML = '<div class="mt">строка</div>'; (i < 15 ? L.prepend(d) : L.append(d)); } L.scrollTop = 200; });
+  const s0 = await top(), y0 = await mt.evaluate((e) => Math.round(e.getBoundingClientRect().top)); await mt.evaluate((e) => e.click());
+  ok(await vf.count() === 1 && (await vf.textContent()) === 'голос ›' && Math.abs((await top()) - s0) <= 2 && Math.abs((await vf.evaluate((e) => Math.round(e.getBoundingClientRect().top))) - y0) <= 2, 'второе нажатие — снова «голос ›», прокрутка не прыгает');
+  await vf.evaluate((e) => e.click()); ok(await mt.count() === 1, 'третье — опять раскрыто');
+  await pA.evaluate(() => { const P = window.sgPlayer.P; P.state.voiceShow = true; P.voiceFoldReset(); }); ok(await mt.count() === 1 && await vf.count() === 0, '«показывать» в настройках — раскрыто сразу');
+  await mt.evaluate((e) => e.click()); ok(await vf.count() === 1, '…и тоже сворачивается нажатием'); await pA.evaluate(() => { const P = window.sgPlayer.P; P.state.voiceShow = false; P.voiceFoldReset(); }); ok(await vf.count() === 1, 'вернули «сворачивать»'); await vf.click();
+}
 await pA.screenshot({ path: `${shots}/net-3b-voice.png` });
 await pA.locator('#chatview-back').click();
 await pM.locator('.ctabs button', { hasText: 'ПЕРЕПИСКА' }).click();

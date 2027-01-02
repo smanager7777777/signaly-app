@@ -151,6 +151,13 @@
     asBusy: 'Сначала дождитесь ответа на прежний вопрос.',
     asSoon: 'Не так часто. Подождите.',
     asOff: 'Молчит.',
+    // С4-2: вопрос о своём задании — ответ буквами, только спросившему; варианты — через |, подряд не повторяются
+    asOwnOne: 'Сейчас: «{задание}». {шаг}|Ваше дело — «{задание}». {шаг}',
+    asOwnMany: 'Сейчас у вас: {список}. Начните с первого. {шаг}|Дел — {число}: {список}. Сначала первое. {шаг}',
+    asOwnWait: 'Ждёт назначения: {список}.',
+    asOwnNone: 'Для вас сейчас ничего нет.',
+    asOwnSecret: 'Есть личное поручение. Откройте задания, когда рядом никого.',
+    asOwnOpen: 'ОТКРЫТЬ ПЕРЕПИСКУ',
     // П73 (06, 541): пролог
     sayRole: 'НАЗВАНИЕ СВОЕЙ РОЛИ',
     inkAsk: 'КАКИМ ЦВЕТОМ НАПИСАНО СЛОВО НА ЭКРАНЕ?',
@@ -964,7 +971,7 @@
     });
     x.systems = (Array.isArray(x.systems) ? x.systems : []).filter(function (s) { return s && typeof s === 'object'; }).map(function (s, i) {
       s.id = s.id || uid('ls'); s.key = String(s.key || 'sys' + (i + 1)).trim(); s.name = String(s.name || ''); s.v = String(s.v || ''); s.row = String(s.row || '');
-      s.tasks = Array.isArray(s.tasks) ? s.tasks : []; s.urgent = lightConds(s.urgent); return s;
+      s.tasks = Array.isArray(s.tasks) ? s.tasks : []; s.urgent = lightConds(s.urgent); s.fix = String(s.fix || ''); return s;   // fix — С4-2: как чинить, словами ассистента
     });
     var t = x.total = x.total && typeof x.total === 'object' ? x.total : {};
     t.by = ['tasks', 'systems', 'var', ''].indexOf(t.by) >= 0 ? t.by : 'tasks'; t.key = String(t.key || 'total').trim(); t.v = String(t.v || ''); t.max = +t.max > 0 ? +t.max : 100;
@@ -997,7 +1004,7 @@
       var v = sharedVar(game, s.v), i = v && !v.personal ? initOf(v) : undefined, u = conds(s.urgent);
       if (!lightKey(s.key)) return;
       r.sys.push({ id: lightKey(s.key), name: String(s.name || s.row || s.key).slice(0, 40), k: v && !v.personal ? 'var:' + s.v : '', i: i === undefined || i === '' ? null : termValue(i), row: s.row,
-        t: s.tasks.map(function (id) { return byId(game.tasks || [], id); }).filter(Boolean).map(tn).map(function (t) { return { o: 'taskopen:' + t.id, need: !!t.open, p: t.after.map(function (id) { return byId(game.tasks || [], id); }).filter(function (q) { return q && q.id !== t.id; }).map(tn).map(done), d: done(t), a: t.chapter, b: taskLast(t) }; }),
+        t: s.tasks.map(function (id) { return byId(game.tasks || [], id); }).filter(Boolean).map(tn).map(function (t) { return lightTask(game, t); }),
         u: u.length === s.urgent.length ? u : [] });
     });
     if (L.total.by && lightKey(L.total.key)) {
@@ -1009,20 +1016,80 @@
     r.n = n;
     return r;
   }
+  /* задание — для центра: o — ключ «открыто», need — без него закрыто, p — после каких, d — ключи «выполнено», a…b — главы */
+  function lightTask(game, t) {
+    function done(q) { return q.mode === 'each' ? taskCands(game, q).map(function (id) { return taskKey(q.id, id); }) : [taskKey(q.id)]; }
+    return { o: 'taskopen:' + t.id, need: !!t.open, p: t.after.map(function (id) { return byId(game.tasks || [], id); }).filter(function (q) { return q && q.id !== t.id; }).map(tn).map(done), d: done(t), a: t.chapter, b: taskLast(t) };
+  }
   /* С3-5: вопросы ассистенту с телефона — отвечает вслух программа «Свет» (docs/06, 2е). game.assist: on — строка в СВЗ у игроков; name —
      как он подписан; hint — что написано над полем; from — с какой главы (0 — и до начала); max — знаков в вопросе; pause — секунд между
      вопросами одного игрока; hush — моменты света, на которых он молчит (вопросы ждут у центра); text — показывать ответ и буквами;
      С3-7: turn — не говорить разом с терминалом (объявление ждёт его, он — объявление); duck — до скольких процентов становится тише
-     музыка терминала, пока он говорит (100 — не трогать). */
+     музыка терминала, пока он говорит (100 — не трогать).
+     С4-2: know — центр рассказывает «Свету» об игре (assistKnow): закрыто всё, что не открыто здесь; said — сколько минут помнить
+     объявления терминала; pctWork, pctRepair, pctBroken — на сколько процентов система «работает», если исправна, если в этой главе с ней
+     ещё есть дела, если сломана; сломанная теряет pctDrop за десять минут, но не ниже pctMin.
+     room — что в комнате, когда игрок с телефона спросил о своём задании (ответ — только ему): light — лента горит, как при речи,
+     roomSec секунд, без звука; say — звучит roomSay; none — ничего. Мастер меняет посреди игры — ключ центра asroom {how}. */
   function normAssist(x) {
     x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
     x.on = x.on === true; x.name = String(x.name || 'АССИСТЕНТ'); x.hint = String(x.hint || ''); x.from = Math.max(0, Math.floor(+x.from) || 0);
     x.max = Math.max(20, Math.min(400, Math.round(+x.max) || 200)); x.pause = x.pause == null || x.pause === '' ? 30 : Math.max(0, Math.min(3600, Math.round(+x.pause) || 0));
     x.hush = (Array.isArray(x.hush) ? x.hush : []).map(lightKey).filter(function (k, i, l) { return k && l.indexOf(k) === i; }); x.text = x.text !== false;
     x.turn = x.turn !== false; x.duck = x.duck == null || x.duck === '' ? 30 : Math.max(0, Math.min(100, Math.round(+x.duck) || 0));
+    x.know = x.know !== false; x.said = numOr(x.said, 10, 0, 60);
+    x.pctWork = Math.round(numOr(x.pctWork, 100, 0, 100)); x.pctRepair = Math.round(numOr(x.pctRepair, 60, 0, 100)); x.pctBroken = Math.round(numOr(x.pctBroken, 30, 0, 100));
+    x.pctDrop = numOr(x.pctDrop, 5, 0, 100); x.pctMin = Math.round(numOr(x.pctMin, 5, 0, 100));
+    x.room = x.room === 'say' || x.room === 'none' ? x.room : 'light'; x.roomSay = String(x.roomSay == null ? 'Ответ — на экране.' : x.roomSay); x.roomSec = Math.round(numOr(x.roomSec, 7, 1, 30));
     return x;
   }
-  function assistRule(game) { var A = normAssist(game.assist); return A.on ? { id: 'assist', on: 'assist', emit: [], max: A.max, pause: A.pause, hush: A.hush, turn: A.turn } : null; }
+  var ASSIST_ROOM = [['light', 'только лента: горит, как при речи, без звука'], ['say', 'звучит фраза'], ['none', 'ничего']];
+  function assistRule(game) {
+    var A = normAssist(game.assist), r;
+    if (!A.on) return null;
+    r = { id: 'assist', on: 'assist', emit: [], max: A.max, pause: A.pause, hush: A.hush, turn: A.turn, room: A.room, roomSay: A.roomSay, roomSec: A.roomSec };
+    if (A.know) {
+      var L = game.light && game.light.moments ? game.light : normLight(game.light), fix = {};
+      L.systems.forEach(function (s) { if (lightKey(s.key) && String(s.fix || '').trim()) fix[lightKey(s.key)] = String(s.fix).trim().slice(0, 600); });
+      r.know = { pct: [A.pctWork, A.pctRepair, A.pctBroken, A.pctDrop, A.pctMin], said: A.said * 60000, ch: (game.chapters || []).map(function (c) { return String(c.name || '').slice(0, 80); }), fix: fix,
+        tasks: (game.tasks || []).filter(function (t) { return assistTask(game, t); }).map(tn).map(function (t) { var o = lightTask(game, t); o.id = t.id; o.name = t.title.slice(0, 120); o.text = taskStep(t.text); return o; }) };
+    }
+    return r;
+  }
+  /* С4-2: что ассистенту можно знать об игре прямо сейчас — только это и уходит «Свету» ({t: 'know'}; docs/06, 2е). r — assistRule, lr —
+     lightRule. То же считает центр (SgAsk.java, know) — менять в обоих местах, сверяет tests/ask-test.mjs. Сломана с какого времени — orcsys. */
+  function assistKnow(r, lr, st, now) {
+    st = st || {};
+    var K = r && r.know, c = st.chapter, n = (c && c.n) || 1, out = {}, sum = 0, cnt = 0, al = st.alarm, cy = st.termcycle, at = st.orcsys || {};
+    if (!K) return null;
+    function closed(l) { var k = 0; l.forEach(function (x) { var v = st[x]; if (v && (v.st === 'done' || v.st === 'drop')) k++; }); return l.length ? k / l.length : 1; }
+    if (c) { out.ch = n; out.chapter = K.ch[n - 1] || ''; }
+    if (cy && num(cy.v) > 0) out.cycle = num(cy.v);
+    if (al && al.on === true) out.alarm = { title: String(al.title || '').slice(0, 120), at: num(al.at) };
+    var G = lightNow(lr, st, now).gauges;
+    out.sys = (lr ? lr.sys : []).filter(function (s) { return G[s.id]; }).map(function (s) {
+      var g = G[s.id], o = { id: s.id, name: s.name, s: g.s, u: !!g.u };
+      if (g.s === 'closed') return o;
+      o.pct = g.s === 'work' ? K.pct[0] : g.s === 'repair' ? K.pct[1] : Math.max(Math.min(K.pct[4], K.pct[2]), Math.floor(K.pct[2] - K.pct[3] * Math.max(0, now - (num(at[s.id]) || now)) / 600000));
+      sum += o.pct; cnt++;
+      if (g.s !== 'work' && K.fix[s.id]) o.fix = K.fix[s.id];
+      return o;
+    });
+    if (cnt) out.ship = Math.floor(sum / cnt + 0.5);
+    out.tasks = !c ? [] : K.tasks.filter(function (t) { return n >= t.a && n <= t.b && ((st[t.o] && st[t.o].late) || ((!t.need || st[t.o]) && t.p.every(function (l) { return closed(l) > 0; }))) && closed(t.d) < 1; })
+      .map(function (t) { return { id: t.id, name: t.name, text: t.text }; });
+    out.said = ((st.termsaid && Array.isArray(st.termsaid.list)) ? st.termsaid.list : []).filter(function (x) { return x && x.t && num(x.at) > now - K.said && num(x.at) <= now + 5000; }).slice(-5).map(function (x) { return { text: String(x.t).slice(0, 400), at: num(x.at) }; });
+    return out;
+  }
+  /* С4-2: вопрос игрока — о своём задании? Тогда отвечает его телефон, а не «Свет». Названа другая должность или система — нет. */
+  function assistOwn(game, acc, text) {
+    var t = ' ' + voiceNorm(text) + ' ', stem = function (w) { return w.length > 4 ? w.slice(0, -1) : w; };
+    if ((game.accounts || []).some(function (a) { return a.id !== acc && voiceNorm(a.name || '').split(' ').some(function (w) { return w.length > 2 && t.indexOf(' ' + stem(w)) >= 0; }); })) return false;
+    if (/ делать (с|со|если|когда|при|чтобы|из) /.test(t) || / (почин|ремонт|отремонт|слом)/.test(t)) return false;
+    return / (что|чего) (же |бы |мне |нам |сейчас |теперь |дальше |тут |там |ли |нужно |надо |требуется |от меня |я |должен |должна )*(делать|сделать|требуется|должен|должна|поделать) /.test(t) ||
+      / что (мне |от меня |я )(сейчас |теперь |дальше )*(нужно|надо|требуется|должен|должна|делать) /.test(t) || / (чем|куда) (же |бы |мне |сейчас |теперь |дальше )*(заняться|идти|пойти|сходить) /.test(t) ||
+      / (мое|мои|мое|моего|моем|моих|какое|какие|есть|напомни|напомните|покажи|дай|дайте|скажи|следующее|текущее|новое|личное|личные) ([а-я]+ ){0,3}(задани|поручени)/.test(t) || / (задани|поручени)[а-я]* (для меня|мне|у меня|мое|мои) /.test(t) || / (у меня|мне) ([а-я]+ ){0,2}(задани|поручени|дел[ао]? )/.test(t);
+  }
   function assistOpen(game, chapter) { var A = game && game.assist; return !!(A && A.on && (+chapter || 0) >= (A.from || 0)); }
   function lightNow(r, st, now) {
     var out = { chapter: '', on: [], scene: '', gauges: {} };
@@ -1528,7 +1595,21 @@
     t.till = Math.max(0, parseInt(t.till, 10) || 0);
     // П51 (К6-г; 06, 537, 620, 927): особое (идеологическое) задание — награды по game.ideo
     t.ideo = !!t.ideo;
+    t.orc = t.orc === 'all' || t.orc === 'secret' ? t.orc : '';   // С4-2: что о нём можно ассистенту (SG.assistTask, SG.taskSecret)
     return t;
+  }
+  /* С4-2: о тайном задании ассистент и на телефон исполнителю не говорит, как оно называется: отмечено «тайное», а без отметки —
+     «тёмное» и то, у которого закрыт сам текст */
+  function taskSecret(t) { t = tn(t); return t.orc === 'secret' || (!t.orc && (t.perf === 'dark' || t.view === 'closed' || t.view === 'hideTask')); }
+  /* С4-2: можно ли вслух, всем: только отмеченное «можно всем», и только общее — не на одного, не тайное, не особое, с открытым текстом */
+  function assistTask(game, t) { t = tn(t); return t.orc === 'all' && !t.ideo && t.perf !== 'dark' && (t.view === 'open' || t.view === 'hideReward') && taskCands(game, t).length > 1; }
+  /* С чего начать — первое предложение задания, где что-то велят («Возьмите…»), и следующее, если коротко; нет такого — первое */
+  function taskStep(text, max) {
+    var l = (String(text || '').replace(/[*_~`#>]/g, '').replace(/\s+/g, ' ').trim().match(/[^.!?…]+[.!?…]*[»")]*\s*/g) || []).map(function (x) { return x.trim(); }).filter(Boolean), i = 0, out;
+    l.some(function (x, k) { if (!/(^|[\s«(])[а-яё]{2,}(йте|ите|ьте)(сь)?(?![а-яё])/i.test(x)) return false; i = k; return true; });
+    out = l[i] || '';
+    if (l[i + 1] && (out + ' ' + l[i + 1]).length <= (max || 160)) out += ' ' + l[i + 1];
+    return out.length > 300 ? out.slice(0, 299).replace(/\s+\S*$/, '') + '…' : out;
   }
   /* П51 (К6-г; 06, 537, 620, 927; Т83-23 б): особые (идеологические) задания — tasks[].ideo.
      П52 (Т85-2 б, Т85-15 а): награда — у самого задания (его действия; у действия rnd — «случайное одно из отмеченных»);
@@ -4484,6 +4565,17 @@
       if (!AS.name.trim()) err('Ассистент: нет имени.');
       if (AS.from > (game.chapters || []).length) warn('Ассистент: открывается с главы ' + AS.from + ', а глав ' + (game.chapters || []).length + '.');
       AS.hush.forEach(function (k) { if (aKeys.indexOf(k) < 0) err('Ассистент, «Молчит, пока на ленте…»: нет такого момента света («' + k + '»).'); });
+      if (AS.know) {
+        if (!LT.on) warn('Ассистент: свет выключен — о системах корабля он знать не будет.');
+        var fixCodes = allCodes(game).map(function (x) { return voiceNorm(x.code || ''); }).filter(function (x) { return x.length > 2; });
+        (LT.on ? LT.systems : []).forEach(function (s) {
+          if (!String(s.fix || '').trim()) return;
+          var w = ' ' + voiceNorm(s.fix) + ' ';
+          if (fixCodes.some(function (x) { return w.indexOf(' ' + x + ' ') >= 0; })) err('Свет, система «' + (s.name || s.key) + '», «Как чинить»: в тексте — код из игры. Ассистент скажет его на всю комнату.');
+        });
+        (game.tasks || []).forEach(function (t) { if (t.orc === 'all' && !assistTask(game, t)) err('Задание «' + (t.title || '?') + '»: «Ассистенту можно всем» не сработает — ' + (tn(t).ideo ? 'оно особое' : tn(t).perf === 'dark' ? 'оно тайное' : taskCands(game, t).length < 2 ? 'оно на одного персонажа' : 'его текст закрыт до назначения') + '.'); });
+      }
+      if (AS.room === 'say' && !AS.roomSay.trim()) err('Ассистент: о личном задании должна звучать фраза, а её нет.');
       if (AS.hush.length && !LT.on) warn('Ассистент: свет выключен — сцен, на которых он молчит, центр не увидит.');
     }
     var lActs = JSON.stringify(game.codes.concat(game.rules, game.tasks || [], game.games || [], game.trips || [], game.bags || [])).match(/\{[^{}]*"type":"light"[^{}]*\}/g) || [], lKnown = lightKeys(game).map(function (k) { return k[0]; });
@@ -5093,7 +5185,7 @@
     normEvent: normEvent, EVENT_KEYS: EVENT_KEYS, accRef: accRef, varValue: varValue, winValue: winValue, initOf: initOf, maxOf: maxOf, accIds: accIds, pvKey: pvKey, whenValue: whenValue, WIN_MAX: WIN_MAX,
     MENU_TABS: MENU_TABS,
     MENU_GROUPS: MENU_GROUPS, DOC_NAMES: DOC_NAMES, DOC_TABS: DOC_TABS, DOC_ORDER: DOC_ORDER, docSecs: docSecs, docSecNames: docSecNames, docSecNum: docSecNum, worldDays: worldDays, docSort: docSort, sharedBlocks: sharedBlocks, posterPub: posterPub,
-    normAssist: normAssist, assistRule: assistRule, assistOpen: assistOpen, packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, normLight: normLight, lightKey: lightKey, lightKeys: lightKeys, lightRule: lightRule, lightNow: lightNow, LIGHT_SRC: LIGHT_SRC, LIGHT_NAMES: LIGHT_NAMES, LIGHT_ST: LIGHT_ST, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
+    normAssist: normAssist, assistRule: assistRule, assistOpen: assistOpen, assistKnow: assistKnow, assistOwn: assistOwn, assistTask: assistTask, taskSecret: taskSecret, taskStep: taskStep, ASSIST_ROOM: ASSIST_ROOM, packWays: packWays, flow: flow, flowIndex: flowIndex, taskSince: taskSince, BASE_TOOLS: BASE_TOOLS, baseTool: baseTool, baseInfo: baseInfo, normItem: normItem, fitFor: fitFor, glitchSay: glitchSay, gameCo: gameCo, normSpeech: normSpeech, normFinal: normFinal, normTcam: normTcam, finalText: finalText, speechPlan: speechPlan, gameLog: gameLog, normRest: normRest, normPsy: normPsy, psyScore: psyScore, normTheft: normTheft, introPack: introPack, normFlowers: normFlowers, termBusy: termBusy, normCascade: normCascade, normLight: normLight, lightKey: lightKey, lightKeys: lightKeys, lightRule: lightRule, lightNow: lightNow, LIGHT_SRC: LIGHT_SRC, LIGHT_NAMES: LIGHT_NAMES, LIGHT_ST: LIGHT_ST, cascadeRow: cascadeRow, cascadeEvent: cascadeEvent, cascadeLevel: cascadeLevel, cascadeVol: cascadeVol, circleStages: circleStages, circleRing: circleRing, normTablets: normTablets, normTablet: normTablet, TABLET_WAYS: TABLET_WAYS, tabletKey: tabletKey, tabletCode: tabletCode, tabletByCode: tabletByCode, tabletUsed: tabletUsed, tabletFixers: tabletFixers, tabletSteps: tabletSteps, tabletStat: tabletStat, tabletText: tabletText, tabletOf: tabletOf, normBag: normBag, normTrip: normTrip, normDuel: normDuel, duelPairs: duelPairs, duelTurn: duelTurn, duelVictim: duelVictim, doseReset: doseReset, normLine: normLine, lineHit: lineHit, normAir: normAir, airPool: airPool, normTemp: normTemp, tempWho: tempWho, tempKind: tempKind, tempTargets: tempTargets, normCensor: normCensor, censorFind: censorFind, censorWords: censorWords, sayMatch: sayMatch, sayOk: sayOk, TASK_PERF: TASK_PERF, rowsOf: rowsOf, normDep: normDep, depLines: depLines, depWords: depWords, normRes: normRes, normBox: normBox, normCabinet: normCabinet, cabinetOf: cabinetOf, boxOf: boxOf, ROOM_ST: ROOM_ST, roomRank: roomRank, normRoom: normRoom, roomStatus: roomStatus, roomMap: roomMap, roomOfCode: roomOfCode, toolPhrase: toolPhrase, toolTag: toolTag, qrTag: qrTag, qrTable: qrTable, toolOf: toolOf, tabletOf: tabletOf, tabletBlocks: tabletBlocks,
     MENU_ICONS: MENU_ICONS,
     menuGroupOf: menuGroupOf,
     menuIcon: menuIcon, SEC_ICONS: SEC_ICONS, docSecOf: docSecOf, MENU_PROGS: MENU_PROGS, funcsFor: funcsFor, settingsCodeOn: settingsCodeOn,

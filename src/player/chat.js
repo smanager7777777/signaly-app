@@ -324,14 +324,8 @@
       d.querySelectorAll('.mh span')[1].textContent = when;
       var real = SG.jam(x.text, jam, x.seq || x.at);
       d.querySelector('.mt').textContent = real;
-      if (x.enc && !x.dec && real) decoding(x, d.querySelector('.mt'), real);
-      // П40 (06, 179): фильтр «голос» — набранное голосом свёрнуто до слова «голос», раскрывается нажатием (в настройках — выключить)
-      if (x.voice && !P.state.voiceShow && !opened[x.id || x.at]) {
-        var mt = d.querySelector('.mt');
-        mt.textContent = 'голос ›';
-        mt.classList.add('vfold');
-        mt.addEventListener('click', function () { opened[x.id || x.at] = 1; mt.classList.remove('vfold'); mt.textContent = real; });
-      } else if (x.voice) d.classList.add('voiced');
+      if (x.voice) voiceFold(x, d, real, list);
+      else if (x.enc && !x.dec && real) decoding(x, d.querySelector('.mt'), real);
       // цвет в чужих чатах (П-51): закреплённый у отправителя; Руководитель и анонимные — цветом из «Связи»; иначе — цвет читающего
       var col = !mineX && msgColor(x);
       if (col) {
@@ -353,7 +347,29 @@
     m.chatSeen[open] = Date.now();
     P.saveSoon();
   }
+  /* П40 (06, 179): фильтр «голос» — набранное голосом свёрнуто до слова «голос» (в настройках — показывать сразу). С4-2: нажатие
+     раскрывает, второе — снова сворачивает, и при «показывать» тоже; сообщение остаётся на месте — прокрутка не прыгает */
   var opened = {};
+  P.voiceFoldReset = function () { opened = {}; if (open) drawView(); };
+  function voiceFold(x, d, real, list) {
+    var k = x.id || x.at, mt = d.querySelector('.mt');
+    function shown() { return opened[k] == null ? !!P.state.voiceShow : opened[k]; }
+    function paint() {
+      var on = shown();
+      dec.list = dec.list.filter(function (y) { return y.el !== mt; });
+      mt.classList.remove('enc');
+      mt.classList.toggle('vfold', !on); d.classList.toggle('voiced', on);
+      mt.textContent = on ? real : 'голос ›';
+      if (on && x.enc && !x.dec && real) decoding(x, mt, real);
+    }
+    mt.addEventListener('click', function () {
+      var top = d.getBoundingClientRect().top;
+      opened[k] = !shown();
+      paint();
+      list.scrollTop += d.getBoundingClientRect().top - top;
+    });
+    paint();
+  }
   function msgColor(x) {
     var c = C();
     if (x.from.anon) return SG.paletteColor(P.game, c.anonColor) || '';

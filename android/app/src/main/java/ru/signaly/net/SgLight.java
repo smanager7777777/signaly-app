@@ -111,6 +111,7 @@ final class SgLight {
       x.send("{\"t\":\"ok\"}");
       full(x);
       if (busy > SgCenter.now()) x.send(busyMsg());
+      if (ask.known != null) x.send(SgJson.str(ask.knowMsg()));
       tell = true;
       return;
     }
@@ -259,6 +260,15 @@ final class SgLight {
     for (Object k : l2) { Map<String, Object> v = st.get(String.valueOf(k)) instanceof Map ? m(st.get(String.valueOf(k))) : null; if (v != null && ("done".equals(v.get("st")) || "drop".equals(v.get("st")))) n++; }
     return (double) n / l2.size();
   }
+  /** Задание (SG.lightTask) открыто и не закончено. */
+  static boolean taskOpen(Map<String, Object> st, Map<String, Object> t, long n) {
+    Object o = st.get(str(t, "o"));
+    if (n < l(t, "a", 1) || n > l(t, "b", 1) || closed(st, a(t.get("d"))) >= 1) return false;
+    if (obj(o) != null && truthy(m(o).get("late"))) return true;
+    if (b(t, "need") && !truthy(o)) return false;
+    for (Object z : a(t.get("p"))) if (closed(st, a(z)) <= 0) return false;
+    return true;
+  }
   static double num(Object v) { Double d = SgCenter.num(v); return d == null || d.isNaN() || d.isInfinite() ? 0 : d; }
   static boolean truthy(Object v) { return !(v == null || Boolean.FALSE.equals(v) || "".equals(v) || v instanceof Number && ((Number) v).doubleValue() == 0); }
   static Map<String, Object> obj(Object v) { return v instanceof Map ? m(v) : null; }
@@ -304,11 +314,7 @@ final class SgLight {
         if (g.equals("broken") && !a(q.get("u")).isEmpty() && yes(st, a(q.get("u")))) u = true;
         if (g.equals("work") && ch != null) for (Object y : a(q.get("t"))) {
           Map<String, Object> t = m(y);
-          Object o = st.get(str(t, "o"));
-          if (n < l(t, "a", 1) || n > l(t, "b", 1) || closed(st, a(t.get("d"))) >= 1) continue;
-          boolean open = obj(o) != null && truthy(m(o).get("late"));
-          if (!open) { open = !b(t, "need") || truthy(o); for (Object z : a(t.get("p"))) if (closed(st, a(z)) <= 0) open = false; }
-          if (open) { g = "repair"; break; }
+          if (taskOpen(st, t, n)) { g = "repair"; break; }
         }
       } else continue;
       gs.put(s(q, "id"), map("s", g, "u", u, "name", q.get("name")));

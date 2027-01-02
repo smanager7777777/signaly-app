@@ -404,7 +404,7 @@
     setRow(box, 'sec', 'Разделы вкладок', 'Экран разделов: иконки сеткой или строки, как папки.',   // Т57-2 б
       [['icons', 'ИКОНКИ'], ['classic', 'КЛАССИКА']], st.secLook === 'classic' ? 'classic' : 'icons', function (v) { st.secLook = v; });
     if (P.acc() && P.modState('chat') !== 'hidden') setRow(box, 'vf', 'Голосовой ввод в чатах', 'Сообщения, набранные голосом: свёрнуты до слова «голос» (раскрыть — нажать) или видны целиком.',   // П40 (06, 179)
-      [['fold', 'СВОРАЧИВАТЬ'], ['show', 'ПОКАЗЫВАТЬ']], st.voiceShow ? 'show' : 'fold', function (v) { st.voiceShow = v === 'show'; });
+      [['fold', 'СВОРАЧИВАТЬ'], ['show', 'ПОКАЗЫВАТЬ']], st.voiceShow ? 'show' : 'fold', function (v) { st.voiceShow = v === 'show'; if (P.voiceFoldReset) P.voiceFoldReset(); });
     // П41 (К3-г (3); Т44-2 в — П-115): порядок чатов в СВЗ
     if (P.acc() && P.modState('chat') !== 'hidden') setRow(box, 'corder', 'Порядок чатов', 'Система, общий, персонажи по порядку — или сверху чат с последним сообщением.',
       [['def', 'ПО ПОРЯДКУ'], ['last', 'ПО ПОСЛЕДНЕМУ']], st.chatOrder === 'last' ? 'last' : 'def', function (v) { st.chatOrder = v === 'last' ? 'last' : ''; if (P.renderChat) P.renderChat(); });

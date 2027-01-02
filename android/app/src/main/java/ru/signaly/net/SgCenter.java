@@ -171,6 +171,7 @@ public class SgCenter implements SgWs.Handler {
         switch (t) {
           case "msg": msg(c, me, o); break;
           case "asst": light.ask.ask(c, me, o); break;   // С3-5
+          case "asown": light.ask.own(c, me, o); break;   // С4-2
           case "set": setIn(me, o); break;
           case "claim": claim(c, me, o); break;
           case "unclaim": unclaim(s(o, "id")); break;

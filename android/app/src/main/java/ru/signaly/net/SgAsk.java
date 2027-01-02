@@ -23,6 +23,9 @@ final class SgAsk {
   final List<Map<String, Object>> list = new ArrayList<>();
   boolean was, tell;
   long n;
+  /** С4-2: что ассистенту сейчас можно знать об игре (know) — последнее отправленное «Свету», когда; когда просили засветить ленту. */
+  Map<String, Object> known;
+  long knownAt, glowAt;
 
   SgAsk(SgLight d) { this.d = d; }
 
@@ -71,6 +74,94 @@ final class SgAsk {
     changed(q);
   }
 
+  /** С4-2: игрок спросил о своём задании — ответил его телефон, буквами, ему одному. Здесь — запись пульту и ему самому; «Свету» —
+   *  только знак: засветить ленту (light), сказать общую фразу (say) или ничего (none). Ни вопроса, ни ответа по двери не уходит. */
+  void own(SgWs.Conn x, Map<String, Object> me, Map<String, Object> o) {
+    String acc = s(me, "acc"), id = SgLight.cut(o.get("id"), 40), text = SgLight.cut(o.get("text"), 400);
+    Map<String, Object> r = rule();
+    if (acc == null || !"phone".equals(s(me, "role")) || r == null || id.isEmpty() || text.isEmpty()) return;
+    for (Map<String, Object> q : list) if (id.equals(s(q, "id"))) { x.send(mine(acc, "")); return; }   // повтор после обрыва
+    String name = s(me, "name");
+    add(map("id", id, "acc", acc, "name", name == null ? acc : name, "text", text, "at", SgCenter.now(), "st", "done", "kind", "own", "say", SgLight.cut(o.get("say"), 600)));
+    glow(r);
+  }
+  String room(Map<String, Object> r) {
+    Map<String, Object> v = SgLight.obj(d.c.state.get("asroom"));
+    String h = v == null ? "" : String.valueOf(v.get("how"));
+    if ("light".equals(h) || "say".equals(h) || "none".equals(h)) return h;
+    return s(r, "room") == null ? "light" : s(r, "room");
+  }
+  void glow(Map<String, Object> r) {
+    long t = SgCenter.now(), sec = Math.max(1, Math.min(30, l(r, "roomSec", 7)));
+    String how = room(r), say = SgLight.cut(r.get("roomSay"), 300);
+    if ("none".equals(how) || quiet() || d.live.isEmpty() || t - glowAt < (sec + 2) * 1000) return;   // спросили разом — одного раза хватит
+    if ("say".equals(how) && (say.isEmpty() || d.desks().isEmpty())) return;
+    glowAt = t;
+    if ("say".equals(how)) send(d.desks(), map("t", "own", "how", "say", "text", say));
+    else d.all(map("t", "own", "how", "light", "sec", sec));
+  }
+
+  /* ---------- С4-2: что ассистент знает об игре — то же, что SG.assistKnow (src/common/logic.js) ---------- */
+  static Map<String, Object> know(Map<String, Object> r, Map<String, Object> lr, Map<String, Object> st, Map<String, Object> cur, long now) {
+    Map<String, Object> K = r == null ? null : SgLight.obj(r.get("know")), out = new LinkedHashMap<>();
+    if (K == null) return null;
+    Map<String, Object> ch = SgLight.obj(st.get("chapter")), cy = SgLight.obj(st.get("termcycle")), al = SgLight.obj(st.get("alarm")), at = SgLight.obj(st.get("orcsys")), ts = SgLight.obj(st.get("termsaid")), G = m(cur.get("gauges")), fix = SgLight.obj(K.get("fix"));
+    long n = ch == null ? 1 : Math.max(1, l(ch, "n", 1));
+    List<Object> names = a(K.get("ch")), pct = a(K.get("pct")), sys = new ArrayList<>(), tasks = new ArrayList<>(), said = new ArrayList<>();
+    if (ch != null) { out.put("ch", n); out.put("chapter", n <= names.size() ? names.get((int) n - 1) : ""); }
+    if (cy != null && SgLight.num(cy.get("v")) > 0) out.put("cycle", (long) SgLight.num(cy.get("v")));
+    if (al != null && Boolean.TRUE.equals(al.get("on"))) out.put("alarm", map("title", cut(al.get("title"), 120), "at", (long) SgLight.num(al.get("at"))));
+    double sum = 0;
+    int cnt = 0;
+    if (lr != null) for (Object x : a(lr.get("sys"))) {
+      Map<String, Object> y = m(x), g = SgLight.obj(G.get(s(y, "id")));
+      if (g == null) continue;
+      String id = s(y, "id"), v = s(g, "s");
+      Map<String, Object> o = map("id", id, "name", y.get("name"), "s", v, "u", b(g, "u"));
+      sys.add(o);
+      if ("closed".equals(v)) continue;
+      double p;
+      if ("work".equals(v)) p = SgLight.num(pct.get(0));
+      else if ("repair".equals(v)) p = SgLight.num(pct.get(1));
+      else {
+        double since = at == null ? 0 : SgLight.num(at.get(id)), broken = SgLight.num(pct.get(2));
+        p = Math.max(Math.min(SgLight.num(pct.get(4)), broken), Math.floor(broken - SgLight.num(pct.get(3)) * Math.max(0, now - (since == 0 ? now : since)) / 600000));
+      }
+      o.put("pct", (long) p);
+      sum += p; cnt++;
+      if (!"work".equals(v) && fix != null && fix.get(id) != null) o.put("fix", fix.get(id));
+    }
+    out.put("sys", sys);
+    if (cnt > 0) out.put("ship", (long) Math.floor(sum / cnt + 0.5));
+    if (ch != null) for (Object x : a(K.get("tasks"))) { Map<String, Object> t = m(x); if (SgLight.taskOpen(st, t, n)) tasks.add(map("id", t.get("id"), "name", t.get("name"), "text", t.get("text"))); }
+    out.put("tasks", tasks);
+    List<Object> sl = ts == null || !(ts.get("list") instanceof List) ? new ArrayList<>() : a(ts.get("list"));
+    for (Object x : sl) { Map<String, Object> q = SgLight.obj(x); if (q == null || !SgLight.truthy(q.get("t"))) continue; double w = SgLight.num(q.get("at")); if (w > now - l(K, "said", 600000) && w <= now + 5000) said.add(map("text", cut(q.get("t"), 400), "at", (long) w)); }
+    out.put("said", said.size() > 5 ? new ArrayList<>(said.subList(said.size() - 5, said.size())) : said);
+    return out;
+  }
+  static String cut(Object v, int n) { String t = v == null ? "" : String.valueOf(v); return t.length() > n ? t.substring(0, n) : t; }
+
+  /** С какого времени система сломана — в общее состояние: переживёт перезапуск центра, проценты не прыгнут. */
+  void broken() {
+    Map<String, Object> was = SgLight.obj(d.c.state.get("orcsys")), is = new LinkedHashMap<>(), G = m(d.cur.get("gauges"));
+    for (String k : G.keySet()) if ("broken".equals(s(m(G.get(k)), "s"))) is.put(k, was != null && was.get(k) != null ? was.get(k) : (Object) SgCenter.now());
+    if (is.isEmpty() ? was != null && !was.isEmpty() : was == null || !was.keySet().equals(is.keySet())) d.c.set(null, "orcsys", is.isEmpty() ? null : is);
+  }
+  /** «Свету» — только когда что-то изменилось, не чаще раза в секунду. */
+  void knowTick() {
+    Map<String, Object> r = rule();
+    long t = SgCenter.now();
+    if (r == null || r.get("know") == null) { if (known != null) { known = null; tell = true; d.all(map("t", "know", "off", true)); } return; }
+    broken();
+    if (t - knownAt < 1000) return;
+    Map<String, Object> k = know(r, d.rule(), d.c.state, d.cur, t);
+    if (SgCenter.same(k, known)) return;
+    known = k; knownAt = t; tell = true;
+    d.all(knowMsg());
+  }
+  Map<String, Object> knowMsg() { Map<String, Object> o = map("t", "know", "now", SgCenter.now()); o.putAll(known); return o; }
+
   /** «Свет»: что с вопросом. Свой id — с микрофона ноутбука: пульту видно и его. */
   void from(Map<String, Object> o) {
     String id = SgLight.cut(o.get("id"), 60), st = SgLight.cut(o.get("st"), 10);
@@ -110,6 +201,7 @@ final class SgAsk {
 
   /** Раз в полсекунды и после каждого вопроса. */
   void tick() {
+    knowTick();
     List<SgWs.Conn> desks = d.desks();
     boolean quiet = quiet(), live = !desks.isEmpty();
     long t = SgCenter.now();
@@ -146,7 +238,9 @@ final class SgAsk {
     Map<String, Object> q = null;
     for (Map<String, Object> x : list) if (s(x, "id").equals(s(o, "id"))) q = x;
     String text = SgLight.cut(o.get("text"), 600);
-    if (b(o, "seen")) { if (q != null && !b(q, "seen")) { q.put("seen", true); changed(q); } }
+    String room = String.valueOf(o.get("room"));
+    if ("light".equals(room) || "say".equals(room) || "none".equals(room)) { d.c.set(null, "asroom", map("how", room, "at", SgCenter.now())); tell = true; }
+    else if (b(o, "seen")) { if (q != null && !b(q, "seen")) { q.put("seen", true); changed(q); } }
     else if (b(o, "hush")) d.all(map("t", "hush"));
     else if (b(o, "drop")) { if (q != null && open(q)) { if (sent(q)) { send(d.desks(), map("t", "drop", "id", q.get("sid"))); back(q); } q.remove("line"); q.put("st", "drop"); changed(q); } }
     else if (!text.isEmpty()) {
@@ -180,6 +274,6 @@ final class SgAsk {
   Map<String, Object> view() {
     List<Object> r = new ArrayList<>();
     for (Map<String, Object> q : list) r.add(pub(q));
-    return map("t", "asks", "list", r, "on", rule() != null, "quiet", rule() != null && quiet(), "live", (long) d.live.size(), "why", d.deskWhy());
+    return map("t", "asks", "list", r, "on", rule() != null, "quiet", rule() != null && quiet(), "live", (long) d.live.size(), "why", d.deskWhy(), "know", known, "room", rule() == null ? "" : room(rule()));
   }
 }
