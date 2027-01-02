@@ -5,7 +5,7 @@
    P.assistSum — одной строкой для шапки и внимания. Пультам центр шлёт {t:'asks', list, on, quiet, live}. */
 (function () {
   'use strict';
-  var P = window.SGP, SG = window.SG, Net = window.SGNet, box = document.createElement('div'), cur = null, mine = [], note = '', all = null, U = null, form = {}, sending = '';
+  var P = window.SGP, SG = window.SG, Net = window.SGNet, box = document.createElement('div'), cur = null, mine = [], note = '', all = null, U = null, form = {}, sending = '', again = '';
   box.id = 'asw'; box.hidden = true; document.getElementById('dlg').parentNode.appendChild(box);
   function T(k) { return (P.game.texts && P.game.texts[k]) || SG.DEFAULT_TEXTS[k]; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -73,7 +73,7 @@
     cur.go.disabled = mine.some(busy);
   }
   Net.on('asst', function (o) {
-    var was = {}; mine.forEach(function (q) { was[q.id] = q.st; });
+    var was = {}, lost = mine.filter(function (q) { return busy(q) && Array.isArray(o.list) && !o.list.some(function (x) { return x.id === q.id; }); }); mine.forEach(function (q) { was[q.id] = q.st; });
     mine = Array.isArray(o.list) ? o.list : [];
     if (sending && mine.some(function (q) { return q.id === sending; })) {   // центр принял — поле пустое
       sending = '';
@@ -81,6 +81,8 @@
       if (cur) cur.ta.value = '';
     }
     if (P.jr && P.acc() && P.game) mine.forEach(function (q) { if (was[q.id] && was[q.id] !== 'done' && q.st === 'done' && q.say) P.jr('ответ', 'assist', q.say); });   // С3-7: что он сказал — в журнал игры
+    // С3-8: центр перезапустился и вопроса не помнит — спросить ещё раз, под тем же id (после сброса игры список здесь уже пуст)
+    if (lost.length && !o.err && lost[0].id !== again && Net.now() - lost[0].at < 900000) { again = lost[0].id; Net.send({ t: 'asst', id: lost[0].id, text: lost[0].text }); }
     if (o.err) { sending = ''; note = T(o.err === 'busy' ? 'asBusy' : o.err === 'soon' ? 'asSoon' : 'asOff'); if (cur) P.sound('err'); } else if (o.list) note = '';
     draw();
     if (P.renderChat && P.game) P.renderChat();

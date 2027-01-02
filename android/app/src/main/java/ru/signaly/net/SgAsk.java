@@ -78,7 +78,15 @@ final class SgAsk {
     Map<String, Object> q = null;
     for (Map<String, Object> x : list) if (id.equals(s(x, "sid"))) q = x;
     if (q == null) {
-      for (Map<String, Object> x : list) if (x.get("old") != null && a(x.get("old")).contains(id)) return;   // отозванный перед сценой — уже не о нём
+      for (Map<String, Object> x : list) if (x.get("old") != null && a(x.get("old")).contains(id)) {   // отозванный — перед сценой или когда связь пропала
+        if (!"done".equals(st) || !open(x)) return;   // «снят» — уже не о нём; а «отвечено» — правда: ответ прозвучал, пока связи не было
+        if (sent(x)) send(d.desks(), map("t", "drop", "id", x.get("sid")));
+        x.put("sid", id); x.remove("line"); q = x;
+        break;
+      }
+    }
+    if (q == null) {
+      if (b(o, "again")) return;   // рассказ о прежних вопросах после обрыва: центр начал с чистого листа
       q = map("id", "l:" + id, "acc", "", "name", SgLight.cut(o.get("from"), 40), "text", SgLight.cut(o.get("text"), 400), "at", SgCenter.now(), "st", st, "sid", id);
       add(q);
     }

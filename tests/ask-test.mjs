@@ -90,6 +90,14 @@ const L0 = new Desk(port, KEY, 'Без ассистента'); await L0.is(() =>
 L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: true, able: true } });
 ok(!!(await L.asked((m) => m.id === 'me.2')) && asks().why === '' && !L0.asks.length, 'снова может — вопрос ушёл ему, а не ноутбуку без ассистента'); L0.close();
 L.send({ t: 'say', on: true, id: 'y', max: 30000 }); await until(() => ph.b.got.filter((m) => m.key === 'asay').pop().value);
+// ответил, пока связи не было: вопрос уже у другого
+for (let i = 0; i < 4; i++) { L.asks.filter((m) => /^m[fgh]/.test(m.id)).forEach((m) => L.st1(m.id, 'done', { kind: 'say', say: 'Да.' })); await sleep(150); }   // очередь у «Света» — свободна
+ph.a.send({ t: 'asst', id: 'a2', text: 'Без связи?' }); await L.asked((m) => m.id === 'a2'); L.st1('a2', 'think'); await until(() => q(ph.a, 'a2').st === 'think');
+const L9 = new Desk(port, KEY, 'Запасной'); await L9.is(() => true); L9.send({ t: 'now', mine: false, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: true, able: true } }); await until(() => (M.got.filter((m) => m.t === 'light').pop().list || []).length === 2);
+L.st1('a2', 'late'); ok(!!(await L9.asked((m) => m.id === 'a2.1')), 'связь пропала — вопрос у другого ноутбука'); L9.st1('a2.1', 'think'); await until(() => q(ph.a, 'a2').st === 'think');
+L.st1('a2', 'drop', { again: true }); await sleep(100); ok(q(ph.a, 'a2').st === 'think', 'прежний «снят» ничего не меняет');
+L.st1('a2', 'done', { kind: 'say', say: 'Ответил без связи.', again: true }); ok(await until(() => q(ph.a, 'a2').st === 'done' && q(ph.a, 'a2').say === 'Ответил без связи.') && await until(() => L9.drops.includes('a2.1')), 'прежний ответил, пока связи не было, — ответ принят, второму сказано не отвечать');
+const before = asks().list.length; L.st1('давний', 'done', { kind: 'say', text: 'Давний', say: 'Да.', again: true }); await sleep(150); ok(asks().list.length === before, 'рассказ о незнакомом прежнем вопросе — не новый вопрос'); L9.close(); await until(() => asks().live === 1);
 // обрыв «Света», телефона
 L.close(); ok(await until(() => q(ph.e, 'me').st === 'hold' && asks().live === 0), '«Свет» пропал — вопросы вернулись к центру'); ok(await until(() => ph.b.got.filter((m) => m.key === 'asay').pop().value === null), 'оборвалось на полуслове — терминал больше не ждёт');
 const L2 = new Desk(port, KEY, 'Второй'); ok(!!(await L2.asked((m) => m.id === 'me.3')), 'другой ноутбук подхватил');

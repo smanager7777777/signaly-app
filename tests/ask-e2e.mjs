@@ -27,7 +27,7 @@ game.assist = { on: true, name: 'ГОЛОС КОРАБЛЯ', hint: 'Коротк
 const pack = await makePack(game);
 buildJava();
 const file = '/tmp/sg-ask-e2e.json', PORT = 18872; if (existsSync(file)) rmSync(file);
-const center = await startCenter(PORT, file);
+let center = await startCenter(PORT, file);
 const web = spawn('python3', ['-m', 'http.server', '8783', '--bind', '127.0.0.1'], { cwd: resolve(root, 'dist'), stdio: 'ignore' }); await sleep(700);
 const browser = await chromium.launch(), errors = [];
 const watch = (p, n) => { p.on('pageerror', (e) => errors.push(n + ': ' + e.message)); };
@@ -91,6 +91,10 @@ ok(await waitFor(() => pM.evaluate(() => (window.sgPlayer.P.assistSum() || {}).l
 await pM.locator('#casst-box .as-one.u button', { hasText: 'Подошли' }).click(); ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), '«Подошли» — снято');
 await pM.locator('#casst-box button', { hasText: 'ЗАМОЛЧАТЬ' }).click(); ok(await waitFor(() => L.hushed === 1), '«Замолчать сейчас»');
 await pM.locator('#casst-say').fill('Всем собраться.'); await pM.locator('#casst-box .row2 button', { hasText: 'Сказать' }).first().click(); ok(await waitFor(() => L.replies.some((r) => r.text === 'Всем собраться.' && !r.id)), 'сказать в зал его голосом');
+// центр упал, пока вопрос ждал: телефон задаёт его сам ещё раз, под тем же id
+L.send({ t: 'say', on: false }); await say('Кто открыл шлюз?'); ok(await waitFor(() => L.asks.some((m) => /открыл шлюз/.test(m.text))), 'вопрос у «Света»'); const lostId = L.asks.find((m) => /открыл шлюз/.test(m.text)).id;
+await sleep(2600); center.kill('SIGKILL'); await sleep(600); center = await startCenter(PORT, file); await waitFor(() => p1.evaluate(() => window.SGNet.up), 20000); const L2 = new Desk(PORT, KEY, 'Ноутбук'); await L2.is(() => true);
+ok(await waitFor(() => L2.asks.some((m) => m.id === lostId), 15000), 'центр перезапустился — тот же вопрос ушёл «Свету» снова'); L2.send({ t: 'ask', id: lostId, st: 'done', kind: 'say', say: 'Никто.' }); ok(await waitFor(async () => /Никто\./.test(await p1.locator('#asw').innerText())), 'и ответ пришёл'); L2.close();
 // связь
 await p1.evaluate(() => { window.SGNet.up = false; }); await say('Без связи?'); ok(/НЕТ СВЯЗИ/.test(await p1.locator('#asw').innerText()) && await p1.locator('#asw textarea').inputValue() === 'Без связи?', 'нет связи — вопрос остался в поле'); await p1.evaluate(() => { window.SGNet.up = true; });
 await p1.locator('#asw .let-no').click(); ok(await p1.locator('#asw').isHidden(), 'закрыл');
