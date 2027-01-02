@@ -80,6 +80,7 @@
       if (P.game && P.acc()) { P.mine().assistDraft = ''; P.saveSoon(); if (P.jr) P.jr('вопрос', 'assist', mine[mine.length - 1].text); }
       if (cur) cur.ta.value = '';
     }
+    if (P.jr && P.acc() && P.game) mine.forEach(function (q) { if (was[q.id] && was[q.id] !== 'done' && q.st === 'done' && q.say) P.jr('ответ', 'assist', q.say); });   // С3-7: что он сказал — в журнал игры
     if (o.err) { sending = ''; note = T(o.err === 'busy' ? 'asBusy' : o.err === 'soon' ? 'asSoon' : 'asOff'); if (cur) P.sound('err'); } else if (o.list) note = '';
     draw();
     if (P.renderChat && P.game) P.renderChat();

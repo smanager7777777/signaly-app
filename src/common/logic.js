@@ -1090,7 +1090,7 @@
     all = Object.assign({}, all);
     game.accounts.forEach(function (a) { var k = keeps[a.id], jr = k && k.data && k.data.jr; if (!all[a.id] && Array.isArray(jr) && jr.length) { all[a.id] = jr; old[a.id] = +k.at || 0; } });
     Object.keys(all).forEach(function (a) { all[a].forEach(function (e) { if (!ch0[e.c] || e.t < ch0[e.c]) ch0[e.c] = e.t; }); });
-    function nm(e) { var b = byId(game.blocks, e.i) || byId(game.tasks || [], e.i) || byId(game.res || [], e.i) || byId(game.games || [], e.i) || byId(game.rooms || [], e.i); return b ? '«' + (b.title || b.name || e.i) + '»' : e.i || ''; }
+    function nm(e) { if (e.i === 'assist') return '«' + ((game.assist || {}).name || 'ассистент') + '»'; var b = byId(game.blocks, e.i) || byId(game.tasks || [], e.i) || byId(game.res || [], e.i) || byId(game.games || [], e.i) || byId(game.rooms || [], e.i); return b ? '«' + (b.title || b.name || e.i) + '»' : e.i || ''; }
     function hm(ms) { var m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }
     // начало глав знает центр; всё до начала главы 1 — «До начала» (пролог)
     var at1 = +(((d && d.evs) || {})['@1'] || {}).at || 0;
