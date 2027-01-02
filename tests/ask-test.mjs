@@ -57,12 +57,12 @@ ok(names.slice(3).every((id) => q(ph[id], 'm' + id).st === 'hold' && q(ph[id], '
 ok(names.every((id) => last(ph[id]).list.every((x) => x.acc === id)), 'каждый видит только свои');
 L.st1('ma', 'done', { kind: 'no', say: 'Доступ ограничен.' }); L.st1('mb', 'done', { kind: 'alarm', say: 'Зову мастера.' });
 ok(!!(await L.asked((m) => m.id === 'md')) && !!(await L.asked((m) => m.id === 'me')) && !L.asks.some((m) => m.id === 'mf'), 'ответил — по порядку ушли следующие');
-L.st1('mc', 'late'); ok(!!(await L.asked((m) => m.id === 'mc~1')), '«Свет» не успел за свои полторы минуты — вопрос не пропал, ушёл ещё раз');
+L.st1('mc', 'late'); ok(!!(await L.asked((m) => m.id === 'mc.1')), '«Свет» не успел за свои полторы минуты — вопрос не пропал, ушёл ещё раз');
 M.send({ t: 'admin', op: 'assist', id: 'mb', seen: true }); ok(await until(() => asks().list.some((x) => x.id === 'mb' && x.seen === true)), '«подошли» видно всем пультам');
 ok(await until(() => (asks().list || []).some((x) => x.id === 'ma' && x.kind === 'no') && asks().list.some((x) => x.id === 'mb' && x.kind === 'alarm')), 'пульт: «в записях нет» и «похоже на беду»');
 M.send({ t: 'admin', op: 'assist', id: 'ma', text: 'Спросите Капитана.' });
 ok(await until(() => L.replies.some((r) => r.id === 'ma' && r.text === 'Спросите Капитана.') && q(ph.a, 'ma').say === 'Спросите Капитана.'), 'мастер ответил его голосом — и буквами у игрока');
-M.send({ t: 'admin', op: 'assist', id: 'mc', drop: true }); ok(await until(() => q(ph.c, 'mc').st === 'drop'), 'мастер снял вопрос'); ok(await until(() => L.drops.includes('mc~1')), 'снятый вопрос снят и у «Света» — вслух не ответит');
+M.send({ t: 'admin', op: 'assist', id: 'mc', drop: true }); ok(await until(() => q(ph.c, 'mc').st === 'drop'), 'мастер снял вопрос'); ok(await until(() => L.drops.includes('mc.1')), 'снятый вопрос снят и у «Света» — вслух не ответит');
 ph.d.send({ t: 'admin', op: 'assist', hush: true }); await sleep(150); ok(L.hushed === 0, 'телефон игрока замолчать не велит');
 // сцена
 L.st1('md', 'say', { kind: 'say', say: 'Начал отвечать' }); L.send({ t: 'say', on: true, id: 'md', max: 9000 }); await sleep(100);
@@ -73,8 +73,8 @@ ok(q(ph.d, 'md').st === 'hold' && asks().list.filter((x) => x.name === 'Игро
 ok(await until(() => asks().quiet === true), 'пульт видит: сейчас он молчит');
 const was = L.asks.length; await sleep(1200); ok(L.asks.length === was, 'пока сцена — «Свету» ничего не уходит');
 M.send({ t: 'set', key: 'light:scene', value: null });
-ok(!!(await L.asked((m) => m.id === 'md~1')) && !!(await L.asked((m) => m.id === 'me~1')), 'сцена кончилась — те же вопросы ушли снова, под новым id');
-L.st1('md~1', 'done', { kind: 'say', say: 'Теперь целиком.' }); ok(await until(() => q(ph.d, 'md').st === 'done' && q(ph.d, 'md').say === 'Теперь целиком.'), 'ответ пришёл тому, кто спрашивал');
+ok(!!(await L.asked((m) => m.id === 'md.1')) && !!(await L.asked((m) => m.id === 'me.1')), 'сцена кончилась — те же вопросы ушли снова, под новым id');
+L.st1('md.1', 'done', { kind: 'say', say: 'Теперь целиком.' }); ok(await until(() => q(ph.d, 'md').st === 'done' && q(ph.d, 'md').say === 'Теперь целиком.'), 'ответ пришёл тому, кто спрашивал');
 // ассистент и терминал — по очереди
 L.send({ t: 'say', on: true, id: 'x', max: 5000 });
 ok(await until(() => ph.b.got.some((m) => m.t === 'state' && m.key === 'asay' && m.value && m.value.until > Date.now() + 3000)), 'ассистент заговорил — ключ asay: терминал ждёт и делает тише музыку');
@@ -88,13 +88,13 @@ ok(await until(() => asks().why === 'off' && q(ph.e, 'me').st === 'hold'), 'ас
 L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: true, able: false } }); ok(await until(() => asks().why === 'able'), 'включён, а отвечать нечем — тоже видно');
 const L0 = new Desk(port, KEY, 'Без ассистента'); await L0.is(() => true); L0.send({ t: 'now', mine: false, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: false, able: false } }); await until(() => (M.got.filter((m) => m.t === 'light').pop().list || []).some((x) => x.name === 'Без ассистента' && x.desk && !x.desk.on));
 L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: true, able: true } });
-ok(!!(await L.asked((m) => m.id === 'me~2')) && asks().why === '' && !L0.asks.length, 'снова может — вопрос ушёл ему, а не ноутбуку без ассистента'); L0.close();
+ok(!!(await L.asked((m) => m.id === 'me.2')) && asks().why === '' && !L0.asks.length, 'снова может — вопрос ушёл ему, а не ноутбуку без ассистента'); L0.close();
 L.send({ t: 'say', on: true, id: 'y', max: 30000 }); await until(() => ph.b.got.filter((m) => m.key === 'asay').pop().value);
 // обрыв «Света», телефона
 L.close(); ok(await until(() => q(ph.e, 'me').st === 'hold' && asks().live === 0), '«Свет» пропал — вопросы вернулись к центру'); ok(await until(() => ph.b.got.filter((m) => m.key === 'asay').pop().value === null), 'оборвалось на полуслове — терминал больше не ждёт');
-const L2 = new Desk(port, KEY, 'Второй'); ok(!!(await L2.asked((m) => m.id === 'me~3')), 'другой ноутбук подхватил');
-L2.st1('mic1', 'done', { from: '', kind: 'no', text: 'С микрофона', say: 'Доступ ограничен.' }); ok(await until(() => asks().list.some((x) => x.text === 'С микрофона' && x.acc === '')), 'вопрос с микрофона ноутбука — на пульте');
-ph.e.close(); L2.st1('me~3', 'done', { kind: 'say', say: 'Ответ без связи.' }); await sleep(200);
+const L2 = new Desk(port, KEY, 'Второй'); ok(!!(await L2.asked((m) => m.id === 'me.3')), 'другой ноутбук подхватил');
+L2.st1('mic1', 'wait', { from: '' }); L2.st1('mic1', 'done', { from: '', kind: 'no', text: 'С микрофона', say: 'Доступ ограничен.' }); ok(await until(() => asks().list.some((x) => x.text === 'С микрофона' && x.acc === '')), 'вопрос с микрофона ноутбука — на пульте');
+ph.e.close(); L2.st1('me.3', 'done', { kind: 'say', say: 'Ответ без связи.' }); await sleep(200);
 const e2 = new Sock(url); await e2.ready; e2.send({ t: 'hello', role: 'phone', dev: 'de', acc: 'e', name: 'Игрок e' }); e2.send({ t: 'asst' });
 ok(await until(() => (q(e2, 'me') || {}).say === 'Ответ без связи.'), 'телефон вернулся — ответ ждёт его');
 M.send({ t: 'set', key: 'chapter', value: { n: 2, at: 1 } }); ok(await until(() => asks().quiet === true), 'молчит и на главе, если велено');

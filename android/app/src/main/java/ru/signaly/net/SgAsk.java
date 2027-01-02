@@ -85,6 +85,7 @@ final class SgAsk {
     if (!open(q) && !"done".equals(st) && !"say".equals(st)) return;
     if ("late".equals(st) && !s(q, "acc").isEmpty() && SgCenter.now() - l(q, "at", 0) < OLD) { back(q); return; }   // не дождался там — спросим ещё раз
     q.put("st", st); q.put("sent", SgCenter.now());
+    if (s(q, "text").isEmpty() && !SgLight.cut(o.get("text"), 400).isEmpty()) q.put("text", SgLight.cut(o.get("text"), 400));   // с микрофона: слова приходят не в первом сообщении
     if (!SgLight.cut(o.get("kind"), 10).isEmpty()) q.put("kind", SgLight.cut(o.get("kind"), 10));
     if (!SgLight.cut(o.get("say"), 600).isEmpty()) q.put("say", SgLight.cut(o.get("say"), 600));
     if (!SgLight.cut(o.get("why"), 120).isEmpty()) q.put("why", SgLight.cut(o.get("why"), 120));
@@ -120,7 +121,7 @@ final class SgAsk {
       if (line != b(q, "line")) { if (line) q.put("line", true); else q.remove("line"); changed(q); }
       if (quiet || !live || line) continue;
       at++;
-      q.put("sid", s(q, "id") + (a(q.get("old")).isEmpty() ? "" : "~" + a(q.get("old")).size())); q.put("st", "wait"); q.put("sent", t);
+      q.put("sid", s(q, "id") + (a(q.get("old")).isEmpty() ? "" : "." + a(q.get("old")).size())); q.put("st", "wait"); q.put("sent", t);
       send(desks, map("t", "ask", "id", q.get("sid"), "from", q.get("name"), "text", q.get("text")));
       changed(q);
     }
