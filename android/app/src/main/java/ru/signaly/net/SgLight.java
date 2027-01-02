@@ -159,17 +159,18 @@ final class SgLight {
     String v = busyMsg();
     for (SgWs.Conn x : new ArrayList<>(live.keySet())) x.send(v);
   }
-  /** Ноутбуки, на которых ассистент включён и может отвечать. Прежний «Свет» об этом не говорит — считаем, что может. */
+  /** Ноутбуки, на которых ассистент включён и может отвечать. Прежний «Свет» об этом не говорит — через полторы секунды считаем, что может. */
   List<SgWs.Conn> desks() {
     List<SgWs.Conn> r = new ArrayList<>();
-    for (Map.Entry<SgWs.Conn, Map<String, Object>> e : live.entrySet()) { Map<String, Object> q = obj(e.getValue().get("desk")); if (q == null || b(q, "on") && b(q, "able")) r.add(e.getKey()); }
+    for (Map.Entry<SgWs.Conn, Map<String, Object>> e : live.entrySet()) { Map<String, Object> q = obj(e.getValue().get("desk")); if (q == null ? SgCenter.now() - l(e.getValue(), "at", 0) > 1500 : b(q, "on") && b(q, "able")) r.add(e.getKey()); }
     return r;
   }
   /** Почему отвечать некому, хотя «Свет» на связи: off — ассистент выключен, able — нет моделей или ассистента «Для игры». */
   String deskWhy() {
     if (live.isEmpty() || !desks().isEmpty()) return "";
-    for (Map<String, Object> e : live.values()) if (b(obj(e.get("desk")), "on")) return "able";
-    return "off";
+    String why = "off";
+    for (Map<String, Object> e : live.values()) { if (obj(e.get("desk")) == null) return ""; if (b(obj(e.get("desk")), "on")) why = "able"; }
+    return why;
   }
 
   void full(SgWs.Conn x) {

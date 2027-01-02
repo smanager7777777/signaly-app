@@ -84,6 +84,7 @@ ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), 'вн
 const now = (desk) => L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk });
 await pM.evaluate(() => window.SGNet.set('chapter', { n: 1, at: window.SGNet.now() })); now({ on: false, able: false });
 ok(await waitFor(() => pM.evaluate(() => /выключен/.test((window.sgPlayer.P.assistSum() || {}).long || ''))) && await waitFor(async () => /Ассистент на ноутбуке выключен/.test(await pM.locator('#casst-box').innerText())), 'ассистент на ноутбуке выключен — пульт говорит, где включить');
+ok(await waitFor(() => pM.evaluate(() => /Ноутбук — управляет лентой.*ассистент выключен/.test([...document.querySelectorAll('.cl-pc')].map((x) => x.textContent).join()))), 'и на карточке «Свет» у ноутбука');
 now({ on: true, able: true }); ok(await waitFor(() => pM.evaluate(() => !window.sgPlayer.P.assistSum())), 'включили — внимания нет');
 await say('Мне плохо, помогите'); await waitFor(() => L.asks.length === 2); L.send({ t: 'ask', id: L.asks[1].id, st: 'done', kind: 'alarm', say: 'Зову мастера.' });
 ok(await waitFor(() => pM.evaluate(() => (window.sgPlayer.P.assistSum() || {}).lv === 2)), 'похоже на беду — срочно');

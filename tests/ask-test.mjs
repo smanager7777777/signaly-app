@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class Desk extends Light {
   constructor(port, key, name, o) { super(port, key, name, o); this.asks = []; this.replies = []; this.hushed = 0; this.busy = []; this.drops = []; const was = this.on; this.on = (m) => { if (m.t === 'ask') this.asks.push(m); else if (m.t === 'reply') this.replies.push(m); else if (m.t === 'busy') this.busy.push(m.ms); else if (m.t === 'drop') this.drops.push(m.id); else if (m.t === 'hush') this.hushed++; else was(m); }; }
   st1(id, st, o) { this.send(Object.assign({ t: 'ask', id, st }, o)); }
-  async asked(fn, ms = 2500) { const t = Date.now() + ms; while (Date.now() < t) { const x = this.asks.find(fn); if (x) return x; await sleep(15); } return null; }
+  async asked(fn, ms = 4000) { const t = Date.now() + ms; while (Date.now() < t) { const x = this.asks.find(fn); if (x) return x; await sleep(15); } return null; }
 }
 const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const game = (assist) => SG.normalize({ title: 'Проба', version: '1', accounts: names.map((id) => ({ id, name: 'Игрок ' + id, code: '1' + id })), chapters: [{ id: 'c1', name: 'Один' }, { id: 'c2', name: 'Два' }],
@@ -86,7 +86,7 @@ T.send({ t: 'set', key: 'termsay', value: { until: 0, at: Date.now() } }); ok(aw
 L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: false, able: false } });
 ok(await until(() => asks().why === 'off' && q(ph.e, 'me').st === 'hold'), 'ассистент на ноутбуке выключен — вопросы ждут у центра, пульт знает почему', asks().why);
 L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: true, able: false } }); ok(await until(() => asks().why === 'able'), 'включён, а отвечать нечем — тоже видно');
-const L0 = new Desk(port, KEY, 'Без ассистента'); await L0.is(() => true); L0.send({ t: 'now', mine: false, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: false, able: false } });
+const L0 = new Desk(port, KEY, 'Без ассистента'); await L0.is(() => true); L0.send({ t: 'now', mine: false, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: false, able: false } }); await until(() => (M.got.filter((m) => m.t === 'light').pop().list || []).some((x) => x.name === 'Без ассистента' && x.desk && !x.desk.on));
 L.send({ t: 'now', mine: true, owner: '', who: 'game', key: '', alarm: '', bri: 100, unknown: [], desk: { on: true, able: true } });
 ok(!!(await L.asked((m) => m.id === 'me~2')) && asks().why === '' && !L0.asks.length, 'снова может — вопрос ушёл ему, а не ноутбуку без ассистента'); L0.close();
 L.send({ t: 'say', on: true, id: 'y', max: 30000 }); await until(() => ph.b.got.filter((m) => m.key === 'asay').pop().value);
